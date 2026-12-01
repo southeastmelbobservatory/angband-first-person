@@ -79,6 +79,23 @@ The Unreal Engine 5 project is in [client/AngbandFirstPerson.uproject](client/An
 
 See [docs/FIRST_PLAYABLE_DEMO.md](docs/FIRST_PLAYABLE_DEMO.md) for the end-to-end demo flow, plus [docs/architecture.md](docs/architecture.md), [docs/bridge-roadmap.md](docs/bridge-roadmap.md) and [engine/bridge/INTEGRATION_CHECKLIST.md](engine/bridge/INTEGRATION_CHECKLIST.md).
 
+## Automated playtest & graphics-anomaly audit agent
+
+`tools/playtest-agent.py` plays the real patched Angband 4.2.6 host autonomously from Town (`DL 0`) through at least the first 6 dungeon levels (`DL 1..6+`), compiling a Markdown + JSON report of gameplay/protocol issues and graphics anomalies (default-graphics creature/item fallbacks, keyword collisions, coarse visual proxies, viewmodel fallbacks, primitive terrain/projectiles, stacked-item overlaps, and optional live UE5 log cross-checks):
+
+```sh
+# Single run (DL 0 -> DL 6+, auto-building standalone host if needed)
+python3 tools/playtest-agent.py --auto-build --target-depth 6 --verbose
+
+# Multi-class 3-run sweep (Warrior, Ranger, Mage) across DL 0 -> DL 6+
+python3 tools/playtest-agent.py --auto-build --runs 3 --target-depth 6 --min-explore-tiles 100 --verbose
+
+# Cross-check live Unreal 5.8 Content & Saved/Logs ([ABFP VisualAudit] / stalls)
+python3 tools/playtest-agent.py --target-depth 6 --unreal-project "client 5.8"
+```
+
+Latest generated reports are written to `reports/playtest-report.md` and `reports/playtest-report.json`.
+
 ## First playable milestone
 
 Angband produces a dungeon state, the bridge exports the visible area, and the 3D client renders it in first person. Every movement command advances Angband's own game loop exactly once; the camera and entities update only from authoritative snapshots.

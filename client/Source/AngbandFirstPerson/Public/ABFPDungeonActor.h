@@ -169,4 +169,5 @@ private:
     bool bHasBuiltTerrainOnce = false;
     float FlickerElapsed = 0.0f;
     float FlickerUpdateAccum = 0.0f;
+    TSet<FString> LoggedVisualAuditKeys;
 };

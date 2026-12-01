@@ -254,6 +254,7 @@ private:
     bool bWasInBirthMode = false;
     FString LastEquippedWeaponKey;
     FString LastEquippedLightKey;
+    TSet<FString> LoggedViewModelAuditKeys;
     FLinearColor ActiveLightColor = FLinearColor(1.0f, 0.80f, 0.56f);
     float ActiveLightIntensity = 7.5f;
     float ActiveLightRadius = 2600.0f;

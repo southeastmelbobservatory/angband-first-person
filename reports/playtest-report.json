@@ -1,0 +1,6099 @@
+{
+  "generated_at": "2026-12-01T00:44:24.758838+00:00",
+  "run_summary": {
+    "runs_completed": 3,
+    "per_run": [
+      {
+        "completed_target_depth": true,
+        "target_depth_explored": true,
+        "target_depth": 6,
+        "max_depth_reached": 6,
+        "total_commands": 2858,
+        "elapsed_seconds": 18.93,
+        "deaths": 0,
+        "kills": 64,
+        "saves_confirmed": 8,
+        "shops_visited": 7,
+        "final_player": {
+          "name": "TestBot1",
+          "race": "Dwarf",
+          "class": "Warrior",
+          "depth": 6,
+          "turn": 31000,
+          "level": 7,
+          "hp": "87/87",
+          "gold": 1114
+        },
+        "levels": [
+          {
+            "depth": 0,
+            "turns_spent": 70,
+            "tiles_visited": 58,
+            "known_tiles": 1209,
+            "down_stairs_found": 1,
+            "shops_visited": 7,
+            "unique_monsters": 2,
+            "unique_items": 0,
+            "player_level_end": 1,
+            "player_hp_end": "21/21",
+            "player_gold_end": 24
+          },
+          {
+            "depth": 1,
+            "turns_spent": 253,
+            "tiles_visited": 148,
+            "known_tiles": 2756,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 2,
+            "unique_items": 1,
+            "player_level_end": 1,
+            "player_hp_end": "21/21",
+            "player_gold_end": 154
+          },
+          {
+            "depth": 2,
+            "turns_spent": 828,
+            "tiles_visited": 618,
+            "known_tiles": 7864,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 10,
+            "unique_items": 11,
+            "player_level_end": 4,
+            "player_hp_end": "44/44",
+            "player_gold_end": 799
+          },
+          {
+            "depth": 3,
+            "turns_spent": 673,
+            "tiles_visited": 445,
+            "known_tiles": 6626,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 14,
+            "unique_items": 13,
+            "player_level_end": 5,
+            "player_hp_end": "61/61",
+            "player_gold_end": 619
+          },
+          {
+            "depth": 4,
+            "turns_spent": 658,
+            "tiles_visited": 473,
+            "known_tiles": 5979,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 7,
+            "unique_items": 10,
+            "player_level_end": 6,
+            "player_hp_end": "83/83",
+            "player_gold_end": 944
+          },
+          {
+            "depth": 5,
+            "turns_spent": 233,
+            "tiles_visited": 176,
+            "known_tiles": 3864,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 7,
+            "unique_items": 7,
+            "player_level_end": 7,
+            "player_hp_end": "87/87",
+            "player_gold_end": 1114
+          },
+          {
+            "depth": 6,
+            "turns_spent": 140,
+            "tiles_visited": 100,
+            "known_tiles": 1746,
+            "down_stairs_found": 0,
+            "shops_visited": 0,
+            "unique_monsters": 3,
+            "unique_items": 0,
+            "player_level_end": 7,
+            "player_hp_end": "87/87",
+            "player_gold_end": 1114
+          }
+        ],
+        "run_index": 1
+      },
+      {
+        "completed_target_depth": true,
+        "target_depth_explored": true,
+        "target_depth": 6,
+        "max_depth_reached": 6,
+        "total_commands": 1842,
+        "elapsed_seconds": 8.09,
+        "deaths": 0,
+        "kills": 85,
+        "saves_confirmed": 16,
+        "shops_visited": 14,
+        "final_player": {
+          "name": "TestBot2",
+          "race": "Elf",
+          "class": "Ranger",
+          "depth": 6,
+          "turn": 21182,
+          "level": 7,
+          "hp": "52/52",
+          "gold": 489
+        },
+        "levels": [
+          {
+            "depth": 0,
+            "turns_spent": 77,
+            "tiles_visited": 67,
+            "known_tiles": 1350,
+            "down_stairs_found": 1,
+            "shops_visited": 7,
+            "unique_monsters": 4,
+            "unique_items": 0,
+            "player_level_end": 1,
+            "player_hp_end": "14/14",
+            "player_gold_end": 0
+          },
+          {
+            "depth": 1,
+            "turns_spent": 194,
+            "tiles_visited": 119,
+            "known_tiles": 1900,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 2,
+            "unique_items": 4,
+            "player_level_end": 2,
+            "player_hp_end": "18/18",
+            "player_gold_end": 0
+          },
+          {
+            "depth": 2,
+            "turns_spent": 228,
+            "tiles_visited": 189,
+            "known_tiles": 3589,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 2,
+            "unique_items": 4,
+            "player_level_end": 2,
+            "player_hp_end": "18/18",
+            "player_gold_end": 135
+          },
+          {
+            "depth": 3,
+            "turns_spent": 850,
+            "tiles_visited": 557,
+            "known_tiles": 4149,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 4,
+            "unique_items": 8,
+            "player_level_end": 5,
+            "player_hp_end": "45/45",
+            "player_gold_end": 275
+          },
+          {
+            "depth": 4,
+            "turns_spent": 152,
+            "tiles_visited": 100,
+            "known_tiles": 2212,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 1,
+            "unique_items": 0,
+            "player_level_end": 5,
+            "player_hp_end": "45/45",
+            "player_gold_end": 275
+          },
+          {
+            "depth": 5,
+            "turns_spent": 163,
+            "tiles_visited": 101,
+            "known_tiles": 2502,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 3,
+            "unique_items": 10,
+            "player_level_end": 6,
+            "player_hp_end": "50/50",
+            "player_gold_end": 550
+          },
+          {
+            "depth": 6,
+            "turns_spent": 175,
+            "tiles_visited": 100,
+            "known_tiles": 1569,
+            "down_stairs_found": 2,
+            "shops_visited": 0,
+            "unique_monsters": 8,
+            "unique_items": 7,
+            "player_level_end": 7,
+            "player_hp_end": "52/52",
+            "player_gold_end": 489
+          }
+        ],
+        "run_index": 2
+      },
+      {
+        "completed_target_depth": false,
+        "target_depth_explored": false,
+        "target_depth": 6,
+        "max_depth_reached": 3,
+        "total_commands": 1589,
+        "elapsed_seconds": 17.55,
+        "deaths": 4,
+        "kills": 122,
+        "saves_confirmed": 27,
+        "shops_visited": 41,
+        "final_player": {
+          "name": "TestBot3_4",
+          "race": "High-Elf",
+          "class": "Mage",
+          "depth": 2,
+          "turn": 7665,
+          "level": 2,
+          "hp": "-2/20",
+          "gold": 512
+        },
+        "levels": [
+          {
+            "depth": 0,
+            "turns_spent": 75,
+            "tiles_visited": 63,
+            "known_tiles": 1272,
+            "down_stairs_found": 1,
+            "shops_visited": 7,
+            "unique_monsters": 2,
+            "unique_items": 0,
+            "player_level_end": 1,
+            "player_hp_end": "10/10",
+            "player_gold_end": 212
+          },
+          {
+            "depth": 1,
+            "turns_spent": 510,
+            "tiles_visited": 305,
+            "known_tiles": 4580,
+            "down_stairs_found": 1,
+            "shops_visited": 0,
+            "unique_monsters": 7,
+            "unique_items": 7,
+            "player_level_end": 2,
+            "player_hp_end": "18/20",
+            "player_gold_end": 512
+          },
+          {
+            "depth": 2,
+            "turns_spent": 32,
+            "tiles_visited": 9,
+            "known_tiles": 753,
+            "down_stairs_found": 0,
+            "shops_visited": 0,
+            "unique_monsters": 2,
+            "unique_items": 1,
+            "player_level_end": 2,
+            "player_hp_end": "2/20",
+            "player_gold_end": 512
+          }
+        ],
+        "run_index": 3
+      }
+    ],
+    "completed_target_depth": false,
+    "target_depth_explored": false,
+    "target_depth": 6,
+    "max_depth_reached": 6,
+    "total_commands": 6289,
+    "elapsed_seconds": 44.57,
+    "deaths": 4,
+    "kills": 122,
+    "saves_confirmed": 27,
+    "shops_visited": 41,
+    "final_player": {
+      "name": "TestBot3_4",
+      "race": "High-Elf",
+      "class": "Mage",
+      "depth": 2,
+      "turn": 7665,
+      "level": 2,
+      "hp": "-2/20",
+      "gold": 512
+    },
+    "levels": [
+      {
+        "depth": 0,
+        "turns_spent": 222,
+        "tiles_visited": 188,
+        "known_tiles": 3831,
+        "down_stairs_found": 3,
+        "shops_visited": 21,
+        "unique_monsters": 8,
+        "unique_items": 0,
+        "player_level_end": 1,
+        "player_hp_end": "10/10",
+        "player_gold_end": 212
+      },
+      {
+        "depth": 1,
+        "turns_spent": 957,
+        "tiles_visited": 572,
+        "known_tiles": 9236,
+        "down_stairs_found": 3,
+        "shops_visited": 0,
+        "unique_monsters": 11,
+        "unique_items": 12,
+        "player_level_end": 2,
+        "player_hp_end": "18/20",
+        "player_gold_end": 512
+      },
+      {
+        "depth": 2,
+        "turns_spent": 1088,
+        "tiles_visited": 816,
+        "known_tiles": 12206,
+        "down_stairs_found": 2,
+        "shops_visited": 0,
+        "unique_monsters": 14,
+        "unique_items": 16,
+        "player_level_end": 4,
+        "player_hp_end": "2/20",
+        "player_gold_end": 799
+      },
+      {
+        "depth": 3,
+        "turns_spent": 1523,
+        "tiles_visited": 1002,
+        "known_tiles": 10775,
+        "down_stairs_found": 2,
+        "shops_visited": 0,
+        "unique_monsters": 18,
+        "unique_items": 21,
+        "player_level_end": 5,
+        "player_hp_end": "45/45",
+        "player_gold_end": 619
+      },
+      {
+        "depth": 4,
+        "turns_spent": 810,
+        "tiles_visited": 573,
+        "known_tiles": 8191,
+        "down_stairs_found": 2,
+        "shops_visited": 0,
+        "unique_monsters": 8,
+        "unique_items": 10,
+        "player_level_end": 6,
+        "player_hp_end": "45/45",
+        "player_gold_end": 944
+      },
+      {
+        "depth": 5,
+        "turns_spent": 396,
+        "tiles_visited": 277,
+        "known_tiles": 6366,
+        "down_stairs_found": 2,
+        "shops_visited": 0,
+        "unique_monsters": 10,
+        "unique_items": 17,
+        "player_level_end": 7,
+        "player_hp_end": "50/50",
+        "player_gold_end": 1114
+      },
+      {
+        "depth": 6,
+        "turns_spent": 315,
+        "tiles_visited": 200,
+        "known_tiles": 3315,
+        "down_stairs_found": 2,
+        "shops_visited": 0,
+        "unique_monsters": 11,
+        "unique_items": 7,
+        "player_level_end": 7,
+        "player_hp_end": "52/52",
+        "player_gold_end": 1114
+      }
+    ]
+  },
+  "latency": {
+    "count": 6284,
+    "avg_ms": 2.91,
+    "p95_ms": 3.79,
+    "max_ms": 43.32
+  },
+  "command_counts": {
+    "MOVE_WEST": 1531,
+    "MOVE_EAST": 1506,
+    "MOVE_SOUTH": 1059,
+    "MOVE_NORTH": 1032,
+    "MOVE_NORTH_EAST": 230,
+    "MOVE_SOUTH_WEST": 213,
+    "MOVE_NORTH_WEST": 191,
+    "MOVE_SOUTH_EAST": 178,
+    "REST": 86,
+    "FIRE": 43,
+    "BUY": 36,
+    "AUTOPICKUP": 36,
+    "SAVE": 27,
+    "QUAFF": 23,
+    "CAST": 21,
+    "GO_DOWN": 20,
+    "STUDY": 13,
+    "BIRTH_RACE": 6,
+    "BIRTH_CLASS": 6,
+    "BIRTH_ACCEPT": 6,
+    "WIELD": 4,
+    "ALTER_SOUTH": 3,
+    "NEW_CHAR": 3,
+    "ALTER_EAST": 2,
+    "ALTER_WEST": 2,
+    "ALTER_NORTH_WEST": 2,
+    "READ": 2,
+    "ALTER_NORTH_EAST": 1,
+    "ALTER_NORTH": 1,
+    "ALTER_SOUTH_WEST": 1
+  },
+  "deaths": [
+    {
+      "death_number": 1,
+      "depth": 3,
+      "turn": 5720,
+      "level": 4,
+      "messages": [
+        "You die."
+      ]
+    },
+    {
+      "death_number": 2,
+      "depth": 2,
+      "turn": 3620,
+      "level": 1,
+      "messages": [
+        "You die."
+      ]
+    },
+    {
+      "death_number": 3,
+      "depth": 1,
+      "turn": 1097,
+      "level": 1,
+      "messages": [
+        "Fang, Farmer Maggot's Dog, bites you.",
+        "*** LOW HITPOINT WARNING! ***",
+        "The blubbering icky thing crawls on you.",
+        "You die."
+      ]
+    },
+    {
+      "death_number": 4,
+      "depth": 2,
+      "turn": 7665,
+      "level": 2,
+      "messages": [
+        "Grip, Farmer Maggot's Dog, bites you.",
+        "You die."
+      ]
+    }
+  ],
+  "raw_assets": {
+    "checked": 131,
+    "ok": 131,
+    "missing": 0,
+    "corrupt": 0
+  },
+  "unreal_runtime": {
+    "enabled": false,
+    "log_lines_parsed": 0,
+    "visual_audit_hits": 0,
+    "stalls": 0
+  },
+  "gamedata_audit": {
+    "available": true,
+    "max_depth": 6,
+    "monsters_checked": 102,
+    "monster_default_fallbacks": [
+      {
+        "depth": 6,
+        "name": "rattlesnake",
+        "fallback": "Default_kaykit_rogue_hooded",
+        "encountered_live": false
+      }
+    ],
+    "monster_keyword_collisions": [
+      {
+        "depth": 3,
+        "name": "kobold shaman",
+        "matched": "kaykit_mage ('shaman')",
+        "expected": "quaternius_orc ('kobold')",
+        "encountered_live": true
+      },
+      {
+        "depth": 4,
+        "name": "kobold archer",
+        "matched": "kaykit_rogue ('archer')",
+        "expected": "quaternius_orc ('kobold')",
+        "encountered_live": false
+      }
+    ],
+    "objects_checked": 99,
+    "object_default_fallbacks": []
+  },
+  "finding_counts": {
+    "total": 22,
+    "by_severity": {
+      "HIGH": 3,
+      "MEDIUM": 13,
+      "LOW": 6
+    },
+    "by_domain": {
+      "GAMEPLAY": 4,
+      "GRAPHICS": 18
+    }
+  },
+  "findings": [
+    {
+      "key": "GAME:blocking_more_prompt:ALTER_SOUTH_WEST",
+      "severity": "HIGH",
+      "domain": "GAMEPLAY",
+      "code": "BLOCKING_TERMINAL_MORE_PROMPT",
+      "title": "Angband blocked waiting for terminal '-more-' / keypress on 'ALTER_SOUTH_WEST'",
+      "details": "OPT(player, auto_more) is false by default, so turns that emit multiple messages or EVENT_INPUT_FLUSH call msg_flush() -> anykey() on the hidden terminal. In WSL run-angband-headless.py this causes ~250ms PTY-poll input stalls; without a PTY auto-dismiss loop it freezes the host completely. Fix: set OPT(player, auto_more) = true in abfp_host when starting/loading a game.",
+      "depths": [
+        1
+      ],
+      "occurrences": 2,
+      "first_turn": 5445,
+      "examples": [
+        "ALTER_SOUTH_WEST -> msgs=['You failed to pick the lock.', 'You failed to pick the lock.', 'Cancelled.']"
+      ]
+    },
+    {
+      "key": "GAME:blocking_more_prompt:REST",
+      "severity": "HIGH",
+      "domain": "GAMEPLAY",
+      "code": "BLOCKING_TERMINAL_MORE_PROMPT",
+      "title": "Angband blocked waiting for terminal '-more-' / keypress on 'REST'",
+      "details": "OPT(player, auto_more) is false by default, so turns that emit multiple messages or EVENT_INPUT_FLUSH call msg_flush() -> anykey() on the hidden terminal. In WSL run-angband-headless.py this causes ~250ms PTY-poll input stalls; without a PTY auto-dismiss loop it freezes the host completely. Fix: set OPT(player, auto_more) = true in abfp_host when starting/loading a game.",
+      "depths": [
+        1,
+        4
+      ],
+      "occurrences": 2,
+      "first_turn": 25144,
+      "examples": [
+        "REST -> msgs=[]"
+      ]
+    },
+    {
+      "key": "GAME:blocking_more_prompt:ALTER_WEST",
+      "severity": "HIGH",
+      "domain": "GAMEPLAY",
+      "code": "BLOCKING_TERMINAL_MORE_PROMPT",
+      "title": "Angband blocked waiting for terminal '-more-' / keypress on 'ALTER_WEST'",
+      "details": "OPT(player, auto_more) is false by default, so turns that emit multiple messages or EVENT_INPUT_FLUSH call msg_flush() -> anykey() on the hidden terminal. In WSL run-angband-headless.py this causes ~250ms PTY-poll input stalls; without a PTY auto-dismiss loop it freezes the host completely. Fix: set OPT(player, auto_more) = true in abfp_host when starting/loading a game.",
+      "depths": [
+        2
+      ],
+      "occurrences": 1,
+      "first_turn": 11244,
+      "examples": [
+        "ALTER_WEST -> msgs=['You failed to pick the lock.', 'You failed to pick the lock.', 'You have picked the lock.']"
+      ]
+    },
+    {
+      "key": "GAME:bot_exceeded_max_deaths",
+      "severity": "MEDIUM",
+      "domain": "GAMEPLAY",
+      "code": "PLAYTEST_MAX_DEATHS_REACHED",
+      "title": "Playtest bot exceeded max deaths (3) at DL2",
+      "details": "Latest death messages: [\"Grip, Farmer Maggot's Dog, bites you.\", 'You die.']",
+      "depths": [
+        2
+      ],
+      "occurrences": 1,
+      "first_turn": 7665,
+      "examples": []
+    },
+    {
+      "key": "GFX:town_vein_fallback",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "TOWN_TERRAIN_UNSET_VEIN_SLOT",
+      "title": "Mineral vein encountered in Town where TownTerrain.VeinWallVariants is unset",
+      "details": "TownTerrain only sets FloorVariants and WallVariants; veins in DL0 fall back to FallbackVeinMat cube.",
+      "depths": [
+        0
+      ],
+      "occurrences": 23363,
+      "first_turn": 1,
+      "examples": [
+        "Vein at (22,1) DL0",
+        "Vein at (24,1) DL0",
+        "Vein at (25,1) DL0",
+        "Vein at (20,2) DL0",
+        "Vein at (21,2) DL0",
+        "Vein at (22,2) DL0"
+      ]
+    },
+    {
+      "key": "GFX:cube_shop_facade",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "DEFAULT_CUBE_SHOP_FACADE",
+      "title": "Town shop entrances render as plain BasicShapes/Cube wood blocks",
+      "details": "import-assets-to-unreal.py sets town_terrain.shop_facade with Mesh=None and MaterialOverride=M_DungeonDoor_Wood, causing ABFPDungeonActor to draw plain scaled /Engine/BasicShapes/Cube blocks with no storefront mesh or shop signage.",
+      "depths": [
+        0
+      ],
+      "occurrences": 2079,
+      "first_turn": 1,
+      "examples": [
+        "Shop at (26,3) DL0",
+        "Shop at (26,10) DL0",
+        "Shop at (25,13) DL0",
+        "Shop at (33,9) DL0",
+        "Shop at (19,14) DL0",
+        "Shop at (39,9) DL0"
+      ]
+    },
+    {
+      "key": "GFX:primitive_projectile:missile",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "DEFAULT_PRIMITIVE_PROJECTILE",
+      "title": "Ranged/spell VFX uses default primitive mesh: physical missile (BasicShapes/Cube)",
+      "details": "ABFPDungeonActor::SpawnProjectileEffect renders physical missiles with FallbackCubeMesh and spells/explosions with FallbackSphereMesh using /Engine/BasicShapes/BasicShapeMaterial.",
+      "depths": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "occurrences": 42,
+      "first_turn": 1465,
+      "examples": [
+        "val=0 (158,46)->(155,46) DL1",
+        "val=0 (93,5)->(99,2) DL2",
+        "val=0 (93,5)->(98,2) DL2",
+        "val=0 (43,38)->(49,39) DL3",
+        "val=0 (43,38)->(48,39) DL3",
+        "val=0 (43,38)->(47,39) DL3"
+      ]
+    },
+    {
+      "key": "GFX:proxy:bolts_as_arrows",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Crossbow bolts render using arrow quiver mesh (kk_arrows)",
+      "details": "Item '40 Bolts (1d5) (+0,+0)' (TV_BOLT) fell through to blanket category mesh 'kk_arrows' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        0
+      ],
+      "occurrences": 8,
+      "first_turn": 111,
+      "examples": [
+        "40 Bolts (1d5) (+0,+0) [shop, DL0]",
+        "40 Bolts (1d5) (+4,+1) [shop, DL0]"
+      ]
+    },
+    {
+      "key": "GFX:proxy:robe_as_leather",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Robe/rags render using leather armor tunic mesh (abfp_leather_armor)",
+      "details": "Item '23 Robes [2,+0]' (TV_SOFT_ARMOR) fell through to blanket category mesh 'abfp_leather_armor' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        0
+      ],
+      "occurrences": 6,
+      "first_turn": 141,
+      "examples": [
+        "23 Robes [2,+0] [shop, DL0]",
+        "12 Robes [2,+0] [shop, DL0]",
+        "5 Robes [2,+0] [shop, DL0]",
+        "a Robe of Resist Lightning [2,+5] {??} [shop, DL0]",
+        "16 Robes [2,+0] [shop, DL0]"
+      ]
+    },
+    {
+      "key": "GFX:creature_kw_collision:kobold shaman",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "CREATURE_KEYWORD_COLLISION",
+      "title": "Monster 'kobold shaman' rendered as human 'kaykit_mage' (via 'shaman') instead of 'quaternius_orc' (via 'kobold')",
+      "details": "In assets/manifest.json, 'kaykit_mage' appears before 'quaternius_orc', so FindCreatureVisual matches role keyword 'shaman' first and renders a non-human monster using a human humanoid mesh.",
+      "depths": [
+        3
+      ],
+      "occurrences": 5,
+      "first_turn": 5415,
+      "examples": [
+        "kobold shaman -> kaykit_mage vs quaternius_orc (DL3)"
+      ]
+    },
+    {
+      "key": "GFX:proxy:sling_as_bow",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Sling renders using longbow mesh (abfp_bow)",
+      "details": "Item 'a Sling (x2) (+0,+0)' (TV_BOW) fell through to blanket category mesh 'abfp_bow' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        0
+      ],
+      "occurrences": 4,
+      "first_turn": 41,
+      "examples": [
+        "a Sling (x2) (+0,+0) [shop, DL0]",
+        "a Sling (x2) (+4,+6) [shop, DL0]"
+      ]
+    },
+    {
+      "key": "GFX:proxy:drink_as_ration",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Drinkable ale/wine renders using food ration mesh (kk_food_ration)",
+      "details": "Item '36 Pints of Fine Wine' (TV_FOOD) fell through to blanket category mesh 'kk_food_ration' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        0
+      ],
+      "occurrences": 2,
+      "first_turn": 231,
+      "examples": [
+        "36 Pints of Fine Wine [shop, DL0]",
+        "3 Pints of Fine Wine [shop, DL0]"
+      ]
+    },
+    {
+      "key": "GFX:proxy:slime_mold_as_ration",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Slime mold renders using bread/ration mesh (kk_food_ration)",
+      "details": "Item '4 Slime Molds' (TV_FOOD) fell through to blanket category mesh 'kk_food_ration' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        0
+      ],
+      "occurrences": 2,
+      "first_turn": 111,
+      "examples": [
+        "4 Slime Molds [shop, DL0]",
+        "10 Slime Molds [shop, DL0]"
+      ]
+    },
+    {
+      "key": "GFX:proxy:whip_as_mace",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Whip renders using spiked mace mesh (abfp_mace)",
+      "details": "Item '13 Whips (1d3) (+0,+0)' (TV_HAFTED) fell through to blanket category mesh 'abfp_mace' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        0
+      ],
+      "occurrences": 2,
+      "first_turn": 41,
+      "examples": [
+        "13 Whips (1d3) (+0,+0) [shop, DL0]",
+        "a Whip (1d3) (+3,+2) [shop, DL0]"
+      ]
+    },
+    {
+      "key": "GFX:proxy:crossbow_as_bow",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Crossbow renders using longbow mesh (abfp_bow)",
+      "details": "Item 'a Light Crossbow (x3) (+0,+0)' (TV_BOW) fell through to blanket category mesh 'abfp_bow' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        0
+      ],
+      "occurrences": 1,
+      "first_turn": 511,
+      "examples": [
+        "a Light Crossbow (x3) (+0,+0) [shop, DL0]"
+      ]
+    },
+    {
+      "key": "GFX:proxy:gems_as_coins",
+      "severity": "MEDIUM",
+      "domain": "GRAPHICS",
+      "code": "COARSE_ITEM_VISUAL_PROXY",
+      "title": "Precious gems render using gold coins mesh (kk_gold_coins)",
+      "details": "Item '500 gold pieces worth of garnets' (TV_GOLD) fell through to blanket category mesh 'kk_gold_coins' (match_tier=blanket_tval) instead of a subtype-specific mesh.",
+      "depths": [
+        2
+      ],
+      "occurrences": 1,
+      "first_turn": 5091,
+      "examples": [
+        "500 gold pieces worth of garnets [floor, DL2]"
+      ]
+    },
+    {
+      "key": "GFX:sphere_torch_flame",
+      "severity": "LOW",
+      "domain": "GRAPHICS",
+      "code": "PRIMITIVE_SPHERE_TORCH_FLAME",
+      "title": "Dungeon room wall torch flames use /Engine/BasicShapes/Sphere",
+      "details": "ABFPDungeonActor renders TorchFlames on FallbackSphereMesh (stretched emissive sphere) rather than a sculpted flame mesh or Niagara particle emitter.",
+      "depths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "occurrences": 119945,
+      "first_turn": 621,
+      "examples": []
+    },
+    {
+      "key": "GFX:no_ranged_viewmodel",
+      "severity": "LOW",
+      "domain": "GRAPHICS",
+      "code": "NO_RANGED_VIEWMODEL",
+      "title": "Equipped ranged launcher has no first-person bow/sling/crossbow viewmodel",
+      "details": "ABFPFirstPersonPawn::UpdateEquippedViewModels only renders melee weapon (wielding) and light source slots; bows/slings/crossbows in the shooting slot have no held viewmodel.",
+      "depths": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "occurrences": 2467,
+      "first_turn": 1,
+      "examples": [
+        "a Short Bow (x2) (+0,+0)"
+      ]
+    },
+    {
+      "key": "GFX:cube_broken_door",
+      "severity": "LOW",
+      "domain": "GRAPHICS",
+      "code": "FALLBACK_CUBE_BROKEN_DOOR",
+      "title": "Broken doors use fallback BasicShapes/Cube geometry",
+      "details": "door_broken_panel has no dedicated splintered-door mesh in manifest.json (Mesh=None, wood PBR material on BasicShapes/Cube).",
+      "depths": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "occurrences": 1024,
+      "first_turn": 3861,
+      "examples": [
+        "Broken door at (89,17) DL2",
+        "Broken door at (89,15) DL2",
+        "Broken door at (89,13) DL2",
+        "Broken door at (94,6) DL2",
+        "Broken door at (91,33) DL3",
+        "Broken door at (21,32) DL5"
+      ]
+    },
+    {
+      "key": "GFX:grounded_flyer:crow",
+      "severity": "LOW",
+      "domain": "GRAPHICS",
+      "code": "FLYING_CREATURE_NOT_HOVERING",
+      "title": "Flying/aerial monster 'crow' not in bFloatingSpecies hover list",
+      "details": "ABFPCreatureActor::SetCreatureAppearance only enables hover/flight bobbing for eye, beholder, bat, ghost, wraith, phantom, spirit, spectre, phoenix, wyvern, hornet, vortex, raven, eagle, bird; 'crow' will stand grounded instead of hovering.",
+      "depths": [
+        1,
+        3
+      ],
+      "occurrences": 7,
+      "first_turn": 13466,
+      "examples": [
+        "crow (DL3)",
+        "crow (DL1)"
+      ]
+    },
+    {
+      "key": "GFX:grounded_flyer:poltergeist",
+      "severity": "LOW",
+      "domain": "GRAPHICS",
+      "code": "FLYING_CREATURE_NOT_HOVERING",
+      "title": "Flying/aerial monster 'poltergeist' not in bFloatingSpecies hover list",
+      "details": "ABFPCreatureActor::SetCreatureAppearance only enables hover/flight bobbing for eye, beholder, bat, ghost, wraith, phantom, spirit, spectre, phoenix, wyvern, hornet, vortex, raven, eagle, bird; 'poltergeist' will stand grounded instead of hovering.",
+      "depths": [
+        3,
+        5
+      ],
+      "occurrences": 5,
+      "first_turn": 28304,
+      "examples": [
+        "poltergeist (DL5)",
+        "poltergeist (DL3)"
+      ]
+    },
+    {
+      "key": "GFX:grounded_flyer:white harpy",
+      "severity": "LOW",
+      "domain": "GRAPHICS",
+      "code": "FLYING_CREATURE_NOT_HOVERING",
+      "title": "Flying/aerial monster 'white harpy' not in bFloatingSpecies hover list",
+      "details": "ABFPCreatureActor::SetCreatureAppearance only enables hover/flight bobbing for eye, beholder, bat, ghost, wraith, phantom, spirit, spectre, phoenix, wyvern, hornet, vortex, raven, eagle, bird; 'white harpy' will stand grounded instead of hovering.",
+      "depths": [
+        2,
+        4
+      ],
+      "occurrences": 4,
+      "first_turn": 3891,
+      "examples": [
+        "white harpy (DL2)",
+        "white harpy (DL4)"
+      ]
+    }
+  ],
+  "coverage": {
+    "unique_creatures": 65,
+    "default_creatures": 0,
+    "unique_items": 257,
+    "default_items": 0,
+    "viewmodels": {
+      "DAGGER": {
+        "examples": [
+          "a Dagger (1d4) (+0,+0)",
+          "a Main Gauche (1d5) (+0,+0)"
+        ],
+        "count": 4696
+      },
+      "LIGHT_TORCH": {
+        "examples": [
+          "a Wooden Torch (5000 turns)",
+          "2 Wooden Torches (5000 turns)",
+          "40 Wooden Torches (5000 turns)",
+          "a Wooden Torch (4999 turns)"
+        ],
+        "count": 12552
+      },
+      "SWORD_DEFAULT": {
+        "examples": [
+          "a Short Sword (1d7) (+4,+2)",
+          "a Cutlass (1d8) (+0,+0)",
+          "a Long Sword (2d5) (+0,+0)",
+          "a Katana (3d5) (+5,+4)"
+        ],
+        "count": 1936
+      },
+      "SPEAR": {
+        "examples": [
+          "an Awl-Pike (1d8) (+0,+0)",
+          "a Lance (2d8) (+5,+5)",
+          "a Spear (1d6) (+6,+2)",
+          "a Trident (1d10) (+0,+0)"
+        ],
+        "count": 8
+      },
+      "AXE": {
+        "examples": [
+          "a Battle Axe (2d8) (+4,+4)",
+          "a Beaked Axe of Slay Dragon (2d6) (+4,+8) {??}",
+          "a Beaked Axe (2d6) (+0,+0)",
+          "a Battle Axe (2d8) (+2,+3)"
+        ],
+        "count": 8
+      },
+      "MACE": {
+        "examples": [
+          "a Lucerne Hammer of Slay Dragon (2d5) (+3,+2) {??}",
+          "2 Lucerne Hammers (2d5) (+0,+0)",
+          "13 Whips (1d3) (+0,+0)",
+          "a Lucerne Hammer (2d5) (+0,+0)"
+        ],
+        "count": 7
+      },
+      "PICKAXE": {
+        "examples": [
+          "40 Shovels (1d2) (+0,+0)",
+          "40 Picks (1d3) (+0,+0)"
+        ],
+        "count": 14
+      },
+      "LIGHT_LANTERN_DEFAULT": {
+        "examples": [
+          "a Lantern (7500 turns)"
+        ],
+        "count": 3
+      }
+    },
+    "creatures": [
+      {
+        "name": "acolyte",
+        "kind_id": 38,
+        "resolved_mesh": "kaykit_mage",
+        "matched_keyword": "acolyte",
+        "is_default": false,
+        "depths": [
+          2,
+          6
+        ],
+        "sightings": 78
+      },
+      {
+        "name": "aimless-looking merchant",
+        "kind_id": 12,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "merchant",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 10
+      },
+      {
+        "name": "apprentice",
+        "kind_id": 39,
+        "resolved_mesh": "kaykit_mage",
+        "matched_keyword": "apprentice",
+        "is_default": false,
+        "depths": [
+          2,
+          3,
+          6
+        ],
+        "sightings": 55
+      },
+      {
+        "name": "battle-scarred veteran",
+        "kind_id": 14,
+        "resolved_mesh": "kaykit_knight",
+        "matched_keyword": "veteran",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "black naga",
+        "kind_id": 58,
+        "resolved_mesh": "abfp_cobra",
+        "matched_keyword": "naga",
+        "is_default": false,
+        "depths": [
+          5
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "blubbering icky thing",
+        "kind_id": 34,
+        "resolved_mesh": "abfp_slime_jelly",
+        "matched_keyword": "icky",
+        "is_default": false,
+        "depths": [
+          1,
+          2
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "blue jelly",
+        "kind_id": 74,
+        "resolved_mesh": "abfp_slime_jelly",
+        "matched_keyword": "jelly",
+        "is_default": false,
+        "depths": [
+          4,
+          6
+        ],
+        "sightings": 112
+      },
+      {
+        "name": "blue ooze",
+        "kind_id": 83,
+        "resolved_mesh": "abfp_slime_jelly",
+        "matched_keyword": "ooze",
+        "is_default": false,
+        "depths": [
+          6
+        ],
+        "sightings": 17
+      },
+      {
+        "name": "blue worm mass",
+        "kind_id": 77,
+        "resolved_mesh": "abfp_worm_mass",
+        "matched_keyword": "worm mass",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 56
+      },
+      {
+        "name": "blue yeek",
+        "kind_id": 46,
+        "resolved_mesh": "quaternius_orc",
+        "matched_keyword": "yeek",
+        "is_default": false,
+        "depths": [
+          2,
+          3,
+          5
+        ],
+        "sightings": 11
+      },
+      {
+        "name": "cave lizard",
+        "kind_id": 70,
+        "resolved_mesh": "cc0_reptile_croc",
+        "matched_keyword": "lizard",
+        "is_default": false,
+        "depths": [
+          6
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "clear icky thing",
+        "kind_id": 22,
+        "resolved_mesh": "abfp_slime_jelly",
+        "matched_keyword": "icky",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "clear worm mass",
+        "kind_id": 67,
+        "resolved_mesh": "abfp_worm_mass",
+        "matched_keyword": "worm mass",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "crow",
+        "kind_id": 52,
+        "resolved_mesh": "cc0_raven",
+        "matched_keyword": "crow",
+        "is_default": false,
+        "depths": [
+          1,
+          3
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "cutpurse",
+        "kind_id": 37,
+        "resolved_mesh": "kaykit_rogue_hooded",
+        "matched_keyword": "cutpurse",
+        "is_default": false,
+        "depths": [
+          3,
+          6
+        ],
+        "sightings": 13
+      },
+      {
+        "name": "Fang, Farmer Maggot's Dog",
+        "kind_id": 48,
+        "resolved_mesh": "cc0_town_dog",
+        "matched_keyword": "dog",
+        "is_default": false,
+        "depths": [
+          1,
+          2
+        ],
+        "sightings": 21
+      },
+      {
+        "name": "Farmer Maggot",
+        "kind_id": 4,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "maggot",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 146
+      },
+      {
+        "name": "filthy street urchin",
+        "kind_id": 1,
+        "resolved_mesh": "kaykit_rogue_hooded",
+        "matched_keyword": "street",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 32
+      },
+      {
+        "name": "fruit bat",
+        "kind_id": 31,
+        "resolved_mesh": "cc0_vampire_bat",
+        "matched_keyword": "bat",
+        "is_default": false,
+        "depths": [
+          1
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "gallant",
+        "kind_id": 72,
+        "resolved_mesh": "kaykit_knight",
+        "matched_keyword": "gallant",
+        "is_default": false,
+        "depths": [
+          5
+        ],
+        "sightings": 20
+      },
+      {
+        "name": "giant black ant",
+        "kind_id": 43,
+        "resolved_mesh": "abfp_ant",
+        "matched_keyword": "ant",
+        "is_default": false,
+        "depths": [
+          5
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "giant brown bat",
+        "kind_id": 97,
+        "resolved_mesh": "cc0_vampire_bat",
+        "matched_keyword": "bat",
+        "is_default": false,
+        "depths": [
+          6
+        ],
+        "sightings": 40
+      },
+      {
+        "name": "giant green frog",
+        "kind_id": 42,
+        "resolved_mesh": "abfp_frog",
+        "matched_keyword": "frog",
+        "is_default": false,
+        "depths": [
+          4
+        ],
+        "sightings": 10
+      },
+      {
+        "name": "giant white ant",
+        "kind_id": 63,
+        "resolved_mesh": "abfp_ant",
+        "matched_keyword": "ant",
+        "is_default": false,
+        "depths": [
+          6
+        ],
+        "sightings": 124
+      },
+      {
+        "name": "giant white centipede",
+        "kind_id": 20,
+        "resolved_mesh": "abfp_centipede",
+        "matched_keyword": "centipede",
+        "is_default": false,
+        "depths": [
+          1
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "giant white mouse",
+        "kind_id": 23,
+        "resolved_mesh": "cc0_mouse",
+        "matched_keyword": "mouse",
+        "is_default": false,
+        "depths": [
+          1,
+          2
+        ],
+        "sightings": 19
+      },
+      {
+        "name": "giant white rat",
+        "kind_id": 76,
+        "resolved_mesh": "cc0_giant_rat",
+        "matched_keyword": "rat",
+        "is_default": false,
+        "depths": [
+          4
+        ],
+        "sightings": 14
+      },
+      {
+        "name": "giant yellow centipede",
+        "kind_id": 19,
+        "resolved_mesh": "abfp_centipede",
+        "matched_keyword": "centipede",
+        "is_default": false,
+        "depths": [
+          1,
+          2
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "green naga",
+        "kind_id": 82,
+        "resolved_mesh": "abfp_cobra",
+        "matched_keyword": "naga",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 20
+      },
+      {
+        "name": "grey mold",
+        "kind_id": 17,
+        "resolved_mesh": "abfp_mold",
+        "matched_keyword": "mold",
+        "is_default": false,
+        "depths": [
+          1
+        ],
+        "sightings": 9
+      },
+      {
+        "name": "grey mushroom patch",
+        "kind_id": 18,
+        "resolved_mesh": "abfp_mushroom_patch",
+        "matched_keyword": "mushroom patch",
+        "is_default": false,
+        "depths": [
+          1
+        ],
+        "sightings": 17
+      },
+      {
+        "name": "Grip, Farmer Maggot's Dog",
+        "kind_id": 47,
+        "resolved_mesh": "cc0_town_dog",
+        "matched_keyword": "dog",
+        "is_default": false,
+        "depths": [
+          2,
+          5
+        ],
+        "sightings": 27
+      },
+      {
+        "name": "kobold",
+        "kind_id": 32,
+        "resolved_mesh": "quaternius_orc",
+        "matched_keyword": "kobold",
+        "is_default": false,
+        "depths": [
+          2,
+          3,
+          4
+        ],
+        "sightings": 18
+      },
+      {
+        "name": "kobold shaman",
+        "kind_id": 69,
+        "resolved_mesh": "kaykit_mage",
+        "matched_keyword": "shaman",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "large grey snake",
+        "kind_id": 78,
+        "resolved_mesh": "abfp_cobra",
+        "matched_keyword": "snake",
+        "is_default": false,
+        "depths": [
+          4
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "large white snake",
+        "kind_id": 24,
+        "resolved_mesh": "abfp_cobra",
+        "matched_keyword": "snake",
+        "is_default": false,
+        "depths": [
+          1
+        ],
+        "sightings": 13
+      },
+      {
+        "name": "mangy-looking leper",
+        "kind_id": 9,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "leper",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 14
+      },
+      {
+        "name": "mean-looking mercenary",
+        "kind_id": 13,
+        "resolved_mesh": "kaykit_knight",
+        "matched_keyword": "mercenary",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 10
+      },
+      {
+        "name": "metallic green centipede",
+        "kind_id": 35,
+        "resolved_mesh": "abfp_centipede",
+        "matched_keyword": "centipede",
+        "is_default": false,
+        "depths": [
+          4
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "pitiful-looking beggar",
+        "kind_id": 8,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "beggar",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 48
+      },
+      {
+        "name": "poltergeist",
+        "kind_id": 55,
+        "resolved_mesh": "kaykit_skeleton_rogue",
+        "matched_keyword": "poltergeist",
+        "is_default": false,
+        "depths": [
+          3,
+          5
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "radiation eye",
+        "kind_id": 68,
+        "resolved_mesh": "abfp_floating_eye",
+        "matched_keyword": "eye",
+        "is_default": false,
+        "depths": [
+          3,
+          6
+        ],
+        "sightings": 11
+      },
+      {
+        "name": "red worm mass",
+        "kind_id": 90,
+        "resolved_mesh": "abfp_worm_mass",
+        "matched_keyword": "worm mass",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "rock lizard",
+        "kind_id": 28,
+        "resolved_mesh": "cc0_reptile_croc",
+        "matched_keyword": "lizard",
+        "is_default": false,
+        "depths": [
+          1,
+          3,
+          4
+        ],
+        "sightings": 15
+      },
+      {
+        "name": "rot jelly",
+        "kind_id": 94,
+        "resolved_mesh": "abfp_slime_jelly",
+        "matched_keyword": "jelly",
+        "is_default": false,
+        "depths": [
+          6
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "salamander",
+        "kind_id": 44,
+        "resolved_mesh": "cc0_reptile_croc",
+        "matched_keyword": "salamander",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "scout",
+        "kind_id": 71,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "scout",
+        "is_default": false,
+        "depths": [
+          5
+        ],
+        "sightings": 16
+      },
+      {
+        "name": "scrawny cat",
+        "kind_id": 2,
+        "resolved_mesh": "cc0_house_cat",
+        "matched_keyword": "scrawny cat",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 48
+      },
+      {
+        "name": "scruffy little dog",
+        "kind_id": 3,
+        "resolved_mesh": "cc0_town_dog",
+        "matched_keyword": "little dog",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 65
+      },
+      {
+        "name": "shrieker mushroom patch",
+        "kind_id": 33,
+        "resolved_mesh": "abfp_mushroom_patch",
+        "matched_keyword": "mushroom patch",
+        "is_default": false,
+        "depths": [
+          2
+        ],
+        "sightings": 13
+      },
+      {
+        "name": "singing, happy drunk",
+        "kind_id": 11,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "drunk",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 144
+      },
+      {
+        "name": "small kobold",
+        "kind_id": 25,
+        "resolved_mesh": "quaternius_orc",
+        "matched_keyword": "kobold",
+        "is_default": false,
+        "depths": [
+          2,
+          3
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "Sm\u00e9agol",
+        "kind_id": 53,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "sm\u00e9agol",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 9
+      },
+      {
+        "name": "soldier",
+        "kind_id": 36,
+        "resolved_mesh": "kaykit_knight",
+        "matched_keyword": "soldier",
+        "is_default": false,
+        "depths": [
+          5
+        ],
+        "sightings": 25
+      },
+      {
+        "name": "soldier ant",
+        "kind_id": 30,
+        "resolved_mesh": "abfp_ant",
+        "matched_keyword": "soldier ant",
+        "is_default": false,
+        "depths": [
+          1,
+          3
+        ],
+        "sightings": 34
+      },
+      {
+        "name": "squint-eyed rogue",
+        "kind_id": 10,
+        "resolved_mesh": "kaykit_rogue_hooded",
+        "matched_keyword": "rogue",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 8
+      },
+      {
+        "name": "tamer",
+        "kind_id": 73,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "tamer",
+        "is_default": false,
+        "depths": [
+          5
+        ],
+        "sightings": 23
+      },
+      {
+        "name": "village idiot",
+        "kind_id": 7,
+        "resolved_mesh": "kaykit_rogue",
+        "matched_keyword": "idiot",
+        "is_default": false,
+        "depths": [
+          0
+        ],
+        "sightings": 22
+      },
+      {
+        "name": "white harpy",
+        "kind_id": 45,
+        "resolved_mesh": "cc0_vampire_bat",
+        "matched_keyword": "harpy",
+        "is_default": false,
+        "depths": [
+          2,
+          4
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "white jelly",
+        "kind_id": 41,
+        "resolved_mesh": "abfp_slime_jelly",
+        "matched_keyword": "jelly",
+        "is_default": false,
+        "depths": [
+          2,
+          3,
+          5
+        ],
+        "sightings": 32
+      },
+      {
+        "name": "white worm mass",
+        "kind_id": 26,
+        "resolved_mesh": "abfp_worm_mass",
+        "matched_keyword": "worm mass",
+        "is_default": false,
+        "depths": [
+          2
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "wild cat",
+        "kind_id": 51,
+        "resolved_mesh": "cc0_house_cat",
+        "matched_keyword": "wild cat",
+        "is_default": false,
+        "depths": [
+          2
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "wild dog",
+        "kind_id": 29,
+        "resolved_mesh": "cc0_town_dog",
+        "matched_keyword": "dog",
+        "is_default": false,
+        "depths": [
+          1,
+          2,
+          6
+        ],
+        "sightings": 177
+      },
+      {
+        "name": "yellow jelly",
+        "kind_id": 61,
+        "resolved_mesh": "abfp_slime_jelly",
+        "matched_keyword": "jelly",
+        "is_default": false,
+        "depths": [
+          3
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "yellow mushroom patch",
+        "kind_id": 40,
+        "resolved_mesh": "abfp_mushroom_patch",
+        "matched_keyword": "mushroom patch",
+        "is_default": false,
+        "depths": [
+          2,
+          3
+        ],
+        "sightings": 10
+      }
+    ],
+    "items": [
+      {
+        "name": "10 Iron Shots (1d4) (+4,+5)",
+        "tval": 2,
+        "tval_name": "TV_SHOT",
+        "sval": 2,
+        "resolved_mesh": "abfp_shot_pouch",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "20 Iron Shots of Slay Animal (1d4) (+2,+5) {??}",
+        "tval": 2,
+        "tval_name": "TV_SHOT",
+        "sval": 2,
+        "resolved_mesh": "abfp_shot_pouch",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "25 Rounded Pebbles (1d2) (+6,+5)",
+        "tval": 2,
+        "tval_name": "TV_SHOT",
+        "sval": 1,
+        "resolved_mesh": "abfp_shot_pouch",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "40 Iron Shots (1d4) (+0,+0)",
+        "tval": 2,
+        "tval_name": "TV_SHOT",
+        "sval": 2,
+        "resolved_mesh": "abfp_shot_pouch",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 9
+      },
+      {
+        "name": "40 Iron Shots of Slay Animal (1d4) (+5,+4) {??}",
+        "tval": 2,
+        "tval_name": "TV_SHOT",
+        "sval": 2,
+        "resolved_mesh": "abfp_shot_pouch",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "22 Arrows (1d4)",
+        "tval": 3,
+        "tval_name": "TV_ARROW",
+        "sval": 1,
+        "resolved_mesh": "kk_arrows",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          3
+        ],
+        "sightings": 8
+      },
+      {
+        "name": "30 Arrows (1d4) (+5,+5)",
+        "tval": 3,
+        "tval_name": "TV_ARROW",
+        "sval": 1,
+        "resolved_mesh": "kk_arrows",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "40 Arrows (1d4) (+0,+0)",
+        "tval": 3,
+        "tval_name": "TV_ARROW",
+        "sval": 1,
+        "resolved_mesh": "kk_arrows",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 2870
+      },
+      {
+        "name": "an Arrow (1d4) (+0,+0)",
+        "tval": 3,
+        "tval_name": "TV_ARROW",
+        "sval": 1,
+        "resolved_mesh": "kk_arrows",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          1,
+          2,
+          3,
+          5,
+          6
+        ],
+        "sightings": 258
+      },
+      {
+        "name": "40 Bolts (1d5) (+0,+0)",
+        "tval": 4,
+        "tval_name": "TV_BOLT",
+        "sval": 1,
+        "resolved_mesh": "kk_arrows",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "40 Bolts (1d5) (+4,+1)",
+        "tval": 4,
+        "tval_name": "TV_BOLT",
+        "sval": 1,
+        "resolved_mesh": "kk_arrows",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Light Crossbow (x3) (+0,+0)",
+        "tval": 5,
+        "tval_name": "TV_BOW",
+        "sval": 4,
+        "resolved_mesh": "abfp_bow",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Long Bow (x3) (+0,+0)",
+        "tval": 5,
+        "tval_name": "TV_BOW",
+        "sval": 3,
+        "resolved_mesh": "abfp_bow",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Short Bow (x2)",
+        "tval": 5,
+        "tval_name": "TV_BOW",
+        "sval": 2,
+        "resolved_mesh": "abfp_bow",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          3
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Short Bow (x2) (+0,+0)",
+        "tval": 5,
+        "tval_name": "TV_BOW",
+        "sval": 2,
+        "resolved_mesh": "abfp_bow",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 2470
+      },
+      {
+        "name": "a Sling (x2) (+0,+0)",
+        "tval": 5,
+        "tval_name": "TV_BOW",
+        "sval": 1,
+        "resolved_mesh": "abfp_bow",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Sling (x2) (+4,+6)",
+        "tval": 5,
+        "tval_name": "TV_BOW",
+        "sval": 1,
+        "resolved_mesh": "abfp_bow",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "40 Picks (1d3) (+0,+0)",
+        "tval": 6,
+        "tval_name": "TV_DIGGING",
+        "sval": 2,
+        "resolved_mesh": "abfp_pickaxe",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "40 Shovels (1d2) (+0,+0)",
+        "tval": 6,
+        "tval_name": "TV_DIGGING",
+        "sval": 1,
+        "resolved_mesh": "abfp_pickaxe",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "13 Whips (1d3) (+0,+0)",
+        "tval": 7,
+        "tval_name": "TV_HAFTED",
+        "sval": 1,
+        "resolved_mesh": "abfp_mace",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Lead-Filled Mace of Slay Orc (4d3) (+4,+6) {??}",
+        "tval": 7,
+        "tval_name": "TV_HAFTED",
+        "sval": 7,
+        "resolved_mesh": "abfp_mace",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Whip (1d3) (+3,+2)",
+        "tval": 7,
+        "tval_name": "TV_HAFTED",
+        "sval": 1,
+        "resolved_mesh": "abfp_mace",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Lucerne Hammers (2d5) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 16,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "3 Battle Axes (2d8) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 9,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Battle Axe (2d8) (+2,+3)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 9,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Battle Axe (2d8) (+4,+4)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 9,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Battle Axe of Slay Giant (2d8) (+8,+5) {??}",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 9,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Beaked Axe (2d6) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 7,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Beaked Axe (2d6) (+5,+5)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 7,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Beaked Axe of Slay Dragon (2d6) (+4,+8) {??}",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 7,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Broad Axe (2d6) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 8,
+        "resolved_mesh": "kk_axe",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Lance (2d8) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 14,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Lance (2d8) (+5,+5)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 14,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Lance of *Slay Orc* (2d8) (+5,+5) {??}",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 14,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Lucerne Hammer (2d5) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 16,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Lucerne Hammer of *Slay Troll* (2d5) (+6,+1) {??}",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 16,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Lucerne Hammer of Slay Dragon (2d5) (+3,+2) {??}",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 16,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Spear (1d6) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 1,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Spear (1d6) (+6,+2)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 1,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Trident (1d10) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 3,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "an Awl-Pike (1d8) (+0,+0)",
+        "tval": 8,
+        "tval_name": "TV_POLEARM",
+        "sval": 2,
+        "resolved_mesh": "abfp_spear",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Broad Swords (2d5) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 9,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Broad Sword (2d5) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 9,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Broad Sword of *Slay Animal* (2d5) (+5,+4) {??}",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 9,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Broad Sword of *Slay Giant* (2d5) (+2,+4) {??}",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 9,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Cutlass (1d8) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 5,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "a Dagger (1d4) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 1,
+        "resolved_mesh": "kk_dagger",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 2856
+      },
+      {
+        "name": "a Katana (3d5) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 11,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Katana (3d5) (+2,+2)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 11,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Katana (3d5) (+5,+4)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 11,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Long Sword (2d5) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 8,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Main Gauche (1d5) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 2,
+        "resolved_mesh": "kk_dagger",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1840
+      },
+      {
+        "name": "a Rapier (1d6) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 3,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "sightings": 1579
+      },
+      {
+        "name": "a Scimitar (4d2) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 7,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Short Sword (1d7)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 4,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          5
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "a Short Sword (1d7) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 4,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Short Sword (1d7) (+3,+1)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 4,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          5,
+          6
+        ],
+        "sightings": 317
+      },
+      {
+        "name": "a Short Sword (1d7) (+4,+2)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 4,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Tulwar (2d4)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 6,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          6
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Tulwar (2d4) (+0,+0)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 6,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          6
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "a Tulwar (2d4) (+1,+3)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 6,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Tulwar (2d4) (+2,+2)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 6,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Tulwar (2d4) (+6,+4)",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 6,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Tulwar (Blessed) (2d4) (+3,+10) {??}",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 6,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Tulwar of Slay Dragon (2d4) (+4,+2) {??}",
+        "tval": 9,
+        "tval_name": "TV_SWORD",
+        "sval": 6,
+        "resolved_mesh": "antique_estoc",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "12 Pairs of Leather Boots [2,+0]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 2,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "4 Pairs of Leather Sandals [1,+0]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 1,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "4 Pairs of Leather Sandals [1,+2]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 1,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "7 Pairs of Iron Shod Boots [4,+0]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 3,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "8 Pairs of Leather Sandals [1,+1]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 1,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Pair of Iron Shod Boots [4,+3]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 3,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Pair of Leather Boots",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 2,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          3
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "a Pair of Leather Boots [2,+2] {??}",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 2,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1690
+      },
+      {
+        "name": "a Pair of Leather Boots [2,+4]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 2,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Pair of Leather Sandals",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 1,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          1,
+          5
+        ],
+        "sightings": 30
+      },
+      {
+        "name": "a Pair of Leather Sandals [1,+0]",
+        "tval": 10,
+        "tval_name": "TV_BOOTS",
+        "sval": 1,
+        "resolved_mesh": "abfp_boots",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          5,
+          6
+        ],
+        "sightings": 583
+      },
+      {
+        "name": "14 Sets of Leather Gloves [1,+0]",
+        "tval": 11,
+        "tval_name": "TV_GLOVES",
+        "sval": 1,
+        "resolved_mesh": "abfp_gloves",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "4 Sets of Leather Gloves [1,+2]",
+        "tval": 11,
+        "tval_name": "TV_GLOVES",
+        "sval": 1,
+        "resolved_mesh": "abfp_gloves",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "7 Sets of Gauntlets [3,+0]",
+        "tval": 11,
+        "tval_name": "TV_GLOVES",
+        "sval": 2,
+        "resolved_mesh": "abfp_gloves",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Set of Leather Gloves [1,+4]",
+        "tval": 11,
+        "tval_name": "TV_GLOVES",
+        "sval": 1,
+        "resolved_mesh": "abfp_gloves",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "10 Metal Caps [3,+1]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 2,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Iron Helms [7,+0]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 3,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "3 Hard Leather Caps [2,+0]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 1,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "7 Metal Caps [3,+0]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 2,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "a Hard Leather Cap [2,+6]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 1,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Metal Cap [3,+4]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 2,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Metal Cap of Infravision [3,+3] {??}",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 2,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Metal Cap of Intelligence [3,+5] {??}",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 2,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "an Iron Helm [7,+0]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 3,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "an Iron Helm [7,+2]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 3,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "an Iron Helm [7,+5]",
+        "tval": 12,
+        "tval_name": "TV_HELM",
+        "sval": 3,
+        "resolved_mesh": "abfp_helm",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "12 Wicker Shields [2,+0]",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 1,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "15 Leather Shields [8,+0]",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 3,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "3 Small Metal Shields [5,+2]",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 2,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "5 Wicker Shields [2,+3]",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 1,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "9 Small Metal Shields [5,+0]",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 2,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Wicker Shield",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 1,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          3
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "a Wicker Shield [2,+0]",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 1,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1061
+      },
+      {
+        "name": "a Wicker Shield [2,+5]",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 1,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Wicker Shield of Resist Acid [2,+6] {??}",
+        "tval": 14,
+        "tval_name": "TV_SHIELD",
+        "sval": 1,
+        "resolved_mesh": "kk_shield",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "40 Cloaks [1,+0]",
+        "tval": 15,
+        "tval_name": "TV_CLOAK",
+        "sval": 1,
+        "resolved_mesh": "abfp_cloak",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "23 Robes [2,+0]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 1,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "5 Soft Leather Armours [8,+0]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 2,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Robe of Resist Lightning [2,+5] {??}",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 1,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "Hard Leather Armour (-1) [16,+0]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 4,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "Hard Leather Armour (-1) [16,+4]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 4,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "Hard Leather Armour of Resist Acid (-1) [16,+3] {??}",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 4,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "Leather Scale Mail (-1) [20,+0]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 5,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "Leather Scale Mail (-1) [20,+3]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 5,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "Soft Leather Armour [8,+0]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 2,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 2856
+      },
+      {
+        "name": "Studded Leather Armour (-1) [12,+4]",
+        "tval": 16,
+        "tval_name": "TV_SOFT_ARMOR",
+        "sval": 3,
+        "resolved_mesh": "abfp_leather_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "Chain Mail (-2) [32,+0]",
+        "tval": 17,
+        "tval_name": "TV_HARD_ARMOR",
+        "sval": 2,
+        "resolved_mesh": "abfp_plate_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "Metal Scale Mail (-2) [38,+0]",
+        "tval": 17,
+        "tval_name": "TV_HARD_ARMOR",
+        "sval": 1,
+        "resolved_mesh": "abfp_plate_armor",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "2 Wooden Torches (5000 turns)",
+        "tval": 19,
+        "tval_name": "TV_LIGHT",
+        "sval": 1,
+        "resolved_mesh": "abfp_torch_hand",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 5912
+      },
+      {
+        "name": "a Lantern (7500 turns)",
+        "tval": 19,
+        "tval_name": "TV_LIGHT",
+        "sval": 2,
+        "resolved_mesh": "Lantern_01",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Wooden Torch (5000 turns)",
+        "tval": 19,
+        "tval_name": "TV_LIGHT",
+        "sval": 1,
+        "resolved_mesh": "abfp_torch_hand",
+        "match_tier": "scoped_keyword",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 6640
+      },
+      {
+        "name": "2 Amulets of Resist Acid {unseen}",
+        "tval": 20,
+        "tval_name": "TV_AMULET",
+        "sval": 3,
+        "resolved_mesh": "abfp_amulet",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "2 Amulets of Slow Digestion {unseen}",
+        "tval": 20,
+        "tval_name": "TV_AMULET",
+        "sval": 15,
+        "resolved_mesh": "abfp_amulet",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "an Amulet of Resist Acid {unseen}",
+        "tval": 20,
+        "tval_name": "TV_AMULET",
+        "sval": 3,
+        "resolved_mesh": "abfp_amulet",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "an Amulet of Slow Digestion {unseen}",
+        "tval": 20,
+        "tval_name": "TV_AMULET",
+        "sval": 15,
+        "resolved_mesh": "abfp_amulet",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "2 Rings of Feather Falling {unseen}",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 27,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Rings of Open Wounds {unseen}",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 22,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "a Ring of Escaping {unseen}",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 23,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Ring of Feather Falling {unseen}",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 27,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Ring of Protection [+10]",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 19,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Ring of Protection [+7]",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 19,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Ring of Protection [+8]",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 19,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Ring of Protection [+9]",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 19,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Ring of Searching {unseen}",
+        "tval": 21,
+        "tval_name": "TV_RING",
+        "sval": 6,
+        "resolved_mesh": "abfp_ring",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "2 Staves of Detect Evil (38 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 10,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Staves of Light (50 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 19,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Staves of Mapping (16 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 11,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "3 Staves of Teleportation (26 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 21,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "6 Staves of Detect Invisible (122 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 9,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Banyan Staff",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 6,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          4,
+          5,
+          6
+        ],
+        "sightings": 682
+      },
+      {
+        "name": "a Staff of Cure Light Wounds (11 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 13,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Staff of Curing (5 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 12,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Staff of Detect Evil (18 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 10,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Staff of Detect Invisible (21 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 9,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Staff of Light (20 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 19,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "a Staff of Mapping (9 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 11,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Staff of Slow Monsters (8 charges) {unseen}",
+        "tval": 22,
+        "tval_name": "TV_STAFF",
+        "sval": 7,
+        "resolved_mesh": "kk_staff",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "2 Wands of Confuse Monster (14 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 12,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Wands of Darkness (26 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 19,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "2 Wands of Light (23 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 16,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "2 Wands of Magic Missile (25 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 1,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "2 Wands of Stone to Mud (28 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 17,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "4 Wands of Stinking Cloud (44 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 6,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Nickel Wand",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 19,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          4,
+          5,
+          6
+        ],
+        "sightings": 392
+      },
+      {
+        "name": "a Silver-Plated Wand",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 30,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          3
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "a Wand of Confuse Monster (6 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 12,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Wand of Darkness (15 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 19,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Wand of Light (16 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 16,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Wand of Magic Missile (12 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 1,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "a Wand of Slow Monster (8 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 11,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Wand of Stinking Cloud (13 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 6,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Wand of Stone to Mud (14 charges) {unseen}",
+        "tval": 23,
+        "tval_name": "TV_WAND",
+        "sval": 17,
+        "resolved_mesh": "kk_wand",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 3
+      },
+      {
+        "name": "a Rod of Curing {unseen}",
+        "tval": 24,
+        "tval_name": "TV_ROD",
+        "sval": 15,
+        "resolved_mesh": "abfp_rod",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Rod of Treasure Location {unseen}",
+        "tval": 24,
+        "tval_name": "TV_ROD",
+        "sval": 1,
+        "resolved_mesh": "abfp_rod",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "12 Scrolls of Teleportation {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 2,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "16 Scrolls of Remove Hunger {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 22,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 27
+      },
+      {
+        "name": "2 Scrolls of Blessing {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 28,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 40
+      },
+      {
+        "name": "2 Scrolls of Recharging {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 25,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 21
+      },
+      {
+        "name": "2 Scrolls titled \"nicentas\"",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 1,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1376
+      },
+      {
+        "name": "2 Scrolls titled \"opse cor abic\"",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 28,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          5,
+          6
+        ],
+        "sightings": 308
+      },
+      {
+        "name": "2 Scrolls titled \"quassus\"",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 5,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          2
+        ],
+        "sightings": 25
+      },
+      {
+        "name": "23 Scrolls of Holy Chant {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 29,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 22
+      },
+      {
+        "name": "3 Scrolls of Identify Rune {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 7,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "3 Scrolls titled \"vigna do ino\"",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 38,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          1,
+          2,
+          3
+        ],
+        "sightings": 286
+      },
+      {
+        "name": "3 Scrolls titled \"vitorum sapum\"",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 23,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          1,
+          2
+        ],
+        "sightings": 461
+      },
+      {
+        "name": "4 Scrolls of Magic Mapping {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 4,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 28
+      },
+      {
+        "name": "40 Scrolls of Phase Door",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 1,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 4235
+      },
+      {
+        "name": "40 Scrolls of Phase Door {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 1,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 30
+      },
+      {
+        "name": "40 Scrolls of Remove Curse {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 13,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 40
+      },
+      {
+        "name": "40 Scrolls of Word of Recall",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 24,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 40
+      },
+      {
+        "name": "5 Scrolls of Enchant Weapon To-Dam {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 9,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "5 Scrolls of Treasure Detection {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 5,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "5 Scrolls titled \"reli opse\"",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 22,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          5,
+          6
+        ],
+        "sightings": 324
+      },
+      {
+        "name": "8 Scrolls of Monster Confusion {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 32,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 21
+      },
+      {
+        "name": "9 Scrolls of Detect Invisible {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 6,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 27
+      },
+      {
+        "name": "9 Scrolls of Light {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 23,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Scroll of Deep Descent {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 27,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Scroll of Enchant Weapon To-Hit {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 8,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Scroll of Magic Mapping {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 4,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "a Scroll of Phase Door",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 1,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          2
+        ],
+        "sightings": 10
+      },
+      {
+        "name": "a Scroll of Teleport Level {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 3,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Scroll of Treasure Detection {unseen}",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 5,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Scroll of Word of Recall",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 24,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 6274
+      },
+      {
+        "name": "a Scroll titled \"quassus\"",
+        "tval": 25,
+        "tval_name": "TV_SCROLL",
+        "sval": 5,
+        "resolved_mesh": "abfp_scroll",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          5,
+          6
+        ],
+        "sightings": 346
+      },
+      {
+        "name": "13 Potions of True Seeing {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 31,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "17 Potions of Boldness {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 27,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 35
+      },
+      {
+        "name": "2 Chartreuse Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 27,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1698
+      },
+      {
+        "name": "2 Crimson Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 24,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1777
+      },
+      {
+        "name": "2 Light Violet Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 14,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          1,
+          2
+        ],
+        "sightings": 422
+      },
+      {
+        "name": "2 Ochre Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 27,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          1,
+          2,
+          3
+        ],
+        "sightings": 282
+      },
+      {
+        "name": "2 Potions of Cure Serious Wounds {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 9,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 14
+      },
+      {
+        "name": "2 Potions of Neutralize Poison {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 14,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "26 Potions of Resist Heat {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 28,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 14
+      },
+      {
+        "name": "3 Orange Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 33,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          5,
+          6
+        ],
+        "sightings": 324
+      },
+      {
+        "name": "3 Potions of Berserk Strength",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 26,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "3 Potions of Berserk Strength {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 26,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "3 Potions of Cure Critical Wounds {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 10,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 19
+      },
+      {
+        "name": "4 Grey Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 35,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          1,
+          2
+        ],
+        "sightings": 533
+      },
+      {
+        "name": "4 Red Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 37,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          4,
+          5,
+          6
+        ],
+        "sightings": 757
+      },
+      {
+        "name": "40 Potions of Cure Light Wounds",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 8,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 5562
+      },
+      {
+        "name": "40 Potions of Cure Light Wounds {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 8,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "5 Azure Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 33,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          3
+        ],
+        "sightings": 35
+      },
+      {
+        "name": "6 Metallic Purple Potions",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 35,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          4,
+          5,
+          6
+        ],
+        "sightings": 953
+      },
+      {
+        "name": "6 Potions of Infravision {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 32,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "7 Potions of Resist Cold {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 29,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 12
+      },
+      {
+        "name": "8 Potions of Heroism {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 25,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Blue Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 14,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1650
+      },
+      {
+        "name": "a Chartreuse Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 27,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          2,
+          3
+        ],
+        "sightings": 87
+      },
+      {
+        "name": "a Clear Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 14,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          3,
+          4
+        ],
+        "sightings": 55
+      },
+      {
+        "name": "a Coagulated Crimson Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 25,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          1
+        ],
+        "sightings": 8
+      },
+      {
+        "name": "a Crimson Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 24,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          2,
+          3
+        ],
+        "sightings": 461
+      },
+      {
+        "name": "a Dark Red Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 31,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          5
+        ],
+        "sightings": 13
+      },
+      {
+        "name": "a Light Violet Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 14,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          1
+        ],
+        "sightings": 122
+      },
+      {
+        "name": "a Potion of Berserk Strength",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 26,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 2856
+      },
+      {
+        "name": "a Potion of Berserk Strength {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 26,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 8
+      },
+      {
+        "name": "a Potion of Cure Light Wounds",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 8,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2
+        ],
+        "sightings": 439
+      },
+      {
+        "name": "a Potion of Cure Serious Wounds {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 9,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "a Potion of Neutralize Poison {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 14,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 14
+      },
+      {
+        "name": "a Potion of Restore Life Levels {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 16,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 14
+      },
+      {
+        "name": "a Potion of Restore Mana {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 15,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Potion of Speed {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 24,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Potion of True Seeing {unseen}",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 31,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Purple Speckled Potion",
+        "tval": 26,
+        "tval_name": "TV_POTION",
+        "sval": 25,
+        "resolved_mesh": "kk_potion_green",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 2096
+      },
+      {
+        "name": "40 Flasks of oil",
+        "tval": 27,
+        "tval_name": "TV_FLASK",
+        "sval": 1,
+        "resolved_mesh": "kk_potion_brown",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 7
+      },
+      {
+        "name": "13 Flasks of Whisky",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 10,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "2 Apples",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 2,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1530
+      },
+      {
+        "name": "20 Hard Biscuits",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 1,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 4
+      },
+      {
+        "name": "3 Rations of Food",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 5,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 3959
+      },
+      {
+        "name": "36 Pints of Fine Wine",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 11,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "4 Slime Molds",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 4,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 2
+      },
+      {
+        "name": "a Handful of Dried Fruits",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 3,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1698
+      },
+      {
+        "name": "a Ration of Food",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 5,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 2325
+      },
+      {
+        "name": "an Apple",
+        "tval": 28,
+        "tval_name": "TV_FOOD",
+        "sval": 2,
+        "resolved_mesh": "kk_food_ration",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          2,
+          3,
+          6
+        ],
+        "sightings": 661
+      },
+      {
+        "name": "2 Mushrooms of Stoneskin {unseen}",
+        "tval": 29,
+        "tval_name": "TV_MUSHROOM",
+        "sval": 7,
+        "resolved_mesh": "abfp_item_mushroom",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Mushroom of Emergency {unseen}",
+        "tval": 29,
+        "tval_name": "TV_MUSHROOM",
+        "sval": 5,
+        "resolved_mesh": "abfp_item_mushroom",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Mushroom of Purging {unseen}",
+        "tval": 29,
+        "tval_name": "TV_MUSHROOM",
+        "sval": 11,
+        "resolved_mesh": "abfp_item_mushroom",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Mushroom of Stoneskin {unseen}",
+        "tval": 29,
+        "tval_name": "TV_MUSHROOM",
+        "sval": 7,
+        "resolved_mesh": "abfp_item_mushroom",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 5
+      },
+      {
+        "name": "40 Books of Magic Spells [Attacks and Knowledge]",
+        "tval": 30,
+        "tval_name": "TV_MAGIC_BOOK",
+        "sval": 2,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "40 Books of Magic Spells [First Spells]",
+        "tval": 30,
+        "tval_name": "TV_MAGIC_BOOK",
+        "sval": 1,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory",
+          "shop"
+        ],
+        "depths": [
+          0,
+          1,
+          2
+        ],
+        "sightings": 70
+      },
+      {
+        "name": "40 Books of Magic Spells [Magical Defences]",
+        "tval": 30,
+        "tval_name": "TV_MAGIC_BOOK",
+        "sval": 3,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "a Book of Magic Spells [First Spells]",
+        "tval": 30,
+        "tval_name": "TV_MAGIC_BOOK",
+        "sval": 1,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor",
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "sightings": 1515
+      },
+      {
+        "name": "40 Holy Books of Prayers [Cleansing Power]",
+        "tval": 31,
+        "tval_name": "TV_PRAYER_BOOK",
+        "sval": 2,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "40 Holy Books of Prayers [Novice's Handbook]",
+        "tval": 31,
+        "tval_name": "TV_PRAYER_BOOK",
+        "sval": 1,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "40 Books of Nature Magics [Gifts of Nature]",
+        "tval": 32,
+        "tval_name": "TV_NATURE_BOOK",
+        "sval": 2,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "40 Books of Nature Magics [Lesser Charms]",
+        "tval": 32,
+        "tval_name": "TV_NATURE_BOOK",
+        "sval": 1,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "a Book of Nature Magics [Creature Dominion]",
+        "tval": 32,
+        "tval_name": "TV_NATURE_BOOK",
+        "sval": 3,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 1
+      },
+      {
+        "name": "a Book of Nature Magics [Lesser Charms]",
+        "tval": 32,
+        "tval_name": "TV_NATURE_BOOK",
+        "sval": 1,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "inventory"
+        ],
+        "depths": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "sightings": 1840
+      },
+      {
+        "name": "40 Necromantic Tomes [Dark Rituals]",
+        "tval": 33,
+        "tval_name": "TV_SHADOW_BOOK",
+        "sval": 2,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "40 Necromantic Tomes [Fear and Torment]",
+        "tval": 33,
+        "tval_name": "TV_SHADOW_BOOK",
+        "sval": 3,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "40 Necromantic Tomes [Into the Shadows]",
+        "tval": 33,
+        "tval_name": "TV_SHADOW_BOOK",
+        "sval": 1,
+        "resolved_mesh": "kk_spellbook",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "shop"
+        ],
+        "depths": [
+          0
+        ],
+        "sightings": 6
+      },
+      {
+        "name": "130 gold pieces worth of copper",
+        "tval": 35,
+        "tval_name": "TV_GOLD",
+        "sval": 1,
+        "resolved_mesh": "kk_gold_coins",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "sightings": 109
+      },
+      {
+        "name": "500 gold pieces worth of garnets",
+        "tval": 35,
+        "tval_name": "TV_GOLD",
+        "sval": 3,
+        "resolved_mesh": "kk_gold_coins",
+        "match_tier": "blanket_tval",
+        "is_default": false,
+        "sources": [
+          "floor"
+        ],
+        "depths": [
+          2
+        ],
+        "sightings": 1
+      }
+    ]
+  }
+}

@@ -1498,6 +1498,18 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         {
             const FABFPCreatureVisualEntry* VisualEntry = VisualCatalog ?
                 VisualCatalog->FindCreatureVisual(Entity) : nullptr;
+            if (!VisualCatalog || !VisualEntry || VisualEntry == &VisualCatalog->DefaultCreature)
+            {
+                const FString AuditKey = FString::Printf(TEXT("C:%d:%s"), Entity.KindId, *Entity.Name);
+                if (!LoggedVisualAuditKeys.Contains(AuditKey))
+                {
+                    LoggedVisualAuditKeys.Add(AuditKey);
+                    const FString FallbackName = VisualEntry ? VisualEntry->EntryName.ToString() : TEXT("ProceduralBasicShapes");
+                    UE_LOG(LogTemp, Warning,
+                        TEXT("[ABFP VisualAudit] DEFAULT_CREATURE name=\"%s\" kind=%d depth=%d fallback=\"%s\""),
+                        *Entity.Name, Entity.KindId, Snapshot.DungeonDepth, *FallbackName);
+                }
+            }
             UClass* SpawnClass = (VisualEntry && VisualEntry->ActorClassOverride) ?
                 VisualEntry->ActorClassOverride.Get() : AABFPCreatureActor::StaticClass();
             Spawned = GetWorld()->SpawnActor<AActor>(SpawnClass, Location, Facing, Params);
@@ -1520,6 +1532,18 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         {
             const FABFPItemVisualEntry* VisualEntry = VisualCatalog ?
                 VisualCatalog->FindItemVisual(Entity) : nullptr;
+            if (!VisualCatalog || !VisualEntry || VisualEntry == &VisualCatalog->DefaultItem)
+            {
+                const FString AuditKey = FString::Printf(TEXT("I:%d:%d:%s"), Entity.CategoryId, Entity.VariantId, *Entity.Name);
+                if (!LoggedVisualAuditKeys.Contains(AuditKey))
+                {
+                    LoggedVisualAuditKeys.Add(AuditKey);
+                    const FString FallbackName = VisualEntry ? VisualEntry->EntryName.ToString() : TEXT("ProceduralBasicShapes");
+                    UE_LOG(LogTemp, Warning,
+                        TEXT("[ABFP VisualAudit] DEFAULT_ITEM name=\"%s\" kind=%d tval=%d sval=%d depth=%d fallback=\"%s\""),
+                        *Entity.Name, Entity.KindId, Entity.CategoryId, Entity.VariantId, Snapshot.DungeonDepth, *FallbackName);
+                }
+            }
             UClass* SpawnClass = (VisualEntry && VisualEntry->ActorClassOverride) ?
                 VisualEntry->ActorClassOverride.Get() : AABFPItemActor::StaticClass();
             Spawned = GetWorld()->SpawnActor<AActor>(SpawnClass, Location, FRotator::ZeroRotator, Params);

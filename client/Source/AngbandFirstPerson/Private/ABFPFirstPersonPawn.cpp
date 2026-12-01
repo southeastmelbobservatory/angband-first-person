@@ -208,6 +208,23 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
         {
             WeaponKey = TEXT("SWORD");
             WeaponVariant = &LoadedVisualCatalog->FirstPersonWeapon;
+            const bool bLooksLikeSword = Lower.Contains(TEXT("sword")) || Lower.Contains(TEXT("blade")) ||
+                Lower.Contains(TEXT("rapier")) || Lower.Contains(TEXT("sabre")) ||
+                Lower.Contains(TEXT("scimitar")) || Lower.Contains(TEXT("cutlass")) ||
+                Lower.Contains(TEXT("katana")) || Lower.Contains(TEXT("tulwar")) ||
+                Lower.Contains(TEXT("estoc")) || Lower.Contains(TEXT("claymore")) ||
+                Lower.Contains(TEXT("zweihander")) || Lower.Contains(TEXT("falchion"));
+            if (!bLooksLikeSword)
+            {
+                const FString AuditKey = FString::Printf(TEXT("VM_W:%s"), *EquippedWeapon->Name);
+                if (!LoggedViewModelAuditKeys.Contains(AuditKey))
+                {
+                    LoggedViewModelAuditKeys.Add(AuditKey);
+                    UE_LOG(LogTemp, Warning,
+                        TEXT("[ABFP VisualAudit] DEFAULT_WEAPON_VIEWMODEL name=\"%s\" tval=%d fallback=\"FirstPersonWeapon(Sword)\""),
+                        *EquippedWeapon->Name, EquippedWeapon->CategoryId);
+                }
+            }
         }
     }
 
