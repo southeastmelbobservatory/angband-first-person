@@ -479,7 +479,9 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
 
     if (TorchFlames)
     {
-        if (FallbackSphereMesh) TorchFlames->SetStaticMesh(FallbackSphereMesh);
+        UStaticMesh* FlameMesh = VisualCatalog->TorchFlameMesh ?
+            VisualCatalog->TorchFlameMesh.Get() : FallbackSphereMesh.Get();
+        if (FlameMesh) TorchFlames->SetStaticMesh(FlameMesh);
         UMaterialInterface* FlameMat = VisualCatalog->TorchFlameMaterial ?
             VisualCatalog->TorchFlameMaterial.Get() : FallbackFlameMat.Get();
         if (FlameMat) TorchFlames->SetMaterial(0, FlameMat);
@@ -715,13 +717,19 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
     const FVector EndPos = GridToWorld(Event.ToX, Event.ToY) + FVector(0.0f, 0.0f, 128.0f);
     const FVector Delta = EndPos - StartPos;
     const FRotator Orient = Delta.IsNearlyZero() ? FRotator::ZeroRotator : Delta.Rotation();
+    const bool bHasCustomArrow = VisualCatalog && VisualCatalog->ProjectileArrowMesh != nullptr;
+    const bool bHasCustomSpell = VisualCatalog && VisualCatalog->ProjectileSpellMesh != nullptr;
     const FVector BaseScale = bIsExplosion
-        ? FVector(0.55f, 0.55f, 0.55f)
-        : (bIsPhysicalMissile ? FVector(0.75f, 0.07f, 0.07f) : FVector(0.32f, 0.24f, 0.24f));
+        ? (bHasCustomSpell ? FVector(1.55f, 1.55f, 1.55f) : FVector(0.55f, 0.55f, 0.55f))
+        : (bIsPhysicalMissile
+            ? (bHasCustomArrow ? FVector(1.15f, 1.15f, 1.15f) : FVector(0.75f, 0.07f, 0.07f))
+            : (bHasCustomSpell ? FVector(0.95f, 0.95f, 0.95f) : FVector(0.32f, 0.24f, 0.24f)));
 
     if (Chosen->Mesh)
     {
-        UStaticMesh* DesiredMesh = (bIsPhysicalMissile && FallbackCubeMesh) ? FallbackCubeMesh.Get() : FallbackSphereMesh.Get();
+        UStaticMesh* DesiredMesh = bIsPhysicalMissile
+            ? (bHasCustomArrow ? VisualCatalog->ProjectileArrowMesh.Get() : FallbackCubeMesh.Get())
+            : (bHasCustomSpell ? VisualCatalog->ProjectileSpellMesh.Get() : FallbackSphereMesh.Get());
         if (Chosen->Mesh->GetStaticMesh() != DesiredMesh)
         {
             Chosen->Mesh->SetStaticMesh(DesiredMesh);
@@ -1447,10 +1455,22 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
     } /* end if (bTerrainChanged) */
 
     TSet<int64> CurrentIds;
+    TMap<FIntPoint, int32> ItemStackSlotByTile;
     for (const FABFPEntity& Entity : Snapshot.Entities)
     {
         CurrentIds.Add(Entity.Id);
-        const FVector Location = GridToWorld(Entity.X, Entity.Y);
+        FVector Location = GridToWorld(Entity.X, Entity.Y);
+        if (Entity.Type == EABFPEntityType::Object)
+        {
+            const int32 StackIdx = ItemStackSlotByTile.FindOrAdd(FIntPoint(Entity.X, Entity.Y))++;
+            if (StackIdx > 0)
+            {
+                const float Angle = static_cast<float>(StackIdx - 1) * 1.256637f;
+                const float Radius = 36.0f + 12.0f * static_cast<float>((StackIdx - 1) / 5);
+                Location.X += FMath::Cos(Angle) * Radius;
+                Location.Y += FMath::Sin(Angle) * Radius;
+            }
+        }
         const FVector ToPlayer((Snapshot.PlayerX - Entity.X) * CellSize,
             (Snapshot.PlayerY - Entity.Y) * CellSize, 0.0f);
         const FRotator Facing = ToPlayer.IsNearlyZero() ?

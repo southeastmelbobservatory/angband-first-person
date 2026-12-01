@@ -257,6 +257,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Lighting")
     TObjectPtr<UMaterialInterface> TorchFlameMaterial = nullptr;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Lighting")
+    TObjectPtr<UStaticMesh> TorchFlameMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Effects")
+    TObjectPtr<UStaticMesh> ProjectileArrowMesh = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Effects")
+    TObjectPtr<UStaticMesh> ProjectileSpellMesh = nullptr;
+
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ViewModel")
     FABFPMeshVariant FirstPersonLantern;
 
@@ -286,6 +295,15 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ViewModel")
     FABFPMeshVariant FirstPersonPickaxe;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ViewModel")
+    FABFPMeshVariant FirstPersonBow;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ViewModel")
+    FABFPMeshVariant FirstPersonCrossbow;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ViewModel")
+    FABFPMeshVariant FirstPersonSling;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Terrain")
     FABFPTerrainVisualSet DungeonTerrain;

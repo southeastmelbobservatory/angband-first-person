@@ -443,10 +443,29 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         Lower.Contains(TEXT("bat")) || Lower.Contains(TEXT("ghost")) ||
         Lower.Contains(TEXT("wraith")) || Lower.Contains(TEXT("phantom")) ||
         Lower.Contains(TEXT("spirit")) || Lower.Contains(TEXT("spectre")) ||
+        Lower.Contains(TEXT("poltergeist")) || Lower.Contains(TEXT("shadow")) ||
+        Lower.Contains(TEXT("banshee")) || Lower.Contains(TEXT("wisp")) ||
         Lower.Contains(TEXT("phoenix")) || Lower.Contains(TEXT("wyvern")) ||
+        Lower.Contains(TEXT("drake")) || Lower.Contains(TEXT("dragon")) ||
         Lower.Contains(TEXT("hornet")) || Lower.Contains(TEXT("vortex")) ||
         Lower.Contains(TEXT("raven")) || Lower.Contains(TEXT("eagle")) ||
-        Lower.Contains(TEXT("bird"));
+        Lower.Contains(TEXT("bird")) || Lower.Contains(TEXT("crow")) ||
+        Lower.Contains(TEXT("hawk")) || Lower.Contains(TEXT("falcon")) ||
+        Lower.Contains(TEXT("owl")) || Lower.Contains(TEXT("sparrow")) ||
+        Lower.Contains(TEXT("pigeon")) || Lower.Contains(TEXT("woodpecker")) ||
+        Lower.Contains(TEXT("harpy")) || Lower.Contains(TEXT("griffin")) ||
+        Lower.Contains(TEXT("griffon")) || Lower.Contains(TEXT("hippogriff")) ||
+        Lower.Contains(TEXT("wasp")) || Lower.Contains(TEXT("bee")) ||
+        Lower.Contains(TEXT("mosquito")) || Lower.Contains(TEXT("butterfly")) ||
+        Lower.Contains(TEXT("moth")) || Lower.Contains(TEXT("dragonfly")) ||
+        Lower.Contains(TEXT("bluebottle")) || Lower.Contains(TEXT("flies")) ||
+        Lower.Contains(TEXT("fruit fly")) || Lower.Contains(TEXT("hummerhorn")) ||
+        Lower.Contains(TEXT("midge")) || Lower.Contains(TEXT("gnat")) ||
+        Lower.Contains(TEXT("imp")) || Lower.Contains(TEXT("quasit")) ||
+        Lower.Contains(TEXT("mephit")) || Lower.Contains(TEXT("homunculus")) ||
+        Lower.Contains(TEXT("angel")) || Lower.Contains(TEXT("seraph")) ||
+        Lower.Contains(TEXT("sylph")) || Lower.Contains(TEXT("fairy")) ||
+        Lower.Contains(TEXT("pixie")) || Lower.Contains(TEXT("gargoyle"));
     RefreshContactShadowSize();
     RefreshTickState();
 

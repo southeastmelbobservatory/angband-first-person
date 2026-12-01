@@ -597,6 +597,194 @@ def build_item_mushroom(out_path: Path, png: bytes):
     mb.write_glb(out_path, png, roughness=0.68, metallic=0.04)
 
 
+def build_sling(out_path: Path, png: bytes):
+    """Braided leather sling with curved bullet cradle and twin retention cords."""
+    mb = ItemMeshBuilder()
+    # Leather cradle pouch
+    mb.add_sphere(0.0, 0.045, 0.0, 0.11, 0.028, 0.068, UV_LEATHER, rings=7, segs=12)
+    mb.add_box(-0.085, 0.022, -0.045, 0.085, 0.068, 0.045, UV_DARK_LEATHER)
+    # Twin curved braided leather cords looping back to wrist knot
+    mb.add_tube(
+        [(0.09, 0.045, 0.015), (0.22, 0.055, 0.095), (0.34, 0.045, 0.03), (0.28, 0.035, -0.07)],
+        [0.014, 0.013, 0.013, 0.014],
+        UV_DARK_LEATHER,
+        segs=8,
+    )
+    mb.add_tube(
+        [(-0.09, 0.045, -0.015), (-0.23, 0.055, -0.09), (-0.34, 0.045, -0.02), (-0.27, 0.040, 0.08)],
+        [0.014, 0.013, 0.013, 0.014],
+        UV_LEATHER,
+        segs=8,
+    )
+    # Smooth river stone nestled in cradle
+    mb.add_sphere(0.0, 0.072, 0.0, 0.036, 0.032, 0.036, UV_IRON, rings=6, segs=10)
+    mb.write_glb(out_path, png, roughness=0.82, metallic=0.08)
+
+
+def build_crossbow(out_path: Path, png: bytes):
+    """Medieval wooden-stock crossbow with forged steel prod bow, stirrup and string."""
+    mb = ItemMeshBuilder()
+    # Oak tiller stock along X
+    mb.add_box(-0.34, 0.035, -0.036, 0.32, 0.105, 0.036, UV_OAK)
+    mb.add_box(-0.42, 0.015, -0.032, -0.26, 0.085, 0.032, UV_OAK)  # butt stock
+    # Iron bolt flight rail & trigger lever
+    mb.add_box(-0.14, 0.105, -0.016, 0.30, 0.122, 0.016, UV_IRON)
+    mb.add_box(-0.14, 0.002, -0.010, -0.04, 0.040, 0.010, UV_STEEL)
+    # Curved forged-steel prod bow across Z at front
+    prod_pts = [
+        (0.10, 0.085, -0.44),
+        (0.22, 0.085, -0.28),
+        (0.28, 0.085, -0.10),
+        (0.29, 0.085, 0.0),
+        (0.28, 0.085, 0.10),
+        (0.22, 0.085, 0.28),
+        (0.10, 0.085, 0.44),
+    ]
+    mb.add_tube(prod_pts, [0.014, 0.020, 0.026, 0.028, 0.026, 0.020, 0.014], UV_STEEL, segs=10)
+    # Drawn bowstring back to lock nut
+    mb.add_tube([(0.10, 0.085, -0.43), (-0.06, 0.112, 0.0), (0.10, 0.085, 0.43)], [0.006, 0.006, 0.006], UV_CREAM, segs=6)
+    # Front foot stirrup
+    mb.add_torus(0.37, 0.085, 0.0, 0.055, 0.010, UV_IRON, major_segs=14, minor_segs=6)
+    mb.write_glb(out_path, png, roughness=0.46, metallic=0.58)
+
+
+def build_bolts(out_path: Path, png: bytes):
+    """Bundle of short, heavy steel-headed crossbow bolts in a strapped leather case."""
+    mb = ItemMeshBuilder()
+    # Leather bolt case
+    mb.add_frustum_y(0.0, 0.0, 0.0, 0.24, 0.075, 0.088, UV_DARK_LEATHER, segs=12)
+    mb.add_frustum_y(0.0, 0.0, 0.05, 0.08, 0.084, 0.086, UV_GOLD, segs=12)
+    mb.add_frustum_y(0.0, 0.0, 0.17, 0.20, 0.089, 0.091, UV_GOLD, segs=12)
+    # 5 protruding heavy quarrels with stubby iron broadheads
+    offsets = [(0.0, 0.0), (0.036, 0.02), (-0.036, 0.02), (0.024, -0.034), (-0.026, -0.032)]
+    for ox, oz in offsets:
+        mb.add_frustum_y(ox, oz, 0.20, 0.36, 0.011, 0.011, UV_YEW, segs=8)
+        mb.add_frustum_y(ox, oz, 0.36, 0.44, 0.020, 0.0, UV_STEEL, segs=4)
+    mb.write_glb(out_path, png, roughness=0.54, metallic=0.45)
+
+
+def build_whip(out_path: Path, png: bytes):
+    """Coiled dark braided leather whip with wrapped wooden handle and bronze ferrule."""
+    mb = ItemMeshBuilder()
+    # Handle + pommel
+    mb.add_tube([(-0.26, 0.04, 0.12), (-0.06, 0.04, 0.16)], [0.024, 0.020], UV_OAK, segs=10)
+    mb.add_sphere(-0.27, 0.04, 0.118, 0.028, 0.028, 0.028, UV_GOLD, rings=6, segs=8)
+    # Coiled lash spiral
+    coil_pts = []
+    coil_rad = []
+    steps = 26
+    for i in range(steps):
+        t = i / float(steps - 1)
+        ang = t * math.pi * 3.8
+        r = 0.20 - t * 0.10
+        y = 0.035 + 0.022 * (t * 1.4)
+        coil_pts.append((math.cos(ang) * r, y, math.sin(ang) * r))
+        coil_rad.append(0.017 * (1.0 - 0.65 * t))
+    mb.add_tube(coil_pts, coil_rad, UV_DARK_LEATHER, segs=8)
+    mb.write_glb(out_path, png, roughness=0.80, metallic=0.12)
+
+
+def build_flail(out_path: Path, png: bytes):
+    """Medieval spiked ball-and-chain flail resting along the ground."""
+    mb = ItemMeshBuilder()
+    # Oak haft with iron grip bands
+    mb.add_tube([(-0.34, 0.045, 0.0), (0.04, 0.045, 0.0)], [0.022, 0.026], UV_OAK, segs=10)
+    mb.add_box(-0.32, 0.015, -0.030, -0.26, 0.075, 0.030, UV_IRON)
+    mb.add_box(0.00, 0.015, -0.032, 0.06, 0.075, 0.032, UV_IRON)
+    # Linked iron chain curving out to spiked ball
+    for i, (cx, cz) in enumerate([(0.10, 0.01), (0.15, 0.03), (0.20, 0.04)]):
+        mb.add_torus(cx, 0.045, cz, 0.024, 0.007, UV_IRON, major_segs=10, minor_segs=6, tilt_x=(1.2 if i % 2 else 0.2))
+    # Heavy spiked iron ball
+    bx, by, bz = 0.30, 0.095, 0.05
+    mb.add_sphere(bx, by, bz, 0.078, 0.078, 0.078, UV_STEEL, rings=8, segs=12)
+    for sx, sy, sz in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, -1), (0.7, 0.7, 0), (-0.7, 0.7, 0)]:
+        mb.add_tube(
+            [(bx + sx * 0.065, by + sy * 0.065, bz + sz * 0.065), (bx + sx * 0.135, by + sy * 0.135, bz + sz * 0.135)],
+            [0.018, 0.002],
+            UV_MITHRIL,
+            segs=6,
+        )
+    mb.write_glb(out_path, png, roughness=0.36, metallic=0.78)
+
+
+def build_robe(out_path: Path, png: bytes):
+    """Folded/draped cloth mage robe with embroidered gold sash and hood collar."""
+    mb = ItemMeshBuilder()
+    # Draped lower skirt & upper tunic
+    mb.add_frustum_y(0.0, 0.0, 0.0, 0.34, 0.24, 0.14, UV_CLOAK, segs=14)
+    mb.add_frustum_y(0.0, 0.0, 0.34, 0.56, 0.14, 0.17, UV_CLOAK, segs=14)
+    # Wide wizard sleeves
+    mb.add_tube([(-0.15, 0.50, 0.0), (-0.28, 0.34, 0.02)], [0.065, 0.085], UV_CLOAK, segs=10)
+    mb.add_tube([(0.15, 0.50, 0.0), (0.28, 0.34, 0.02)], [0.065, 0.085], UV_CLOAK, segs=10)
+    # Crimson & gold waist sash + neckline trim
+    mb.add_frustum_y(0.0, 0.0, 0.31, 0.37, 0.155, 0.155, UV_GOLD, segs=14)
+    mb.add_torus(0.0, 0.57, 0.0, 0.11, 0.036, UV_CLOAK, major_segs=14, minor_segs=8)
+    mb.write_glb(out_path, png, roughness=0.88, metallic=0.04)
+
+
+def build_gems(out_path: Path, png: bytes):
+    """Sparkling cluster of cut ruby, emerald and sapphire dungeon gemstones."""
+    mb = ItemMeshBuilder()
+
+    def _add_gem(cx: float, cy: float, cz: float, rx: float, ry: float, uv_rect):
+        # Double pyramid (octahedral crystal)
+        mb.add_frustum_y(cx, cz, cy, cy + ry, rx, 0.0, uv_rect, segs=6, cap_bot=False, cap_top=False)
+        mb.add_frustum_y(cx, cz, cy - ry * 0.55, cy, 0.0, rx, uv_rect, segs=6, cap_bot=False, cap_top=False)
+
+    _add_gem(0.0, 0.09, 0.0, 0.095, 0.135, UV_RUBY)
+    _add_gem(-0.11, 0.065, 0.075, 0.072, 0.095, UV_EMERALD)
+    _add_gem(0.11, 0.065, 0.065, 0.075, 0.105, UV_STARLIGHT)
+    _add_gem(0.01, 0.055, -0.10, 0.065, 0.085, UV_GOLD)
+    mb.write_glb(out_path, png, roughness=0.10, metallic=0.35)
+
+
+def build_bottle_drink(out_path: Path, png: bytes):
+    """Dark emerald-glass tavern wine/ale bottle with cork stopper & cream label."""
+    mb = ItemMeshBuilder()
+    mb.add_frustum_y(0.0, 0.0, 0.0, 0.22, 0.095, 0.092, UV_CLOAK, segs=14)
+    mb.add_frustum_y(0.0, 0.0, 0.22, 0.30, 0.092, 0.034, UV_CLOAK, segs=14)
+    mb.add_frustum_y(0.0, 0.0, 0.30, 0.40, 0.034, 0.032, UV_CLOAK, segs=12)
+    mb.add_frustum_y(0.0, 0.0, 0.39, 0.44, 0.028, 0.030, UV_YEW, segs=10)  # cork
+    mb.add_frustum_y(0.0, 0.0, 0.08, 0.18, 0.098, 0.097, UV_CREAM, segs=14, cap_bot=False, cap_top=False)  # label
+    mb.write_glb(out_path, png, roughness=0.16, metallic=0.06)
+
+
+def build_slime_mold(out_path: Path, png: bytes):
+    """Clustered glowing edible dungeon slime mold dome."""
+    mb = ItemMeshBuilder()
+    mb.add_sphere(0.0, 0.075, 0.0, 0.16, 0.085, 0.15, UV_EMERALD, rings=8, segs=14)
+    mb.add_sphere(0.11, 0.055, 0.07, 0.095, 0.062, 0.09, UV_EMERALD, rings=6, segs=10)
+    mb.add_sphere(-0.10, 0.055, -0.06, 0.088, 0.058, 0.085, UV_GOLD, rings=6, segs=10)
+    mb.add_sphere(0.02, 0.145, 0.01, 0.052, 0.042, 0.052, UV_FLAME, rings=6, segs=10)
+    mb.write_glb(out_path, png, roughness=0.28, metallic=0.05)
+
+
+def build_projectile_arrow(out_path: Path, png: bytes):
+    """Sleek fletched steel-tipped arrow/bolt oriented along +X (UE forward axis)."""
+    mb = ItemMeshBuilder()
+    # Wooden shaft along X
+    mb.add_tube([(-0.42, 0.0, 0.0), (0.34, 0.0, 0.0)], [0.014, 0.015], UV_YEW, segs=8)
+    # Tapered forged-steel broadhead tip along +X
+    mb.add_tube([(0.32, 0.0, 0.0), (0.52, 0.0, 0.0)], [0.036, 0.002], UV_MITHRIL, segs=4)
+    # Fletching vanes at -X tail (horizontal & vertical fins)
+    mb.add_box(-0.42, -0.005, -0.055, -0.24, 0.005, 0.055, UV_CREAM)
+    mb.add_box(-0.42, -0.055, -0.005, -0.24, 0.055, 0.005, UV_CREAM)
+    mb.write_glb(out_path, png, roughness=0.35, metallic=0.60)
+
+
+def build_projectile_bolt(out_path: Path, png: bytes):
+    """Faceted crystalline arcane energy bolt/orb with trailing shards along +X."""
+    mb = ItemMeshBuilder()
+    # Bright crystalline core
+    mb.add_sphere(0.08, 0.0, 0.0, 0.22, 0.14, 0.14, UV_STARLIGHT, rings=7, segs=10)
+    # Sharp forward spear tip & swept trailing energy tail
+    mb.add_tube([(0.22, 0.0, 0.0), (0.44, 0.0, 0.0)], [0.10, 0.002], UV_STARLIGHT, segs=6)
+    mb.add_tube([(-0.42, 0.0, 0.0), (0.04, 0.0, 0.0)], [0.015, 0.11], UV_FLAME, segs=6)
+    for dy, dz in [(0.11, 0.08), (-0.11, 0.08), (0.08, -0.11), (-0.08, -0.11)]:
+        mb.add_tube([(-0.30, dy, dz), (0.02, dy * 0.4, dz * 0.4)], [0.008, 0.032], UV_STARLIGHT, segs=5)
+    mb.write_glb(out_path, png, roughness=0.15, metallic=0.10)
+
+
 def generate_all(raw_root: Path) -> int:
     items_dir = raw_root / "items"
     items_dir.mkdir(parents=True, exist_ok=True)
@@ -608,12 +796,18 @@ def generate_all(raw_root: Path) -> int:
     build_spear(items_dir / "abfp_spear.glb", atlas)
     build_pickaxe(items_dir / "abfp_pickaxe.glb", atlas)
     build_bow(items_dir / "abfp_bow.glb", atlas)
+    build_sling(items_dir / "abfp_sling.glb", atlas)
+    build_crossbow(items_dir / "abfp_crossbow.glb", atlas)
     build_shot_pouch(items_dir / "abfp_shot_pouch.glb", atlas)
+    build_bolts(items_dir / "abfp_bolts.glb", atlas)
+    build_whip(items_dir / "abfp_whip.glb", atlas)
+    build_flail(items_dir / "abfp_flail.glb", atlas)
     build_boots(items_dir / "abfp_boots.glb", atlas)
     build_gloves(items_dir / "abfp_gloves.glb", atlas)
     build_helm(items_dir / "abfp_helm.glb", atlas)
     build_crown(items_dir / "abfp_crown.glb", atlas)
     build_cloak(items_dir / "abfp_cloak.glb", atlas)
+    build_robe(items_dir / "abfp_robe.glb", atlas)
     build_armor(items_dir / "abfp_leather_armor.glb", atlas, UV_LEATHER, UV_DARK_LEATHER, UV_LEATHER, roughness=0.76, metallic=0.10)
     build_armor(items_dir / "abfp_plate_armor.glb", atlas, UV_STEEL, UV_IRON, UV_STEEL, roughness=0.30, metallic=0.85)
     build_armor(items_dir / "abfp_dragon_armor.glb", atlas, UV_DRAGON, UV_GOLD, UV_DRAGON, roughness=0.34, metallic=0.65)
@@ -621,7 +815,12 @@ def generate_all(raw_root: Path) -> int:
     build_ring(items_dir / "abfp_ring.glb", atlas)
     build_rod(items_dir / "abfp_rod.glb", atlas)
     build_item_mushroom(items_dir / "abfp_item_mushroom.glb", atlas)
-    return 19
+    build_gems(items_dir / "abfp_gems.glb", atlas)
+    build_bottle_drink(items_dir / "abfp_bottle_drink.glb", atlas)
+    build_slime_mold(items_dir / "abfp_slime_mold.glb", atlas)
+    build_projectile_arrow(items_dir / "abfp_projectile_arrow.glb", atlas)
+    build_projectile_bolt(items_dir / "abfp_projectile_bolt.glb", atlas)
+    return 30
 
 
 if __name__ == "__main__":

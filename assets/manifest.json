@@ -462,6 +462,78 @@
         0
       ],
       "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_shop_facade",
+      "source": "procedural",
+      "dest": "terrain/abfp_shop_facade.glb",
+      "unreal_dest": "/Game/Assets/Terrain",
+      "catalog_slot": "dungeon.shop",
+      "use_own_material": true,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_door_broken",
+      "source": "procedural",
+      "dest": "terrain/abfp_door_broken.glb",
+      "unreal_dest": "/Game/Assets/Terrain",
+      "catalog_slot": "dungeon.door_broken",
+      "use_own_material": true,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_torch_flame",
+      "source": "procedural",
+      "dest": "terrain/abfp_torch_flame.glb",
+      "unreal_dest": "/Game/Assets/Terrain",
+      "catalog_slot": "dungeon.torch_flame",
+      "use_own_material": true,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "license": "CC0-1.0"
     }
   ],
   "creatures": [
@@ -472,7 +544,8 @@
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonWarrior",
       "rigged": false,
       "keywords": [
-        "skeleton"
+        "skeleton",
+        "skeletal"
       ],
       "scale": [
         1.0,
@@ -571,6 +644,35 @@
       "target_height_cm": 178,
       "character_texture": "creatures/skeleton_texture.png",
       "merge_kaykit_body": true
+    },
+    {
+      "id": "cc0_zombie",
+      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/stylized-zombie/rigged/stylized-zombie-rigged.glb",
+      "dest": "creatures/zombie_rigged.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Zombie",
+      "rigged": true,
+      "keywords": [
+        "zombie",
+        "zombified",
+        "mummy",
+        "corpse",
+        "ghast",
+        "cadaver",
+        "flesh",
+        "carrion",
+        "undead",
+        "rotting",
+        "mummified"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 180
     },
     {
       "id": "kk_creeping_coins",
@@ -691,7 +793,8 @@
       "rigged": false,
       "keywords": [
         "centipede",
-        "millipede"
+        "millipede",
+        "stegocentipede"
       ],
       "scale": [
         1.0,
@@ -784,7 +887,8 @@
         "blob",
         "amoeba",
         "pudding",
-        "vortex"
+        "vortex",
+        "nruling"
       ],
       "scale": [
         1.0,
@@ -834,7 +938,8 @@
         "anaconda",
         "naga",
         "viper",
-        "serpent"
+        "serpent",
+        "rattlesnake"
       ],
       "scale": [
         1.0,
@@ -984,7 +1089,8 @@
       "rigged": false,
       "keywords": [
         "rat",
-        "rodent"
+        "rodent",
+        "wererat"
       ],
       "scale": [
         0.85,
@@ -1255,192 +1361,6 @@
       "target_height_cm": 270
     },
     {
-      "id": "kaykit_rogue_hooded",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue_Hooded.glb",
-      "dest": "creatures/Rogue_Hooded.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Unified/RogueHooded",
-      "rigged": false,
-      "keywords": [
-        "thief",
-        "rogue",
-        "bandit",
-        "cutpurse",
-        "cultist",
-        "novice",
-        "street"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "grunt_hurt",
-      "death_sound": "grunt_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 175,
-      "character_texture": "creatures/rogue_texture.png",
-      "merge_kaykit_body": true
-    },
-    {
-      "id": "kaykit_rogue",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb",
-      "dest": "creatures/Rogue.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Unified/Rogue",
-      "rigged": false,
-      "keywords": [
-        "archer",
-        "ranger",
-        "scruffy",
-        "beggar",
-        "urchin",
-        "peasant",
-        "citizen",
-        "drunk",
-        "idiot",
-        "wretch",
-        "leper",
-        "maggot",
-        "hobbit",
-        "elf",
-        "elven",
-        "christmas",
-        "merchant",
-        "agent",
-        "scout",
-        "tamer",
-        "ruffian",
-        "sméagol",
-        "smeagol",
-        "easterling",
-        "haradrim",
-        "outlaw",
-        "brigand",
-        "pilgrim",
-        "bard",
-        "minstrel"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "grunt_hurt",
-      "death_sound": "grunt_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 170,
-      "character_texture": "creatures/rogue_texture.png",
-      "merge_kaykit_body": true
-    },
-    {
-      "id": "kaykit_mage",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Mage.glb",
-      "dest": "creatures/Mage.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Unified/Mage",
-      "rigged": false,
-      "keywords": [
-        "mage",
-        "priest",
-        "acolyte",
-        "sorcerer",
-        "town",
-        "apprentice",
-        "witch",
-        "druid",
-        "illusionist",
-        "warlock",
-        "wizard",
-        "conjurer",
-        "enchanter",
-        "alchemist",
-        "mystic",
-        "shaman",
-        "hermit",
-        "sage",
-        "saruman",
-        "sauron",
-        "morgoth",
-        "mouth"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "grunt_hurt",
-      "death_sound": "grunt_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 178,
-      "character_texture": "creatures/mage_texture.png",
-      "merge_kaykit_body": true
-    },
-    {
-      "id": "kaykit_knight",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
-      "dest": "creatures/Knight.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Unified/Knight",
-      "rigged": false,
-      "keywords": [
-        "knight",
-        "paladin",
-        "warrior",
-        "guard",
-        "soldier",
-        "mercenary",
-        "berserker",
-        "veteran",
-        "swordsman",
-        "blackguard",
-        "numenorean",
-        "númenórean",
-        "captain",
-        "commander",
-        "dwarf",
-        "dwarven",
-        "nár",
-        "nar",
-        "gallant"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "grunt_hurt",
-      "death_sound": "grunt_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 185,
-      "character_texture": "creatures/knight_texture.png",
-      "merge_kaykit_body": true
-    },
-    {
-      "id": "kaykit_barbarian",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb",
-      "dest": "creatures/Barbarian.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Unified/Barbarian",
-      "rigged": false,
-      "keywords": [
-        "barbarian",
-        "viking",
-        "champion",
-        "gladiator",
-        "half-troll",
-        "half-orc",
-        "chief",
-        "chieftain"
-      ],
-      "scale": [
-        1.05,
-        1.05,
-        1.05
-      ],
-      "hit_sound": "brute_hurt",
-      "death_sound": "brute_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 192,
-      "character_texture": "creatures/barbarian_texture.png",
-      "merge_kaykit_body": true
-    },
-    {
       "id": "quaternius_orc",
       "url": "https://raw.githubusercontent.com/511action/descent-3d-assets/main/models/Orc.gltf",
       "dest": "creatures/Orc.gltf",
@@ -1626,34 +1546,6 @@
       "fallback_roughness": 0.9
     },
     {
-      "id": "cc0_zombie",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/stylized-zombie/rigged/stylized-zombie-rigged.glb",
-      "dest": "creatures/zombie_rigged.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Zombie",
-      "rigged": true,
-      "keywords": [
-        "zombie",
-        "zombified",
-        "mummy",
-        "corpse",
-        "ghast",
-        "cadaver",
-        "flesh",
-        "carrion",
-        "undead",
-        "rotting"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "brute_hurt",
-      "death_sound": "brute_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 180
-    },
-    {
       "id": "cc0_forest_monster",
       "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/forest-monster/forest-monster-final.glb",
       "dest": "creatures/forest_monster.glb",
@@ -1699,7 +1591,8 @@
         "colossus",
         "automaton",
         "construct",
-        "spirit"
+        "spirit",
+        "pukelman"
       ],
       "scale": [
         1.15,
@@ -2057,7 +1950,8 @@
         "grizzly",
         "boar",
         "badger",
-        "wolverine"
+        "wolverine",
+        "werebear"
       ],
       "scale": [
         1.1,
@@ -2105,9 +1999,564 @@
         0.009
       ],
       "fallback_roughness": 0.88
+    },
+    {
+      "id": "kaykit_rogue_hooded",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue_Hooded.glb",
+      "dest": "creatures/Rogue_Hooded.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Unified/RogueHooded",
+      "rigged": false,
+      "keywords": [
+        "thief",
+        "rogue",
+        "bandit",
+        "cutpurse",
+        "cultist",
+        "novice",
+        "street"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 175,
+      "character_texture": "creatures/rogue_texture.png",
+      "merge_kaykit_body": true
+    },
+    {
+      "id": "kaykit_rogue",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb",
+      "dest": "creatures/Rogue.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Unified/Rogue",
+      "rigged": false,
+      "keywords": [
+        "archer",
+        "ranger",
+        "scruffy",
+        "beggar",
+        "urchin",
+        "peasant",
+        "citizen",
+        "drunk",
+        "idiot",
+        "wretch",
+        "leper",
+        "maggot",
+        "hobbit",
+        "elf",
+        "elven",
+        "christmas",
+        "merchant",
+        "agent",
+        "scout",
+        "tamer",
+        "ruffian",
+        "sméagol",
+        "smeagol",
+        "easterling",
+        "haradrim",
+        "outlaw",
+        "brigand",
+        "pilgrim",
+        "bard",
+        "minstrel",
+        "mîm",
+        "mim",
+        "umbar"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 170,
+      "character_texture": "creatures/rogue_texture.png",
+      "merge_kaykit_body": true
+    },
+    {
+      "id": "kaykit_mage",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Mage.glb",
+      "dest": "creatures/Mage.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Unified/Mage",
+      "rigged": false,
+      "keywords": [
+        "mage",
+        "priest",
+        "acolyte",
+        "sorcerer",
+        "town",
+        "apprentice",
+        "witch",
+        "druid",
+        "illusionist",
+        "warlock",
+        "wizard",
+        "conjurer",
+        "enchanter",
+        "alchemist",
+        "mystic",
+        "shaman",
+        "hermit",
+        "sage",
+        "saruman",
+        "sauron",
+        "morgoth",
+        "mouth"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 178,
+      "character_texture": "creatures/mage_texture.png",
+      "merge_kaykit_body": true
+    },
+    {
+      "id": "kaykit_knight",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
+      "dest": "creatures/Knight.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Unified/Knight",
+      "rigged": false,
+      "keywords": [
+        "knight",
+        "paladin",
+        "warrior",
+        "guard",
+        "soldier",
+        "mercenary",
+        "berserker",
+        "veteran",
+        "swordsman",
+        "blackguard",
+        "numenorean",
+        "númenórean",
+        "captain",
+        "commander",
+        "dwarf",
+        "dwarven",
+        "nár",
+        "nar",
+        "gallant"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 185,
+      "character_texture": "creatures/knight_texture.png",
+      "merge_kaykit_body": true
+    },
+    {
+      "id": "kaykit_barbarian",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb",
+      "dest": "creatures/Barbarian.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Unified/Barbarian",
+      "rigged": false,
+      "keywords": [
+        "barbarian",
+        "viking",
+        "champion",
+        "gladiator",
+        "half-troll",
+        "half-orc",
+        "chief",
+        "chieftain"
+      ],
+      "scale": [
+        1.05,
+        1.05,
+        1.05
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 192,
+      "character_texture": "creatures/barbarian_texture.png",
+      "merge_kaykit_body": true
     }
   ],
   "item_meshes": [
+    {
+      "id": "abfp_sling",
+      "source": "procedural",
+      "dest": "items/abfp_sling.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Sling",
+      "scoped_category_id": 5,
+      "scoped_keywords": [
+        "sling"
+      ],
+      "keywords": [
+        "sling"
+      ],
+      "scale": [
+        1.3,
+        1.3,
+        1.3
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_crossbow",
+      "source": "procedural",
+      "dest": "items/abfp_crossbow.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Crossbow",
+      "scoped_category_id": 5,
+      "scoped_keywords": [
+        "crossbow"
+      ],
+      "keywords": [
+        "crossbow"
+      ],
+      "scale": [
+        1.35,
+        1.35,
+        1.35
+      ],
+      "location_offset": [
+        0,
+        0,
+        6
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_bolts",
+      "source": "procedural",
+      "dest": "items/abfp_bolts.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Bolts",
+      "category_ids": [
+        4
+      ],
+      "keywords": [
+        "bolt"
+      ],
+      "scale": [
+        1.3,
+        1.3,
+        1.3
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_whip",
+      "source": "procedural",
+      "dest": "items/abfp_whip.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Whip",
+      "scoped_category_id": 7,
+      "scoped_keywords": [
+        "whip"
+      ],
+      "keywords": [
+        "whip"
+      ],
+      "scale": [
+        1.35,
+        1.35,
+        1.35
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_flail",
+      "source": "procedural",
+      "dest": "items/abfp_flail.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Flail",
+      "scoped_category_id": 7,
+      "scoped_keywords": [
+        "flail",
+        "morningstar",
+        "morning star"
+      ],
+      "keywords": [
+        "flail",
+        "morningstar"
+      ],
+      "scale": [
+        1.35,
+        1.35,
+        1.35
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_robe",
+      "source": "procedural",
+      "dest": "items/abfp_robe.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Robe",
+      "scoped_category_id": 16,
+      "scoped_keywords": [
+        "robe",
+        "rag"
+      ],
+      "keywords": [
+        "robe",
+        "rag"
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_gems",
+      "source": "procedural",
+      "dest": "items/abfp_gems.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Gems",
+      "scoped_category_id": 35,
+      "scoped_keywords": [
+        "garnet",
+        "opal",
+        "sapphire",
+        "ruby",
+        "rubies",
+        "emerald",
+        "diamond"
+      ],
+      "keywords": [
+        "garnet",
+        "opal",
+        "sapphire",
+        "ruby",
+        "rubies",
+        "emerald",
+        "diamond"
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        1.4
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": true,
+      "light_color": [
+        0.95,
+        0.35,
+        0.55
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_bottle_drink",
+      "source": "procedural",
+      "dest": "items/abfp_bottle_drink.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "TavernDrink",
+      "scoped_category_id": 28,
+      "scoped_keywords": [
+        "ale",
+        "wine",
+        "pint",
+        "whisky",
+        "whiskey"
+      ],
+      "keywords": [
+        "ale",
+        "wine",
+        "pint",
+        "whisky"
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_slime_mold",
+      "source": "procedural",
+      "dest": "items/abfp_slime_mold.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "SlimeMold",
+      "scoped_category_id": 28,
+      "scoped_keywords": [
+        "slime mold"
+      ],
+      "keywords": [
+        "slime mold"
+      ],
+      "scale": [
+        1.3,
+        1.3,
+        1.3
+      ],
+      "location_offset": [
+        0,
+        0,
+        4
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_projectile_arrow",
+      "source": "procedural",
+      "dest": "items/abfp_projectile_arrow.glb",
+      "unreal_dest": "/Game/Assets/Effects",
+      "entry_name": "Projectile_Arrow",
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_projectile_bolt",
+      "source": "procedural",
+      "dest": "items/abfp_projectile_bolt.glb",
+      "unreal_dest": "/Game/Assets/Effects",
+      "entry_name": "Projectile_SpellBolt",
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0,
+        0,
+        0
+      ],
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
     {
       "id": "abfp_torch_hand",
       "source": "procedural",
@@ -2479,12 +2928,10 @@
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Ammo",
       "category_ids": [
-        3,
-        4
+        3
       ],
       "keywords": [
         "arrow",
-        "bolt",
         "spike"
       ],
       "scale": [

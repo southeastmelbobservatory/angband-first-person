@@ -30,36 +30,77 @@ def test_visual_catalog_auditor() -> None:
     findings = {}
     vis = agent.VisualCatalogAuditor(REPO_ROOT, findings)
 
-    # 1. Known creature resolves without default fallback
+    # 1. Fixed creatures resolve to their true bespoke meshes with zero collisions/defaults
     vis.audit_creature("cave spider", 50, depth=2, turn=100)
-    assert vis.creatures_seen["cave spider"]["is_default"] is False
     assert vis.creatures_seen["cave spider"]["resolved_mesh"] == "cc0_spider"
 
-    # 2. Unknown exotic creature triggers HIGH DEFAULT_CREATURE_FALLBACK
+    vis.audit_creature("rattlesnake", 111, depth=6, turn=105)
+    assert vis.creatures_seen["rattlesnake"]["is_default"] is False
+    assert vis.creatures_seen["rattlesnake"]["resolved_mesh"] == "abfp_cobra"
+
+    vis.audit_creature("kobold archer", 79, depth=4, turn=110)
+    assert vis.creatures_seen["kobold archer"]["resolved_mesh"] == "quaternius_orc"
+    vis.audit_creature("kobold shaman", 69, depth=3, turn=115)
+    assert vis.creatures_seen["kobold shaman"]["resolved_mesh"] == "quaternius_orc"
+    vis.audit_creature("orc shaman", 120, depth=9, turn=116)
+    assert vis.creatures_seen["orc shaman"]["resolved_mesh"] == "quaternius_orc"
+    assert not any(f.code == "CREATURE_KEYWORD_COLLISION" for f in findings.values())
+
+    # Flying species now match bFloatingSpecies
+    for flyer in ("crow", "poltergeist", "white harpy"):
+        vis.audit_creature(flyer, 52, depth=3, turn=118)
+    assert not any(f.code == "FLYING_CREATURE_NOT_HOVERING" for f in findings.values())
+
+    # 2. Unknown exotic creature still triggers HIGH DEFAULT_CREATURE_FALLBACK
     vis.audit_creature("clockwork platypus", 999, depth=3, turn=120)
     assert vis.creatures_seen["clockwork platypus"]["is_default"] is True
     assert "GFX:default_creature:clockwork platypus" in findings
     assert findings["GFX:default_creature:clockwork platypus"].severity == "HIGH"
 
-    # 3. Keyword collision: kobold archer resolves to kaykit_rogue instead of quaternius_orc
-    vis.audit_creature("kobold archer", 79, depth=3, turn=130)
-    assert "GFX:creature_kw_collision:kobold archer" in findings
-    assert findings["GFX:creature_kw_collision:kobold archer"].code == "CREATURE_KEYWORD_COLLISION"
+    # 3. Fixed item subtypes resolve to their dedicated bespoke GLB meshes
+    subtype_checks = [
+        ("a Sling (x2) (+0,+0)", 5, "abfp_sling"),
+        ("a Light Crossbow (x3) (+0,+0)", 5, "abfp_crossbow"),
+        ("40 Bolts (1d5) (+0,+0)", 4, "abfp_bolts"),
+        ("a Whip (1d3) (+0,+0)", 7, "abfp_whip"),
+        ("a Flail (2d6) (+0,+0)", 7, "abfp_flail"),
+        ("a Robe [2,+0]", 16, "abfp_robe"),
+        ("500 gold pieces worth of garnets", 35, "abfp_gems"),
+        ("a Pint of Fine Wine", 28, "abfp_bottle_drink"),
+        ("a Flask of Whisky", 28, "abfp_bottle_drink"),
+        ("a Slime Mold", 28, "abfp_slime_mold"),
+    ]
+    for name, tval, expected_mesh in subtype_checks:
+        rule, _tier = vis.resolve_item(name, tval, 0)
+        assert rule is not None and rule.entry_id == expected_mesh, f"{name} -> {rule}"
+        vis.audit_item(name, 10, tval, 0, "floor", depth=2, turn=60)
+    assert not any(f.code == "COARSE_ITEM_VISUAL_PROXY" for f in findings.values())
 
-    # 4. Unmatched item with category_id=0 triggers both ZERO_CATEGORY and DEFAULT_ITEM_FALLBACK
-    vis.audit_item("an unknown item", 0, 0, 0, "floor", depth=1, turn=50)
-    assert any(f.code == "UNIDENTIFIED_ZERO_CATEGORY_ITEM" for f in findings.values())
-    assert any(f.code == "DEFAULT_ITEM_FALLBACK" for f in findings.values())
-
-    # 5. Sling proxy mismatch & torch turn-counter normalization
-    vis.audit_item("a Sling (x2) (+0,+0)", 10, 5, 1, "floor", depth=2, turn=60)
-    assert any(f.code == "COARSE_ITEM_VISUAL_PROXY" for f in findings.values())
+    # 4. Torch turn-counter normalization
     vis.audit_item("a Wooden Torch (with 2500 turns of light)", 20, 19, 1, "inventory", depth=1, turn=10)
     vis.audit_item("a Wooden Torch (with 2499 turns of light)", 20, 19, 1, "inventory", depth=1, turn=11)
     torch_keys = [k for k in vis.items_seen if k[0] == 19 and "Torch" in k[1]]
     assert len(torch_keys) == 1, f"Expected normalized torch dedup, got {torch_keys}"
 
-    # 6. Stacked floor items & primitive projectile & shop cube
+    # 5. Unmatched item with category_id=0 triggers both ZERO_CATEGORY and DEFAULT_ITEM_FALLBACK
+    vis.audit_item("an unknown item", 0, 0, 0, "floor", depth=1, turn=50)
+    assert any(f.code == "UNIDENTIFIED_ZERO_CATEGORY_ITEM" for f in findings.values())
+    assert any(f.code == "DEFAULT_ITEM_FALLBACK" for f in findings.values())
+
+    # 6. Wiring checks confirm all fixed terrain/projectile/stack/viewmodel features are active
+    assert vis.has_town_vein_variants
+    assert vis.has_custom_shop_facade
+    assert vis.has_custom_broken_door
+    assert vis.has_custom_torch_flame
+    assert vis.has_custom_arrow_projectile
+    assert vis.has_custom_spell_projectile
+    assert vis.has_stack_item_spread
+    assert vis.has_ranged_viewmodels
+
+    # Simulate regression (disabling flags) to verify detectors still catch regressions
+    vis.has_custom_shop_facade = False
+    vis.has_stack_item_spread = False
+    vis.has_custom_arrow_projectile = False
     cells = [[5, 5, agent.TERRAIN_SHOP, 1, 1, 0, 0]]
     entities = [
         ["1", 6, 6, agent.ENTITY_OBJECT, 1, 26, 1, 0, 0, 1, "a Clear Potion"],
@@ -76,7 +117,6 @@ def test_gameplay_auditor() -> None:
     findings = {}
     gp = agent.GameplayAuditor(findings)
 
-    # Zero-HP ghost monster + cell occupancy desync + player on wall
     bad_state = {
         "depth": 2,
         "turn": 100,
@@ -105,15 +145,14 @@ def test_markdown_report_rendering() -> None:
     findings = {}
     vis = agent.VisualCatalogAuditor(REPO_ROOT, findings)
     gp = agent.GameplayAuditor(findings)
-    vis.audit_creature("rattlesnake", 111, depth=6, turn=500)
-    vis.audit_creature("kobold archer", 79, depth=4, turn=400)
+    vis.audit_creature("clockwork platypus", 999, depth=6, turn=500)
     run_summary = {
         "runs_completed": 1,
         "per_run": [],
         "completed_target_depth": True,
         "target_depth_explored": True,
-        "target_depth": 6,
-        "max_depth_reached": 6,
+        "target_depth": 10,
+        "max_depth_reached": 10,
         "total_commands": 100,
         "elapsed_seconds": 1.2,
         "deaths": 0,
@@ -122,22 +161,25 @@ def test_markdown_report_rendering() -> None:
         "shops_visited": 3,
         "final_player": {
             "name": "TestHero", "race": "Dwarf", "class": "Warrior",
-            "depth": 6, "turn": 500, "level": 5, "hp": "50/50", "gold": 250,
+            "depth": 10, "turn": 500, "level": 9, "hp": "110/110", "gold": 1250,
         },
         "levels": [
             {
-                "depth": 6, "turns_spent": 50, "tiles_visited": 80, "known_tiles": 900,
+                "depth": 10, "turns_spent": 50, "tiles_visited": 80, "known_tiles": 900,
                 "down_stairs_found": 1, "shops_visited": 0, "unique_monsters": 2,
-                "unique_items": 3, "player_level_end": 5, "player_hp_end": "50/50",
-                "player_gold_end": 250,
+                "unique_items": 3, "player_level_end": 9, "player_hp_end": "110/110",
+                "player_gold_end": 1250,
             }
         ],
     }
-    report = agent.build_report_data(run_summary, vis, gp, findings, {"checked": 0, "ok": 0, "missing": 0, "corrupt": 0}, {"enabled": False})
+    report = agent.build_report_data(
+        run_summary, vis, gp, findings,
+        {"checked": 0, "ok": 0, "missing": 0, "corrupt": 0},
+        {"enabled": False},
+    )
     md = agent.render_markdown_report(report)
     assert "DEFAULT_CREATURE_FALLBACK" in md
-    assert "CREATURE_KEYWORD_COLLISION" in md
-    assert "rattlesnake" in md
+    assert "clockwork platypus" in md
 
 
 if __name__ == "__main__":

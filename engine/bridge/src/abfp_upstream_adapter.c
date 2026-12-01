@@ -679,8 +679,19 @@ bool abfp_upstream_queue_command(abfp_command_type command)
 
 static abfp_terrain_type abfp_terrain_at(struct loc grid)
 {
-    if (!square_in_bounds(cave, grid) || !square_isknown(cave, grid))
+    if (!square_in_bounds(cave, grid))
         return ABFP_TERRAIN_UNKNOWN;
+
+    if (!square_isknown(cave, grid)) {
+        /* Even in total darkness (burned-out light or blindness), the player can feel
+         * the floor or staircase directly underfoot so the 3D view never renders a void. */
+        if (player && loc_eq(grid, player->grid)) {
+            if (square_isupstairs(cave, grid)) return ABFP_TERRAIN_STAIRS_UP;
+            if (square_isdownstairs(cave, grid)) return ABFP_TERRAIN_STAIRS_DOWN;
+            return ABFP_TERRAIN_FLOOR;
+        }
+        return ABFP_TERRAIN_UNKNOWN;
+    }
 
     /* Never leak secret doors: Angband presents them as solid rock walls. */
     if (square_issecretdoor(cave, grid)) return ABFP_TERRAIN_WALL;
@@ -690,10 +701,14 @@ static abfp_terrain_type abfp_terrain_at(struct loc grid)
     if (square_iscloseddoor(cave, grid)) return ABFP_TERRAIN_DOOR;
     if (square_isopendoor(cave, grid)) return ABFP_TERRAIN_DOOR_OPEN;
     if (square_isbrokendoor(cave, grid)) return ABFP_TERRAIN_DOOR_BROKEN;
-    if (square_isrubble(cave, grid)) return ABFP_TERRAIN_RUBBLE;
+    /* Only render impassable rubble as blocking boulder piles; passable loose rubble
+     * (FEAT_PASS_RUBBLE) is walkable in Angband 4.2.6 and would otherwise clip the camera. */
+    if (square_isrubble(cave, grid) && !square_ispassable(cave, grid))
+        return ABFP_TERRAIN_RUBBLE;
     if (square_isshop(cave, grid)) return ABFP_TERRAIN_SHOP;
     if (square_isvisibletrap(cave, grid)) return ABFP_TERRAIN_TRAP;
-    if (square_isfloor(cave, grid)) return ABFP_TERRAIN_FLOOR;
+    if (square_isfloor(cave, grid) || square_isrubble(cave, grid))
+        return ABFP_TERRAIN_FLOOR;
     if (square_ismineral(cave, grid)) return ABFP_TERRAIN_VEIN;
     if (square_isrock(cave, grid)) return ABFP_TERRAIN_WALL;
 

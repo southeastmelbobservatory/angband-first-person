@@ -45,6 +45,18 @@ index a9485136..cd0455dc 100644
  
  	for (i = 0; modules[i]; i++)
  		if (modules[i]->cleanup)
+diff --git a/src/main-test.c b/src/main-test.c
+index 4c8fe715..8706333e 100644
+--- a/src/main-test.c
++++ b/src/main-test.c
+@@ -215,6 +215,7 @@ static errr term_xtra_event(int v) {
+ 		Term_keypress(nextkey, 0);
+ 		nextkey = 0;
+ 	}
++	if (!v) return 0;
+ 	return test_docmd();
+ }
+ 
 diff --git a/src/main.c b/src/main.c
 index b685bc80..95bbb10a 100644
 --- a/src/main.c

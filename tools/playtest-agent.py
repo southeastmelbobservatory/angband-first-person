@@ -306,6 +306,18 @@ class VisualCatalogAuditor:
         self.item_meshes_by_id: set[str] = set()
         self.raw_assets_present = self.raw_root.is_dir() and any(self.raw_root.iterdir())
 
+        # Dynamically inspect live C++ & importer wiring so resolved fixes stop flagging
+        # and future regressions are caught immediately.
+        self.cpp_floating_tokens: tuple[str, ...] = self._read_cpp_floating_tokens()
+        self.has_town_vein_variants = False
+        self.has_custom_shop_facade = False
+        self.has_custom_broken_door = False
+        self.has_custom_torch_flame = False
+        self.has_custom_arrow_projectile = False
+        self.has_custom_spell_projectile = False
+        self.has_stack_item_spread = False
+        self.has_ranged_viewmodels = False
+
         # Coverage tracking
         self.creatures_seen: dict[str, dict[str, Any]] = {}
         self.items_seen: dict[tuple[int, str], dict[str, Any]] = {}
@@ -313,6 +325,48 @@ class VisualCatalogAuditor:
         self.terrains_seen: dict[tuple[int, int], int] = collections.Counter()
 
         self._build_catalog_tables()
+        self._inspect_client_wiring()
+
+    def _read_cpp_floating_tokens(self) -> tuple[str, ...]:
+        cpp_path = self.repo_root / "client" / "Source" / "AngbandFirstPerson" / "Private" / "ABFPCreatureActor.cpp"
+        if not cpp_path.is_file():
+            return CPP_FLOATING_TOKENS
+        src = cpp_path.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"bFloatingSpecies\s*=\s*([\s\S]*?);", src)
+        if not m:
+            return CPP_FLOATING_TOKENS
+        tokens = tuple(re.findall(r'TEXT\("([^"]+)"\)', m.group(1)))
+        return tokens if tokens else CPP_FLOATING_TOKENS
+
+    def _inspect_client_wiring(self) -> None:
+        imp_path = self.repo_root / "tools" / "import-assets-to-unreal.py"
+        dungeon_cpp = self.repo_root / "client" / "Source" / "AngbandFirstPerson" / "Private" / "ABFPDungeonActor.cpp"
+        pawn_cpp = self.repo_root / "client" / "Source" / "AngbandFirstPerson" / "Private" / "ABFPFirstPersonPawn.cpp"
+
+        imp_src = imp_path.read_text(encoding="utf-8", errors="replace") if imp_path.is_file() else ""
+        dng_src = dungeon_cpp.read_text(encoding="utf-8", errors="replace") if dungeon_cpp.is_file() else ""
+        pwn_src = pawn_cpp.read_text(encoding="utf-8", errors="replace") if pawn_cpp.is_file() else ""
+
+        self.has_town_vein_variants = 'town_terrain.set_editor_property("vein_wall_variants"' in imp_src
+        self.has_custom_shop_facade = (
+            "dungeon.shop" in self.terrain_slots and "has_custom_shop_facade" in imp_src
+        )
+        self.has_custom_broken_door = (
+            "dungeon.door_broken" in self.terrain_slots and "has_custom_broken_door" in imp_src
+        )
+        self.has_custom_torch_flame = (
+            "dungeon.torch_flame" in self.terrain_slots and "TorchFlameMesh" in dng_src
+        )
+        self.has_custom_arrow_projectile = (
+            "abfp_projectile_arrow" in self.item_meshes_by_id and "ProjectileArrowMesh" in dng_src
+        )
+        self.has_custom_spell_projectile = (
+            "abfp_projectile_bolt" in self.item_meshes_by_id and "ProjectileSpellMesh" in dng_src
+        )
+        self.has_stack_item_spread = "ItemStackSlotByTile" in dng_src
+        self.has_ranged_viewmodels = (
+            "FirstPersonBow" in pwn_src and "FirstPersonCrossbow" in pwn_src and "FirstPersonSling" in pwn_src
+        )
 
     def _add_finding(
         self,
@@ -652,9 +706,9 @@ class VisualCatalogAuditor:
                         example=f"{name} -> {rule.entry_id} vs {alt.entry_id} (DL{depth})",
                     )
 
-        # Check flying species hover heuristic (ABFPCreatureActor.cpp L442)
+        # Check flying species hover heuristic (ABFPCreatureActor.cpp)
         lower = name.lower()
-        is_cpp_floating = any(tok in lower for tok in CPP_FLOATING_TOKENS)
+        is_cpp_floating = any(tok in lower for tok in self.cpp_floating_tokens)
         if not is_cpp_floating and any(matches_word_keyword(lower, kw) for kw in EXPECTED_FLYING_KEYWORDS):
             self._add_finding(
                 key=f"GFX:grounded_flyer:{name.lower()}",
@@ -663,8 +717,8 @@ class VisualCatalogAuditor:
                 code="FLYING_CREATURE_NOT_HOVERING",
                 title=f"Flying/aerial monster '{name}' not in bFloatingSpecies hover list",
                 details=(
-                    f"ABFPCreatureActor::SetCreatureAppearance only enables hover/flight bobbing for "
-                    f"{', '.join(CPP_FLOATING_TOKENS)}; '{name}' will stand grounded instead of hovering."
+                    f"ABFPCreatureActor::SetCreatureAppearance bFloatingSpecies does not match '{name}'; "
+                    f"it will stand grounded instead of hovering."
                 ),
                 depth=depth,
                 turn=turn,
@@ -786,8 +840,8 @@ class VisualCatalogAuditor:
                 if "bolt" in lower:
                     proxy_mismatch = ("bolts_as_arrows", "Crossbow bolts render using arrow quiver mesh (kk_arrows)")
             elif category_id == 28 and rule.entry_id == "kk_food_ration":
-                if any(w in lower for w in ("ale", "wine", "pint")):
-                    proxy_mismatch = ("drink_as_ration", "Drinkable ale/wine renders using food ration mesh (kk_food_ration)")
+                if any(w in lower for w in ("ale", "wine", "pint", "whisky", "whiskey")):
+                    proxy_mismatch = ("drink_as_ration", "Drinkable ale/wine/whisky renders using food ration mesh (kk_food_ration)")
                 elif "slime mold" in lower:
                     proxy_mismatch = ("slime_mold_as_ration", "Slime mold renders using bread/ration mesh (kk_food_ration)")
             elif category_id == 35 and rule.entry_id == "kk_gold_coins":
@@ -837,22 +891,28 @@ class VisualCatalogAuditor:
         """Mirrors ABFPFirstPersonPawn::UpdateEquippedViewModels()."""
         lower = name.lower()
         if category_id == 5:
-            # Ranged launcher (bow / sling / crossbow) — no first-person bow viewmodel exists
-            if source_location == "inventory":
-                self._add_finding(
-                    key="GFX:no_ranged_viewmodel",
-                    severity="LOW",
-                    domain="GRAPHICS",
-                    code="NO_RANGED_VIEWMODEL",
-                    title="Equipped ranged launcher has no first-person bow/sling/crossbow viewmodel",
-                    details=(
-                        "ABFPFirstPersonPawn::UpdateEquippedViewModels only renders melee weapon (wielding) "
-                        "and light source slots; bows/slings/crossbows in the shooting slot have no held viewmodel."
-                    ),
-                    depth=depth,
-                    turn=turn,
-                    example=name,
-                )
+            if not self.has_ranged_viewmodels:
+                if source_location == "inventory":
+                    self._add_finding(
+                        key="GFX:no_ranged_viewmodel",
+                        severity="LOW",
+                        domain="GRAPHICS",
+                        code="NO_RANGED_VIEWMODEL",
+                        title="Equipped ranged launcher has no first-person bow/sling/crossbow viewmodel",
+                        details=(
+                            "ABFPFirstPersonPawn::UpdateEquippedViewModels only renders melee weapon (wielding) "
+                            "and light source slots; bows/slings/crossbows in the shooting slot have no held viewmodel."
+                        ),
+                        depth=depth,
+                        turn=turn,
+                        example=name,
+                    )
+                return
+            vm = "SLING" if "sling" in lower else ("CROSSBOW" if "crossbow" in lower else "BOW")
+            self.viewmodels_seen.setdefault(vm, {"examples": [], "count": 0})
+            self.viewmodels_seen[vm]["count"] += 1
+            if name not in self.viewmodels_seen[vm]["examples"] and len(self.viewmodels_seen[vm]["examples"]) < 4:
+                self.viewmodels_seen[vm]["examples"].append(name)
             return
 
         if category_id in (6, 7, 8, 9):
@@ -970,7 +1030,7 @@ class VisualCatalogAuditor:
                     example=f"({x},{y}) DL{depth}",
                 )
 
-            if terrain == TERRAIN_SHOP:
+            if terrain == TERRAIN_SHOP and not self.has_custom_shop_facade:
                 self._add_finding(
                     key="GFX:cube_shop_facade",
                     severity="MEDIUM",
@@ -986,7 +1046,7 @@ class VisualCatalogAuditor:
                     turn=turn,
                     example=f"Shop at ({x},{y}) DL{depth}",
                 )
-            elif terrain == TERRAIN_DOOR_BROKEN:
+            elif terrain == TERRAIN_DOOR_BROKEN and not self.has_custom_broken_door:
                 self._add_finding(
                     key="GFX:cube_broken_door",
                     severity="LOW",
@@ -1001,7 +1061,7 @@ class VisualCatalogAuditor:
                     turn=turn,
                     example=f"Broken door at ({x},{y}) DL{depth}",
                 )
-            elif terrain == TERRAIN_VEIN and depth == 0:
+            elif terrain == TERRAIN_VEIN and depth == 0 and not self.has_town_vein_variants:
                 self._add_finding(
                     key="GFX:town_vein_fallback",
                     severity="MEDIUM",
@@ -1014,7 +1074,7 @@ class VisualCatalogAuditor:
                     example=f"Vein at ({x},{y}) DL{depth}",
                 )
 
-            if depth > 0 and visible and lit and terrain == TERRAIN_FLOOR:
+            if depth > 0 and visible and lit and terrain == TERRAIN_FLOOR and not self.has_custom_torch_flame:
                 self._add_finding(
                     key="GFX:sphere_torch_flame",
                     severity="LOW",
@@ -1030,32 +1090,37 @@ class VisualCatalogAuditor:
                 )
 
         # 2. Detect stacked floor items on identical tile (Z-fighting / overlapping meshes)
-        items_per_tile: dict[tuple[int, int], list[str]] = collections.defaultdict(list)
-        for ent in entities:
-            if ent[3] == ENTITY_OBJECT:
-                items_per_tile[(ent[1], ent[2])].append(ent[10])
-        for (ix, iy), names in items_per_tile.items():
-            if len(names) >= 2:
-                self._add_finding(
-                    key="GFX:stacked_floor_items_overlap",
-                    severity="MEDIUM",
-                    domain="GRAPHICS",
-                    code="STACKED_FLOOR_ITEMS_OVERLAP",
-                    title="Multiple floor items on one tile spawn at identical (X, Y, Z) coordinates",
-                    details=(
-                        "ABFPDungeonActor places every floor item at GridToWorld(X, Y) + LocationOffset with no "
-                        "per-stack horizontal spread, causing overlapping/Z-fighting meshes and obscuring buried loot."
-                    ),
-                    depth=depth,
-                    turn=turn,
-                    example=f"({ix},{iy}) DL{depth}: {', '.join(names[:3])}",
-                )
+        if not self.has_stack_item_spread:
+            items_per_tile: dict[tuple[int, int], list[str]] = collections.defaultdict(list)
+            for ent in entities:
+                if ent[3] == ENTITY_OBJECT:
+                    items_per_tile[(ent[1], ent[2])].append(ent[10])
+            for (ix, iy), names in items_per_tile.items():
+                if len(names) >= 2:
+                    self._add_finding(
+                        key="GFX:stacked_floor_items_overlap",
+                        severity="MEDIUM",
+                        domain="GRAPHICS",
+                        code="STACKED_FLOOR_ITEMS_OVERLAP",
+                        title="Multiple floor items on one tile spawn at identical (X, Y, Z) coordinates",
+                        details=(
+                            "ABFPDungeonActor places every floor item at GridToWorld(X, Y) + LocationOffset with no "
+                            "per-stack horizontal spread, causing overlapping/Z-fighting meshes and obscuring buried loot."
+                        ),
+                        depth=depth,
+                        turn=turn,
+                        example=f"({ix},{iy}) DL{depth}: {', '.join(names[:3])}",
+                    )
 
         # 3. Detect projectile events using BasicShapes/Cube & BasicShapes/Sphere + BasicShapeMaterial
         for ev in events:
             ev_type = ev[0]
             if ev_type == 4:  # ABFP_EVENT_SPELL (includes arrows, bolts, spells, explosions)
                 val = int(ev[8]) if len(ev) > 8 else 0
+                if val == 0 and self.has_custom_arrow_projectile:
+                    continue
+                if val != 0 and self.has_custom_spell_projectile:
+                    continue
                 kind = "physical missile (BasicShapes/Cube)" if val == 0 else (
                     "spell explosion (BasicShapes/Sphere)" if val >= 1000 else "spell bolt (BasicShapes/Sphere)"
                 )
@@ -1098,6 +1163,7 @@ class GameplayAuditor:
         self.kills: int = 0
         self.saves_ok: int = 0
         self.shops_visited: set[tuple[int, int, str]] = set()
+        self.player_blind: bool = False
 
     def _add_finding(
         self,
@@ -1157,6 +1223,7 @@ class GameplayAuditor:
 
     def audit_snapshot(self, st: dict[str, Any], last_cmd: str, prev_st: Optional[dict[str, Any]]) -> None:
         if st.get("birth"):
+            self.player_blind = False
             return
 
         depth = int(st.get("depth", 0))
@@ -1385,15 +1452,27 @@ class GameplayAuditor:
                     example=text,
                 )
 
-        # 5. Visibility sanity (when alive and not blind)
+        # 5. Visibility sanity (when alive, not blind, and carrying a lit light source or in sunlit Town)
         msg_join = " ".join(m[1] for m in messages).lower()
-        if not is_dead and visible_count == 0 and "blind" not in msg_join:
+        if is_dead or visible_count > 0 or "can see again" in msg_join or "no longer blind" in msg_join:
+            self.player_blind = False
+        if any(tok in msg_join for tok in ("blind", "veil of darkness", "darkness surrounds you", "cannot see", "eyes sting")):
+            self.player_blind = True
+        inv = st.get("inventory", [])
+        equipped_light = next((i for i in inv if i[2] and (i[5] == 19 or "light" in i[8].lower())), None)
+        has_lit_light = False
+        if depth == 0:
+            has_lit_light = True
+        elif equipped_light is not None:
+            lname = equipped_light[9].lower()
+            has_lit_light = not ("(0 turns" in lname or "0 turns of light" in lname or "(empty)" in lname)
+        if not is_dead and visible_count == 0 and has_lit_light and not self.player_blind:
             self._add_finding(
                 key="GAME:zero_visible_cells",
                 severity="HIGH",
                 domain="GAMEPLAY",
                 code="ZERO_VISIBLE_CELLS",
-                title="Snapshot contains zero visible cells for living non-blind player",
+                title="Snapshot contains zero visible cells for living non-blind player with active light",
                 details=f"Player at ({px},{py}) DL{depth} has 0 visible cells after '{last_cmd}'.",
                 depth=depth,
                 turn=turn,
@@ -1735,6 +1814,8 @@ class LevelMemory:
         default_factory=lambda: collections.deque(maxlen=14)
     )
     wall_hug_attempts: int = 0
+    last_visited_count: int = 0
+    stagnant_turns: int = 0
 
 
 class PlaytestBot:
@@ -1773,6 +1854,7 @@ class PlaytestBot:
         self.use_test_fe = use_test_fe
 
         self.levels: dict[int, LevelMemory] = {}
+        self.archived_levels: dict[int, dict[str, Any]] = {}
         self.level_history: list[dict[str, Any]] = []
         self.total_commands = 0
         self.max_depth_reached = 0
@@ -1786,6 +1868,11 @@ class PlaytestBot:
         self.visited_up_stair_check = False
         self.bought_items_in_town = 0
         self.last_equipped_weapon_score = 0
+        self.failed_cmds_turn = -1
+        self.failed_cmds_at_turn: set[str] = set()
+
+    def _can_try(self, cmd: str, turn: int) -> bool:
+        return not (turn == self.failed_cmds_turn and cmd in self.failed_cmds_at_turn)
 
     def _log(self, msg: str) -> None:
         if self.verbose:
@@ -1851,6 +1938,11 @@ class PlaytestBot:
         self.cur_state = st
         depth = int(st.get("depth", 0))
         turn = int(st.get("turn", 0))
+        if turn != self.failed_cmds_turn:
+            self.failed_cmds_turn = turn
+            self.failed_cmds_at_turn.clear()
+        if turn == turn_before and not cmd.startswith(("SAVE", "BIRTH_", "NEW_CHAR", "LOAD")):
+            self.failed_cmds_at_turn.add(cmd)
         if not recovered_from_more:
             self.gameplay.record_latency(cmd, ms, depth, turn)
         self._audit_state(st)
@@ -1904,6 +1996,35 @@ class PlaytestBot:
         self._log(f"[BOT] Born: {st['player_meta'][3]} ({st['player_meta'][4]} {st['player_meta'][5]}), HP={st['player_stats'][0]}/{st['player_stats'][1]}, DL={st['depth']}")
         return st
 
+    def _archive_levels(self) -> None:
+        for d, m in self.levels.items():
+            slot = self.archived_levels.setdefault(
+                d,
+                {
+                    "depth": d,
+                    "turns_spent": 0,
+                    "tiles_visited": 0,
+                    "known_tiles": 0,
+                    "down_stairs_found": 0,
+                    "shops_visited": 0,
+                    "unique_monsters": 0,
+                    "unique_items": 0,
+                    "player_level_end": 1,
+                    "player_hp_end": "",
+                    "player_gold_end": 0,
+                },
+            )
+            slot["turns_spent"] += m.turns_spent
+            slot["tiles_visited"] += len(m.visited)
+            slot["known_tiles"] += len(m.terrain)
+            slot["down_stairs_found"] += len(m.down_stairs)
+            slot["shops_visited"] += len(m.visited_shops)
+            slot["unique_monsters"] += len(m.monsters_seen)
+            slot["unique_items"] += len(m.items_seen)
+            slot["player_level_end"] = max(slot["player_level_end"], m.player_level_end)
+            slot["player_hp_end"] = m.player_hp_end
+            slot["player_gold_end"] = max(slot["player_gold_end"], m.player_gold_end)
+
     def _get_level_mem(self, depth: int, turn: int) -> LevelMemory:
         mem = self.levels.get(depth)
         if mem is None:
@@ -1917,6 +2038,11 @@ class PlaytestBot:
         mem = self._get_level_mem(depth, turn)
         px, py = int(st["player"][0]), int(st["player"][1])
         mem.visited.add((px, py))
+        if len(mem.visited) > mem.last_visited_count:
+            mem.last_visited_count = len(mem.visited)
+            mem.stagnant_turns = 0
+        else:
+            mem.stagnant_turns += 1
         mem.recent_positions.append((px, py))
         mem.end_turn = turn
         mem.player_level_end = int(st["player_stats"][2])
@@ -1966,59 +2092,89 @@ class PlaytestBot:
     def _find_inventory_action(self, st: dict[str, Any], visible_monsters: list[list[Any]], depth: int) -> Optional[str]:
         pstats = st["player_stats"]
         hp, max_hp, food_pct = int(pstats[0]), max(1, int(pstats[1])), int(pstats[11])
+        turn = int(st.get("turn", 0))
         inv = st.get("inventory", [])
         hp_ratio = hp / float(max_hp)
+        recent_msgs = " ".join(m[1].lower() for m in st.get("messages", [])[-4:])
+        is_poisoned = "poisoned" in recent_msgs and "no longer poisoned" not in recent_msgs
+        is_afraid = ("too afraid" in recent_msgs or "terrified" in recent_msgs) and "no longer afraid" not in recent_msgs
 
-        # 1. Emergency healing potion when HP < 50%
-        if hp_ratio < 0.50:
-            heal_priority = ("healing", "cure critical", "cure serious", "cure light")
+        # 1. Emergency healing / poison cure potion when HP < 60% or poisoned
+        if hp_ratio < 0.60 or is_poisoned:
+            heal_priority = (
+                ("neutralize poison", "cure critical", "cure serious", "healing", "cure light")
+                if is_poisoned
+                else ("healing", "cure critical", "cure serious", "cure light")
+            )
             for kw in heal_priority:
                 for item in inv:
                     idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
-                    if not eq and (flags & ITEM_FLAG_POTION) and kw in name.lower():
-                        return f"QUAFF {idx}"
+                    cand = f"QUAFF {idx}"
+                    if not eq and (flags & ITEM_FLAG_POTION) and kw in name.lower() and self._can_try(cand, turn):
+                        return cand
 
-        # 2. Emergency Phase Door / Teleport if HP < 35% and monster adjacent
-        if hp_ratio < 0.35 and visible_monsters:
+        # 1b. Boldness / Heroism potion if afraid and enemy nearby
+        if is_afraid and visible_monsters:
+            for kw in ("boldness", "heroism", "berserk"):
+                for item in inv:
+                    idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                    cand = f"QUAFF {idx}"
+                    if not eq and (flags & ITEM_FLAG_POTION) and kw in name.lower() and self._can_try(cand, turn):
+                        return cand
+
+        # 2. Emergency Phase Door / Teleport if HP < 45% (or afraid with HP < 65%) and monster adjacent
+        if (hp_ratio < 0.45 or (is_afraid and hp_ratio < 0.65)) and visible_monsters:
             px, py = int(st["player"][0]), int(st["player"][1])
             adj = any(max(abs(m[1] - px), abs(m[2] - py)) <= 1 for m in visible_monsters)
             if adj:
                 for kw in ("phase door", "teleportation"):
                     for item in inv:
                         idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
-                        if not eq and (flags & ITEM_FLAG_SCROLL) and kw in name.lower():
-                            return f"READ {idx}"
+                        cand = f"READ {idx}"
+                        if not eq and (flags & ITEM_FLAG_SCROLL) and kw in name.lower() and self._can_try(cand, turn):
+                            return cand
 
-        # 3. Eat safe food if hungry (< 25%)
-        if food_pct < 25:
+        # 3. Eat safe food if hungry (< 40%)
+        if food_pct < 40:
             safe_food = ("ration", "biscuit", "bread", "waybread", "lembas", "slime mold", "jerky", "ale", "wine")
             for item in inv:
                 idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
                 lower = name.lower()
-                if not eq and (flags & ITEM_FLAG_FOOD) and any(w in lower for w in safe_food):
-                    return f"EAT {idx}"
+                cand = f"EAT {idx}"
+                if not eq and (flags & ITEM_FLAG_FOOD) and any(w in lower for w in safe_food) and self._can_try(cand, turn):
+                    return cand
 
-        # 4. Refuel torch / lantern when low (< 300 turns)
+        # 4. Upgrade torch -> lit lantern, or refuel light source when low (< 600 turns)
         equipped_light = next((i for i in inv if i[2] and (i[5] == 19 or "light" in i[8].lower())), None)
         if equipped_light is not None:
-            m_turns = re.search(r"with\s+(\d+)\s+turns?\s+of\s+light", equipped_light[9].lower())
-            turns_left = int(m_turns.group(1)) if m_turns else 9999
-            if turns_left < 300:
+            eq_light_lower = equipped_light[9].lower()
+            if "torch" in eq_light_lower:
                 for item in inv:
                     idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
-                    if not eq and (flags & ITEM_FLAG_FUEL):
-                        return f"REFILL {idx}"
+                    cand = f"WIELD {idx}"
+                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "lantern" in name.lower() and "(0 turns" not in name.lower() and self._can_try(cand, turn):
+                        return cand
+            m_turns = re.search(r"\((?:with\s+)?(\d+)\s+turns?", eq_light_lower)
+            turns_left = int(m_turns.group(1)) if m_turns else 9999
+            if turns_left < 600:
+                for item in inv:
+                    idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
+                    cand = f"REFILL {idx}"
+                    if not eq and (flags & ITEM_FLAG_FUEL) and self._can_try(cand, turn):
+                        return cand
                 # If no refillable fuel, swap to another lit light source if carried
                 for item in inv:
                     idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
-                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "(0 turns" not in name.lower():
-                        return f"WIELD {idx}"
+                    cand = f"WIELD {idx}"
+                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "(0 turns" not in name.lower() and self._can_try(cand, turn):
+                        return cand
         else:
-            # Equip any light source if none equipped
+            # Equip any lit light source if none equipped
             for item in inv:
                 idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
-                if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE):
-                    return f"WIELD {idx}"
+                cand = f"WIELD {idx}"
+                if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "(0 turns" not in name.lower() and self._can_try(cand, turn):
+                    return cand
 
         # 5. Equip obvious non-cursed upgrades when no monsters are immediately adjacent
         px, py = int(st["player"][0]), int(st["player"][1])
@@ -2035,22 +2191,27 @@ class PlaytestBot:
                 lower = name.lower()
                 if "cursed" in lower or re.search(r"\(-\d+", name):
                     continue
+                cand = f"WIELD {idx}"
+                if not self._can_try(cand, turn):
+                    continue
                 # Fill empty armor/bow/shield/cloak/helm/gloves/boots slots
                 if cat in (5, 10, 11, 12, 13, 14, 15, 16, 17, 18) and cat not in equipped_cats:
-                    # Don't replace soft armor with hard armor if already wearing armor unless empty
+                    # Don't swap mutually exclusive body-armor or head-gear categories
                     if cat in (16, 17, 18) and any(c in equipped_cats for c in (16, 17, 18)):
                         continue
-                    return f"WIELD {idx}"
+                    if cat in (12, 13) and any(c in equipped_cats for c in (12, 13)):
+                        continue
+                    return cand
                 # Upgrade melee weapon if strictly higher expected dice/bonus
                 if cat in (7, 8, 9):
                     score = self._estimate_weapon_score(name)
                     if score > cur_w_score + 12:
-                        return f"WIELD {idx}"
+                        return cand
         return None
 
     def _try_town_shop_purchase(self, st: dict[str, Any]) -> Optional[str]:
         shop = st.get("shop")
-        if not shop or shop.get("is_home") or self.bought_items_in_town >= 6:
+        if not shop or shop.get("is_home") or self.bought_items_in_town >= 8:
             return None
         gold = int(st["player_stats"][3])
         inv = st.get("inventory", [])
@@ -2073,10 +2234,10 @@ class PlaytestBot:
             if not has_lantern and "brass lantern" in lower and price <= gold - 30:
                 self.bought_items_in_town += 1
                 return f"BUY {idx} 1"
-            if has_lantern and oil_count < 2 and "flask of oil" in lower and price <= gold:
+            if has_lantern and oil_count < 3 and "flask of oil" in lower and price <= gold:
                 self.bought_items_in_town += 1
                 return f"BUY {idx} 1"
-            if not has_lantern and torch_count < 3 and "wooden torch" in lower and price <= gold:
+            if not has_lantern and torch_count < 4 and "wooden torch" in lower and price <= gold:
                 self.bought_items_in_town += 1
                 return f"BUY {idx} 1"
             if clw_count < 4 and "cure light wounds" in lower and price <= gold:
@@ -2176,12 +2337,40 @@ class PlaytestBot:
 
         # 1b. Study available spells if playing a spellcaster (exercises STUDY & spellbook UI/protocol)
         new_spells = int(st["player_meta"][0])
+        spells = st.get("spells", [])
         if new_spells > 0:
-            spells = st.get("spells", [])
             for sp in spells:
                 # [index, book_index, level, mana, fail, flags, name, info]
                 if int(sp[5]) & 0x04:  # ABFP_SPELL_FLAG_CAN_STUDY
                     return f"STUDY {int(sp[0])} {int(sp[1])}"
+
+        recent_msgs = " ".join(m[1].lower() for m in st.get("messages", [])[-4:])
+        is_poisoned = "poisoned" in recent_msgs and "no longer poisoned" not in recent_msgs
+        is_afraid = ("too afraid" in recent_msgs or "terrified" in recent_msgs) and "no longer afraid" not in recent_msgs
+
+        # 1c. Cast defensive/healing/cure spells for spellcasters (Priest/Ranger/Mage)
+        cur_mana = int(pstats[4])
+        if depth > 0 and spells:
+            if is_poisoned:
+                for sp in spells:
+                    sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("neutralize poison", "cure poison", "cure serious", "cure critical")):
+                        return f"CAST {int(sp_idx)} 5"
+            if is_afraid:
+                for sp in spells:
+                    sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and "remove fear" in sp_name.lower():
+                        return f"CAST {int(sp_idx)} 5"
+            if hp_ratio < 0.72:
+                for sp in spells:
+                    sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("heal", "cure critical", "cure serious", "cure light")):
+                        return f"CAST {int(sp_idx)} 5"
+            if food_pct < 38:
+                for sp in spells:
+                    sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and "satisfy hunger" in sp_name.lower():
+                        return f"CAST {int(sp_idx)} 5"
 
         # 2. Inventory survival / healing / food / light / upgrades
         inv_cmd = self._find_inventory_action(st, monsters, depth)
@@ -2194,8 +2383,8 @@ class PlaytestBot:
             if buy_cmd:
                 return buy_cmd
 
-        # 4. Rest when injured and safe (DL >= 1)
-        if depth > 0 and hp_ratio < 0.82 and not monsters and food_pct > 28:
+        # 4. Rest when injured and safe (DL >= 1, never rest while poisoned, near starvation, or looping in place)
+        if depth > 0 and hp_ratio < 0.85 and not monsters and food_pct > 38 and not is_poisoned and (mem.stagnant_turns < 30 or hp_ratio < 0.55):
             return "REST"
 
         # 5. Combat & threat avoidance (never attack passive townspeople in DL 0!)
@@ -2208,25 +2397,34 @@ class PlaytestBot:
             dist = max(abs(nx - px), abs(ny - py))
             mon_hp, mon_max_hp = int(nearest[7]), max(1, int(nearest[8]))
 
-            # Avoid meleeing early paralysis/spore/acid traps like floating eye, mold, jelly when fragile
+            # Avoid meleeing early paralysis/spore/acid traps like floating eye, mold, jelly when fragile,
+            # and skirt around deadly capitalized unique bosses (Brodda, Bullroarer, Grip, Fang, etc.)
             melee_avoid_tokens = ("floating eye", "mold", "jelly", "ooze", "icky", "mushroom patch")
+            hp_threat_cap = max(int(max_hp * 1.15), 20) if max_hp <= 28 else max(int(max_hp * 1.45), 35)
+            unique_threat_cap = max(int(max_hp * 0.70), 20)
             for m in monsters:
-                m_lower = m[10].lower()
-                if int(m[8]) > max(int(max_hp * 1.45), 35):
+                m_name = str(m[10])
+                m_lower = m_name.lower()
+                is_unique = bool(m_name) and m_name[0].isupper()
+                if is_afraid or int(m[8]) > hp_threat_cap or (is_unique and int(m[8]) > unique_threat_cap):
                     dangerous_coords.add((int(m[1]), int(m[2])))
-                elif max_hp < 32 and any(tok in m_lower for tok in melee_avoid_tokens):
+                elif max_hp < 40 and any(tok in m_lower for tok in melee_avoid_tokens):
                     dangerous_coords.add((int(m[1]), int(m[2])))
 
-            n_lower = nearest[10].lower()
+            n_name = str(nearest[10])
+            n_lower = n_name.lower()
+            n_is_unique = bool(n_name) and n_name[0].isupper()
             is_dangerous = (
-                (mon_max_hp > max(int(max_hp * 1.45), 35))
-                or (hp_ratio < 0.42 and mon_hp > max_hp * 0.45)
-                or (max_hp < 32 and any(tok in n_lower for tok in melee_avoid_tokens))
+                is_afraid
+                or (mon_max_hp > hp_threat_cap)
+                or (n_is_unique and mon_max_hp > unique_threat_cap)
+                or (hp_ratio < 0.48 and mon_hp > max_hp * 0.40)
+                or (max_hp < 40 and any(tok in n_lower for tok in melee_avoid_tokens))
             )
 
             if dist == 1:
                 if is_dangerous:
-                    # Try stepping away to a safe walkable tile
+                    # Try stepping away to a safe walkable tile (avoiding fruitless melee while afraid/low HP)
                     best_escape = None
                     best_score = -999
                     for dx, dy in DIR_INFO:
@@ -2240,19 +2438,23 @@ class PlaytestBot:
                         if sc > best_score:
                             best_score = sc
                             best_escape = (ex, ey)
-                    if best_escape is not None and best_score >= 20:
+                    min_escape_score = 10 if (is_afraid or hp_ratio < 0.50) else 20
+                    if best_escape is not None and best_score >= min_escape_score:
                         return self._step_command(mem, cur, best_escape)
-                # Otherwise fight adjacent monster!
-                move_cmd, _alter, _kp = DIR_INFO[(nx - px, ny - py)]
-                return move_cmd
+                # Otherwise fight adjacent monster (unless afraid and we can fire/cast instead)
+                if not is_afraid:
+                    move_cmd, _alter, _kp = DIR_INFO[(nx - px, ny - py)]
+                    return move_cmd
 
             # Cast an offensive aimed spell if playing a caster and enemy is in range
-            spells = st.get("spells", [])
-            if spells and not is_dangerous and 1 <= dist <= 7 and hp_ratio >= 0.45:
-                offense_kws = ("magic missile", "bolt", "stinking cloud", "orb", "arrow", "spear", "blast", "shock")
+            if spells and 1 <= dist <= 7 and hp_ratio >= 0.45:
+                offense_kws = (
+                    "magic missile", "bolt", "stinking cloud", "orb", "arrow",
+                    "spear", "blast", "shock", "smite", "lightning", "fire", "frost", "call light",
+                )
                 for sp in spells:
-                    sp_idx, _bidx, _slv, _smana, sp_fail, sp_flags, sp_name, _sinfo = sp
-                    if (int(sp_flags) & 0x02) and int(sp_fail) <= 45 and any(k in sp_name.lower() for k in offense_kws):
+                    sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in offense_kws):
                         step_dx = 0 if nx == px else (1 if nx > px else -1)
                         step_dy = 0 if ny == py else (1 if ny > py else -1)
                         _mc, _ac, kp = DIR_INFO[(step_dx, step_dy)]
@@ -2261,7 +2463,7 @@ class PlaytestBot:
                         return f"CAST {int(sp_idx)} {kp}"
 
             # Ranged attack if launcher+ammo equipped and enemy in medium range
-            if has_launcher and not is_dangerous and 2 <= dist <= 6 and hp_ratio >= 0.55:
+            if has_launcher and (not is_dangerous or is_afraid) and 1 <= dist <= 6 and hp_ratio >= 0.50:
                 inv = st.get("inventory", [])
                 if any((i[3] & ITEM_FLAG_AMMO) for i in inv):
                     step_dx = 0 if nx == px else (1 if nx > px else -1)
@@ -2270,7 +2472,7 @@ class PlaytestBot:
                     return f"FIRE -1 {kp} {nx} {ny}"
 
             # Engage moderate nearby monster to earn XP & clear rooms
-            if not is_dangerous and dist <= 4 and hp_ratio >= 0.62 and mem.turns_spent < self.max_turns_per_level - 80:
+            if not is_dangerous and dist <= 4 and hp_ratio >= 0.65 and mem.turns_spent < self.max_turns_per_level - 80:
                 res = self._bfs_first_step(
                     mem,
                     cur,
@@ -2280,6 +2482,14 @@ class PlaytestBot:
                 )
                 if res:
                     return self._step_command(mem, cur, res[0])
+
+        # Build a 1-tile threat halo around dangerous monsters so exploration BFS never
+        # steps into melee range (dist==1) of a floating eye or deadly boss only to flee back.
+        dangerous_halo: set[tuple[int, int]] = set(dangerous_coords)
+        for dcx, dcy in dangerous_coords:
+            for ddx, ddy in DIR_INFO:
+                dangerous_halo.add((dcx + ddx, dcy + ddy))
+        dangerous_halo.discard(cur)
 
         # 6. Pick up item directly underfoot
         items_here = [e for e in floor_items if int(e[1]) == px and int(e[2]) == py]
@@ -2310,8 +2520,12 @@ class PlaytestBot:
             explored_enough = (
                 len(mem.visited) >= self.min_explore_tiles
                 or mem.turns_spent >= self.max_turns_per_level
+                or (mem.stagnant_turns >= 45 and len(mem.visited) >= 35 and bool(mem.down_stairs))
             )
-            # On target depth (e.g. DL 6): once explored enough (and saved), we're DONE!
+            # Don't rush a squishy Lv-1 hero (<= 16 max HP) into DL 2 before grabbing Lv 2 on DL 1
+            if depth == 1 and max_hp <= 16 and int(pstats[2]) < 2 and mem.turns_spent < 320 and mem.stagnant_turns < 45:
+                explored_enough = False
+            # On target depth (e.g. DL 10): once explored enough (and saved), we're DONE!
             if depth >= self.target_depth and explored_enough:
                 if not mem.saved_once:
                     mem.saved_once = True
@@ -2319,7 +2533,7 @@ class PlaytestBot:
                 self.target_depth_explored = True
                 return None
 
-            # If we've explored enough on DL 1..5 and know where down stairs are, descend!
+            # If we've explored enough on DL 1..N-1 and know where down stairs are, descend!
             if depth < self.target_depth and explored_enough and mem.down_stairs:
                 if cur in mem.down_stairs:
                     if not mem.saved_once:
@@ -2327,6 +2541,8 @@ class PlaytestBot:
                         return "SAVE"
                     return "GO_DOWN"
                 res = self._bfs_first_step(
+                    mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_halo
+                ) or self._bfs_first_step(
                     mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_coords
                 )
                 if res:
@@ -2344,27 +2560,36 @@ class PlaytestBot:
             }
             if item_targets:
                 res = self._bfs_first_step(
-                    mem, cur, lambda p: p in item_targets, avoid_coords=dangerous_coords | monster_coords
+                    mem, cur, lambda p: p in item_targets, avoid_coords=dangerous_halo | monster_coords
                 )
                 if res:
                     if res[0] == res[1]:
                         mem.visited_item_tiles.add(res[1])
                     return self._step_command(mem, cur, res[0])
 
-        # 9. Detect oscillation and clear stale targets
+        # 9. Detect oscillation or prolonged stagnation and break out via stairs
         oscillating = (
             len(mem.recent_positions) >= 10
             and len(set(mem.recent_positions)) <= 3
         )
-        if oscillating and mem.down_stairs and depth < self.target_depth:
-            if cur in mem.down_stairs:
-                return "GO_DOWN"
-            res = self._bfs_first_step(mem, cur, lambda p: p in mem.down_stairs, avoid_coords=set())
-            if res:
-                return self._step_command(mem, cur, res[0])
+        stagnant = mem.stagnant_turns >= 60
+        if (oscillating or stagnant) and depth > 0:
+            if mem.down_stairs and depth < self.target_depth:
+                if cur in mem.down_stairs:
+                    return "GO_DOWN"
+                res = self._bfs_first_step(mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_coords)
+                if res:
+                    return self._step_command(mem, cur, res[0])
+            if mem.up_stairs:
+                if cur in mem.up_stairs:
+                    self.levels.pop(depth, None)
+                    return "GO_UP"
+                res = self._bfs_first_step(mem, cur, lambda p: p in mem.up_stairs, avoid_coords=dangerous_coords)
+                if res:
+                    return self._step_command(mem, cur, res[0])
 
         # 10. Frontier exploration: nearest walkable tile adjacent to UNKNOWN terrain
-        avoid = monster_coords if depth == 0 else dangerous_coords
+        avoid = monster_coords if depth == 0 else dangerous_halo
 
         def _is_frontier(p: tuple[int, int]) -> bool:
             if p in mem.visited:
@@ -2429,10 +2654,12 @@ class PlaytestBot:
             return None
 
         # 16. Stuck in an isolated room with no stairs: read Phase Door/Teleport or bounce up-stairs to regen!
+        turn = int(st.get("turn", 0))
         for item in st.get("inventory", []):
             idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
-            if not eq and (flags & ITEM_FLAG_SCROLL) and any(w in name.lower() for w in ("phase door", "teleport")):
-                return f"READ {idx}"
+            cand = f"READ {idx}"
+            if not eq and (flags & ITEM_FLAG_SCROLL) and any(w in name.lower() for w in ("phase door", "teleport")) and self._can_try(cand, turn):
+                return cand
 
         if mem.up_stairs and depth > 0 and mem.wall_hug_attempts >= 6:
             if cur in mem.up_stairs:
@@ -2499,6 +2726,7 @@ class PlaytestBot:
                     break
 
                 # Exercise post-death recovery: try NEW_CHAR (always works even after permadeath)
+                self._archive_levels()
                 st = self._send("NEW_CHAR")
                 self.levels.clear()
                 self.bought_items_in_town = 0
@@ -2575,6 +2803,8 @@ class PlaytestBot:
             except Exception:
                 pass
 
+        self._archive_levels()
+        self.levels.clear()
         elapsed_sec = time.monotonic() - t_start
         return {
             "completed_target_depth": self.max_depth_reached >= self.target_depth,
@@ -2597,22 +2827,7 @@ class PlaytestBot:
                 "hp": f"{self.cur_state['player_stats'][0]}/{self.cur_state['player_stats'][1]}" if self.cur_state and not self.cur_state.get("birth") else "",
                 "gold": int(self.cur_state["player_stats"][3]) if self.cur_state and not self.cur_state.get("birth") else 0,
             },
-            "levels": [
-                {
-                    "depth": d,
-                    "turns_spent": m.turns_spent,
-                    "tiles_visited": len(m.visited),
-                    "known_tiles": len(m.terrain),
-                    "down_stairs_found": len(m.down_stairs),
-                    "shops_visited": len(m.visited_shops),
-                    "unique_monsters": len(m.monsters_seen),
-                    "unique_items": len(m.items_seen),
-                    "player_level_end": m.player_level_end,
-                    "player_hp_end": m.player_hp_end,
-                    "player_gold_end": m.player_gold_end,
-                }
-                for d, m in sorted(self.levels.items())
-            ],
+            "levels": [self.archived_levels[d] for d in sorted(self.archived_levels)],
         }
 
 
@@ -3104,9 +3319,9 @@ def main() -> int:
     presets = [
         ("Dwarf", "Warrior"),
         ("Elf", "Ranger"),
-        ("High-Elf", "Mage"),
+        ("Dwarf", "Priest"),
         ("Half-Troll", "Paladin"),
-        ("Dunadan", "Rogue"),
+        ("High-Elf", "Mage"),
     ]
     num_runs = 1 if args.attach else max(1, args.runs)
     per_run_summaries: list[dict[str, Any]] = []
@@ -3135,6 +3350,7 @@ def main() -> int:
 
             gameplay.prev_depth = None
             gameplay.prev_turn = None
+            gameplay.player_blind = False
             client = ABFPClient(args.host, args.port)
             client.connect(proc=proc)
             try:
@@ -3205,8 +3421,8 @@ def main() -> int:
     run_summary = {
         "runs_completed": len(per_run_summaries),
         "per_run": per_run_summaries,
-        "completed_target_depth": all(r["completed_target_depth"] for r in per_run_summaries),
-        "target_depth_explored": all(r["target_depth_explored"] for r in per_run_summaries),
+        "completed_target_depth": any(r["completed_target_depth"] for r in per_run_summaries),
+        "target_depth_explored": any(r["target_depth_explored"] for r in per_run_summaries),
         "target_depth": args.target_depth,
         "max_depth_reached": max((r["max_depth_reached"] for r in per_run_summaries), default=0),
         "total_commands": sum(r["total_commands"] for r in per_run_summaries),

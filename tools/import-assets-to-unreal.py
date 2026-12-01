@@ -1233,6 +1233,8 @@ def main():
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed generating dungeon features: {exc}")
 
+    has_custom_broken_door = False
+    has_custom_shop_facade = False
     for entry in manifest.get("terrain_meshes", []):
         src = raw_root / entry["dest"]
         if not src.exists():
@@ -1284,6 +1286,10 @@ def main():
                 dungeon_terrain.set_editor_property("door_closed_panel", variant)
             elif slot == "dungeon.door_open":
                 dungeon_terrain.set_editor_property("door_open_panel", variant)
+            elif slot == "dungeon.door_broken":
+                dungeon_terrain.set_editor_property("door_broken_panel", variant)
+                town_terrain.set_editor_property("door_broken_panel", variant)
+                has_custom_broken_door = True
             elif slot == "dungeon.stairs_up":
                 dungeon_terrain.set_editor_property("stairs_up", variant)
                 town_terrain.set_editor_property("stairs_up", variant)
@@ -1299,8 +1305,11 @@ def main():
             elif slot == "dungeon.shop":
                 dungeon_terrain.set_editor_property("shop_facade", variant)
                 town_terrain.set_editor_property("shop_facade", variant)
+                has_custom_shop_facade = True
             elif slot == "dungeon.wall_torch":
                 dungeon_terrain.set_editor_property("wall_torch_prop", variant)
+            elif slot == "dungeon.torch_flame":
+                catalog.set_editor_property("torch_flame_mesh", mesh)
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed importing terrain {entry['id']}: {exc}")
 
@@ -1312,14 +1321,16 @@ def main():
     dungeon_terrain.set_editor_property("wall_decor_variants", wall_decor_variants)
     town_terrain.set_editor_property("floor_variants", town_floor_variants or floor_variants)
     town_terrain.set_editor_property("wall_variants", wall_variants)
+    town_terrain.set_editor_property("vein_wall_variants", vein_variants)
     town_terrain.set_editor_property("wall_pillar_variants", [])
     town_terrain.set_editor_property("wall_decor_variants", wall_decor_variants)
     if remembered_mat:
         dungeon_terrain.set_editor_property("remembered_material_override", remembered_mat)
         town_terrain.set_editor_property("remembered_material_override", remembered_mat)
 
-    # Photorealistic 2K stone door frames & dark-oak timber doors / town shop portals
-    # (Mesh=None lets ABFPDungeonActor build watertight 400x320cm frames/doors matching our 2K walls)
+    # Photorealistic 2K stone door frames & dark-oak timber doors
+    # (Mesh=None lets ABFPDungeonActor build watertight 400x320cm frames/doors matching our 2K walls;
+    # bespoke GLBs for shop_facade and door_broken_panel are preserved when imported above.)
     stone_frame_mat = materials_by_name.get("M_DungeonWall_Ashlar")
     wood_mat = materials_by_name.get("M_DungeonDoor_Wood")
     if stone_frame_mat:
@@ -1332,12 +1343,14 @@ def main():
         wood_v.set_editor_property("material_override", wood_mat)
         dungeon_terrain.set_editor_property("door_closed_panel", wood_v)
         dungeon_terrain.set_editor_property("door_open_panel", wood_v)
-        dungeon_terrain.set_editor_property("door_broken_panel", wood_v)
-        dungeon_terrain.set_editor_property("shop_facade", wood_v)
         town_terrain.set_editor_property("door_closed_panel", wood_v)
         town_terrain.set_editor_property("door_open_panel", wood_v)
-        town_terrain.set_editor_property("door_broken_panel", wood_v)
-        town_terrain.set_editor_property("shop_facade", wood_v)
+        if not has_custom_broken_door:
+            dungeon_terrain.set_editor_property("door_broken_panel", wood_v)
+            town_terrain.set_editor_property("door_broken_panel", wood_v)
+        if not has_custom_shop_facade:
+            dungeon_terrain.set_editor_property("shop_facade", wood_v)
+            town_terrain.set_editor_property("shop_facade", wood_v)
 
     catalog.set_editor_property("dungeon_terrain", dungeon_terrain)
     catalog.set_editor_property("town_terrain", town_terrain)
@@ -1507,6 +1520,40 @@ def main():
                 rot=(-18.0, -12.0, -12.0),
             ),
         )
+    if "abfp_bow" in item_meshes_by_id:
+        catalog.set_editor_property(
+            "first_person_bow",
+            make_mesh_variant(
+                item_meshes_by_id["abfp_bow"],
+                scale=(0.55, 0.55, 0.55),
+                loc=(8.0, -4.0, -8.0),
+                rot=(0.0, 90.0, 12.0),
+            ),
+        )
+    if "abfp_crossbow" in item_meshes_by_id:
+        catalog.set_editor_property(
+            "first_person_crossbow",
+            make_mesh_variant(
+                item_meshes_by_id["abfp_crossbow"],
+                scale=(0.58, 0.58, 0.58),
+                loc=(10.0, -4.0, -10.0),
+                rot=(-8.0, 0.0, 0.0),
+            ),
+        )
+    if "abfp_sling" in item_meshes_by_id:
+        catalog.set_editor_property(
+            "first_person_sling",
+            make_mesh_variant(
+                item_meshes_by_id["abfp_sling"],
+                scale=(0.52, 0.52, 0.52),
+                loc=(6.0, -3.0, -8.0),
+                rot=(-15.0, 15.0, 0.0),
+            ),
+        )
+    if "abfp_projectile_arrow" in item_meshes_by_id:
+        catalog.set_editor_property("projectile_arrow_mesh", item_meshes_by_id["abfp_projectile_arrow"])
+    if "abfp_projectile_bolt" in item_meshes_by_id:
+        catalog.set_editor_property("projectile_spell_mesh", item_meshes_by_id["abfp_projectile_bolt"])
 
     catalog.set_editor_property("items", item_entries)
     if default_item_entry:

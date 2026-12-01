@@ -766,6 +766,9 @@ bool abfp_host_run_birth(void)
             }
             cmdq_push(CMD_ACCEPT_CHARACTER);
             cmdq_execute(CTX_BIRTH);
+            if (player) {
+                OPT(player, auto_more) = true;
+            }
             saves_dirty = true;
             break;
         }
@@ -817,6 +820,9 @@ bool abfp_host_handle_game_end(void)
 void abfp_host_rebind_hooks(void)
 {
     cmd_get_hook = abfp_host_get_command;
+    if (player) {
+        OPT(player, auto_more) = true;
+    }
 }
 
 bool abfp_host_install(uint16_t port)
@@ -843,6 +849,9 @@ bool abfp_host_publish_state(bool initial_state)
         player && cave && cave->depth > 0) {
         if (!abfp_host_seed_test_floor_item() ||
             !abfp_frontend_refresh_snapshot()) return false;
+    }
+    if (player) {
+        OPT(player, auto_more) = true;
     }
     if (initial_state && !initial_autosave_done && player && !player->is_dead &&
         character_generated && !getenv("ABFP_TEST_MONSTER") &&

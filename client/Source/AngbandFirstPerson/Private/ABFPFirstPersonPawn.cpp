@@ -133,6 +133,7 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
     }
 
     const FABFPInventoryItem* EquippedWeapon = nullptr;
+    const FABFPInventoryItem* EquippedLauncher = nullptr;
     const FABFPInventoryItem* EquippedLight = nullptr;
 
     for (const FABFPInventoryItem& Item : CurrentSnapshot.Inventory)
@@ -145,6 +146,11 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
         {
             EquippedWeapon = &Item;
         }
+        else if (!EquippedLauncher &&
+            (Item.CategoryId == 5 || SlotLower.Contains(TEXT("shoot"))))
+        {
+            EquippedLauncher = &Item;
+        }
         else if (!EquippedLight &&
             (Item.CategoryId == 19 || SlotLower.Contains(TEXT("light"))))
         {
@@ -152,7 +158,7 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
         }
     }
 
-    /* 1. Right-hand melee weapon viewmodel */
+    /* 1. Right-hand melee weapon (or equipped bow/crossbow/sling when unarmed) viewmodel */
     FString WeaponKey = TEXT("NONE");
     const FABFPMeshVariant* WeaponVariant = nullptr;
     if (EquippedWeapon)
@@ -225,6 +231,25 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
                         *EquippedWeapon->Name, EquippedWeapon->CategoryId);
                 }
             }
+        }
+    }
+    else if (EquippedLauncher)
+    {
+        const FString Lower = EquippedLauncher->Name.ToLower();
+        if (Lower.Contains(TEXT("sling")) && LoadedVisualCatalog->FirstPersonSling.IsValid())
+        {
+            WeaponKey = TEXT("SLING");
+            WeaponVariant = &LoadedVisualCatalog->FirstPersonSling;
+        }
+        else if (Lower.Contains(TEXT("crossbow")) && LoadedVisualCatalog->FirstPersonCrossbow.IsValid())
+        {
+            WeaponKey = TEXT("CROSSBOW");
+            WeaponVariant = &LoadedVisualCatalog->FirstPersonCrossbow;
+        }
+        else if (LoadedVisualCatalog->FirstPersonBow.IsValid())
+        {
+            WeaponKey = TEXT("BOW");
+            WeaponVariant = &LoadedVisualCatalog->FirstPersonBow;
         }
     }
 

@@ -486,17 +486,175 @@ def generate_scroll_item(out_path: Path):
     mb.write_glb(out_path, png_bytes, roughness=0.72, metallic=0.06)
 
 
+def _shop_atlas_rgb(u: float, v: float):
+    """2x2 procedural atlas for Town shop facade & broken door:
+    TL=ashlar stone jambs, TR=dark oak timber & planks,
+    BL=shingled terracotta awning, BR=gilded brass sign & iron straps."""
+    n = _fbm(u * 14.0, v * 14.0)
+    d = (n - 0.5) * 26.0
+    if u < 0.5 and v < 0.5:
+        lu, lv = u * 2.0, v * 2.0
+        mortar = 0.55 if (abs((lv * 6.0) % 1.0 - 0.5) > 0.45) else 1.0
+        return ((126 + d) * mortar, (116 + d * 0.9) * mortar, (102 + d * 0.8) * mortar)
+    if u >= 0.5 and v < 0.5:
+        lu = (u - 0.5) * 2.0
+        grain = math.sin((lu * 24.0 + n * 2.5) * math.pi) * 14.0
+        return (92 + d * 0.6 + grain, 58 + d * 0.5 + grain * 0.7, 32 + d * 0.4 + grain * 0.4)
+    if u < 0.5 and v >= 0.5:
+        lu, lv = u * 2.0, (v - 0.5) * 2.0
+        shingle = 0.78 if ((lv * 8.0) % 1.0 < 0.14) else 1.0
+        return ((146 + d) * shingle, (54 + d * 0.5) * shingle, (36 + d * 0.4) * shingle)
+    return (214 + d * 0.7, 170 + d * 0.6, 62 + d * 0.4)
+
+
+def generate_shop_facade(out_path: Path):
+    """Medieval stone-and-timber shop portal with pitched awning, signboard & warm archway.
+    Sized for a 4.0m x 3.2m (400x320cm) tile, aligned along local X with open threshold along Z."""
+    mb = ArchMeshBuilder()
+    uv_stone = (0.02, 0.02, 0.48, 0.48)
+    uv_wood = (0.52, 0.02, 0.98, 0.48)
+    uv_awning = (0.02, 0.52, 0.48, 0.98)
+    uv_gold = (0.52, 0.52, 0.98, 0.98)
+
+    # Left & right dressed stone pilasters
+    mb.add_box(-2.00, 0.00, -0.42, -1.22, 3.20, 0.42, uv_stone)
+    mb.add_box(1.22, 0.00, -0.42, 2.00, 3.20, 0.42, uv_stone)
+    # Stone plinth bases & carved capitals
+    mb.add_box(-2.04, 0.00, -0.50, -1.16, 0.32, 0.50, uv_stone)
+    mb.add_box(1.16, 0.00, -0.50, 2.04, 0.32, 0.50, uv_stone)
+    mb.add_box(-2.04, 2.38, -0.48, -1.14, 2.62, 0.48, uv_stone)
+    mb.add_box(1.14, 2.38, -0.48, 2.04, 2.62, 0.48, uv_stone)
+
+    # Heavy oak header beam & upper stone facade lintel
+    mb.add_box(-2.00, 2.52, -0.46, 2.00, 3.20, 0.46, uv_stone)
+    mb.add_box(-1.32, 2.28, -0.50, 1.32, 2.56, 0.50, uv_wood)
+    # Timber jamb casings inside doorway
+    mb.add_box(-1.24, 0.00, -0.46, -1.08, 2.32, 0.46, uv_wood)
+    mb.add_box(1.08, 0.00, -0.46, 1.24, 2.32, 0.46, uv_wood)
+    # Stone threshold step
+    mb.add_box(-1.12, 0.00, -0.44, 1.12, 0.08, 0.44, uv_stone)
+
+    # Sloped terracotta shop awnings on both +Z and -Z street faces
+    for side in (-1.0, 1.0):
+        z_in = side * 0.44
+        z_out = side * 1.18
+        for i in range(4):
+            t0, t1 = i / 4.0, (i + 1) / 4.0
+            za = z_in + (z_out - z_in) * t0
+            zb = z_in + (z_out - z_in) * t1
+            ya = 2.74 - t0 * 0.38
+            yb = 2.74 - t1 * 0.38
+            z_lo, z_hi = min(za, zb), max(za, zb)
+            y_lo, y_hi = min(ya, yb) - 0.06, max(ya, yb)
+            mb.add_box(-1.58, y_lo, z_lo, 1.58, y_hi, z_hi, uv_awning)
+        # Timber support corbels under awning
+        for cx in (-1.35, 1.35):
+            mb.add_box(cx - 0.09, 2.18, min(z_in, side * 0.92), cx + 0.09, 2.42, max(z_in, side * 0.92), uv_wood)
+        # Hanging gilded shop signboard centered above entrance
+        mb.add_box(-0.78, 2.72, min(side * 0.48, side * 0.62), 0.78, 3.10, max(side * 0.48, side * 0.62), uv_wood)
+        mb.add_box(-0.70, 2.78, min(side * 0.46, side * 0.65), 0.70, 3.04, max(side * 0.46, side * 0.65), uv_gold)
+
+    png_bytes = make_png(256, 256, _shop_atlas_rgb)
+    mb.write_glb(out_path, png_bytes, roughness=0.78, metallic=0.14)
+
+
+def generate_door_broken(out_path: Path):
+    """Splintered wooden door remains & shattered planks along a passable doorway threshold."""
+    mb = ArchMeshBuilder()
+    uv_wood = (0.52, 0.02, 0.98, 0.48)
+    uv_iron = (0.02, 0.02, 0.48, 0.48)
+
+    # Jagged broken timber stiles clinging to left & right jamb hinges
+    mb.add_box(-1.62, 0.00, -0.10, -1.16, 1.45, 0.10, uv_wood)
+    mb.add_box(-1.56, 1.45, -0.09, -1.32, 2.05, 0.09, uv_wood)
+    mb.add_box(1.22, 0.00, -0.10, 1.62, 1.10, 0.10, uv_wood)
+    mb.add_box(1.38, 1.10, -0.09, 1.60, 1.72, 0.09, uv_wood)
+    # Bent iron hinge straps
+    mb.add_box(-1.66, 0.35, -0.13, -1.10, 0.46, 0.13, uv_iron)
+    mb.add_box(-1.66, 1.20, -0.13, -1.24, 1.31, 0.13, uv_iron)
+    mb.add_box(1.16, 0.35, -0.13, 1.66, 0.46, 0.13, uv_iron)
+
+    # Shattered door planks lying flat/angled beside the open threshold
+    planks = [
+        (-1.35, 0.00, 0.22, -0.42, 0.08, 0.46),
+        (-1.10, 0.06, -0.52, -0.25, 0.13, -0.28),
+        (0.45, 0.00, 0.18, 1.38, 0.08, 0.44),
+        (0.58, 0.07, -0.48, 1.32, 0.14, -0.22),
+        (-0.35, 0.00, 0.42, 0.30, 0.06, 0.58),
+    ]
+    for p in planks:
+        mb.add_box(*p, uv_wood)
+
+    png_bytes = make_png(256, 256, _shop_atlas_rgb)
+    mb.write_glb(out_path, png_bytes, roughness=0.84, metallic=0.18)
+
+
+def _flame_atlas_rgb(u: float, v: float):
+    """Bright yellow-white core fading to fiery orange-red flame tips."""
+    t = max(0.0, min(1.0, v))
+    r = 255
+    g = int(245 * (1.0 - t * 0.58))
+    b = int(170 * max(0.0, 1.0 - t * 1.45))
+    return (r, g, b)
+
+
+def generate_torch_flame(out_path: Path):
+    """Sculpted multi-tongue torch flame teardrop (replaces BasicShapes/Sphere)."""
+    mb = ArchMeshBuilder()
+
+    def _add_tongue(cx: float, cz: float, base_r: float, height: float, lean_x: float, lean_z: float, segs: int = 10):
+        rings = 6
+        pts = []
+        for r in range(rings + 1):
+            t = r / float(rings)
+            # Teardrop radius profile: swells quickly near base, tapers sharply to tip
+            rad = base_r * math.sin(math.pi * (t ** 0.65)) * (1.0 - 0.15 * t)
+            if r == rings:
+                rad = 0.0
+            y = t * height
+            ox = cx + lean_x * (t * t)
+            oz = cz + lean_z * (t * t)
+            row = []
+            for s in range(segs):
+                a = 2.0 * math.pi * s / segs
+                row.append((ox + math.cos(a) * rad, y, oz + math.sin(a) * rad))
+            pts.append((t, row))
+        for r in range(rings):
+            t0, row0 = pts[r]
+            t1, row1 = pts[r + 1]
+            for s in range(segs):
+                ns = (s + 1) % segs
+                u0, u1 = s / segs, (s + 1) / segs
+                if r == rings - 1:
+                    mb.add_tri(row0[ns], row0[s], row1[s], (u1, t0), (u0, t0), (0.5, 1.0))
+                else:
+                    mb.add_tri(row0[ns], row0[s], row1[s], (u1, t0), (u0, t0), (u0, t1))
+                    mb.add_tri(row0[ns], row1[s], row1[ns], (u1, t0), (u0, t1), (u1, t1))
+
+    # Central tall flame + 3 licking outer flame tongues (radius ~0.48m so UE scale 0.22 -> ~20cm flame)
+    _add_tongue(0.0, 0.0, 0.42, 1.15, 0.06, 0.02, segs=12)
+    _add_tongue(0.16, 0.10, 0.24, 0.82, 0.18, 0.12, segs=8)
+    _add_tongue(-0.15, 0.08, 0.22, 0.76, -0.16, 0.10, segs=8)
+    _add_tongue(0.02, -0.16, 0.22, 0.72, 0.04, -0.16, segs=8)
+
+    png_bytes = make_png(128, 128, _flame_atlas_rgb)
+    mb.write_glb(out_path, png_bytes, roughness=0.25, metallic=0.0)
+
+
 def generate_all(raw_root: Path) -> int:
     terrain_dir = raw_root / "terrain"
     terrain_dir.mkdir(parents=True, exist_ok=True)
     atlas_png = make_png(256, 256, _stair_atlas_rgb)
     generate_stairs_down(terrain_dir / "abfp_stairs_down.glb", atlas_png)
     generate_stairs_up(terrain_dir / "abfp_stairs_up.glb", atlas_png)
+    generate_shop_facade(terrain_dir / "abfp_shop_facade.glb")
+    generate_door_broken(terrain_dir / "abfp_door_broken.glb")
+    generate_torch_flame(terrain_dir / "abfp_torch_flame.glb")
 
     items_dir = raw_root / "items"
     items_dir.mkdir(parents=True, exist_ok=True)
     generate_scroll_item(items_dir / "abfp_scroll.glb")
-    return 3
+    return 6
 
 
 if __name__ == "__main__":
