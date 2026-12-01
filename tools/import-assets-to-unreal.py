@@ -237,6 +237,94 @@ def build_pbr_material(mat_name: str, tex_dir: Path, unreal_tex_folder: str, unr
     return mat
 
 
+def build_forged_steel_material(tex_dir: Path, unreal_tex_folder: str, unreal_mat_folder: str):
+    """Build an ISM-safe 2K PBR dark forged-steel material (M_DungeonDoor_Steel) for door
+    banding, hinge straps, rivets, grates, and iron ring pulls using the 2K hammered metal
+    normal/ARM maps with a cool gunmetal metallic finish (Metallic=0.88, Roughness=0.28..0.56)."""
+    if not unreal.EditorAssetLibrary.does_directory_exist(unreal_mat_folder):
+        unreal.EditorAssetLibrary.make_directory(unreal_mat_folder)
+
+    mat_name = "M_DungeonDoor_Steel"
+    mat_asset_path = f"{unreal_mat_folder}/{mat_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_asset_path):
+        mat = unreal.EditorAssetLibrary.load_asset(mat_asset_path)
+    else:
+        factory = unreal.MaterialFactoryNew()
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            mat_name, unreal_mat_folder, unreal.Material, factory
+        )
+
+    if not isinstance(mat, unreal.Material):
+        return None
+
+    nor_tex = None
+    arm_tex = None
+    if tex_dir.exists():
+        nor_file = next(tex_dir.glob("*_nor_dx_*"), None)
+        arm_file = next(tex_dir.glob("*_arm_*"), None)
+        if nor_file:
+            nor_tex = find_asset_in_paths_or_folder([], unreal_tex_folder, unreal.Texture2D, nor_file.stem)
+        if arm_file:
+            arm_tex = find_asset_in_paths_or_folder([], unreal_tex_folder, unreal.Texture2D, arm_file.stem)
+
+    mel = unreal.MaterialEditingLibrary
+    mel.delete_all_material_expressions(mat)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+
+    uv_node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -700, 40)
+    uv_node.set_editor_property("u_tiling", 2.0)
+    uv_node.set_editor_property("v_tiling", 2.0)
+
+    steel_color = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -440, -320)
+    steel_color.set_editor_property("parameter_name", "SteelTint")
+    steel_color.set_editor_property("default_value", unreal.LinearColor(0.20, 0.23, 0.28, 1.0))
+
+    metallic_c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -200, 180)
+    metallic_c.set_editor_property("r", 0.88)
+    mel.connect_material_property(metallic_c, "", unreal.MaterialProperty.MP_METALLIC)
+
+    if arm_tex:
+        arm_node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -440, 260)
+        arm_node.texture = arm_tex
+        arm_node.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+        connect_uv_to_sampler(mel, uv_node, arm_node)
+
+        # Modulate dark forged steel base color subtly by ARM.R for hammered patina variation
+        patina_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -240, -180)
+        patina_lerp.set_editor_property("const_a", 0.62)
+        patina_lerp.set_editor_property("const_b", 1.18)
+        mel.connect_material_expressions(arm_node, "R", patina_lerp, "Alpha")
+
+        color_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -80, -260)
+        mel.connect_material_expressions(steel_color, "", color_mul, "A")
+        mel.connect_material_expressions(patina_lerp, "", color_mul, "B")
+        mel.connect_material_property(color_mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+        # Crisp forged-steel roughness range (0.28 brushed highlights -> 0.56 hammered pits)
+        rough_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -180, 300)
+        rough_lerp.set_editor_property("const_a", 0.28)
+        rough_lerp.set_editor_property("const_b", 0.56)
+        mel.connect_material_expressions(arm_node, "G", rough_lerp, "Alpha")
+        mel.connect_material_property(rough_lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.connect_material_property(arm_node, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    else:
+        mel.connect_material_property(steel_color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        rough_c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -200, 260)
+        rough_c.set_editor_property("r", 0.38)
+        mel.connect_material_property(rough_c, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if nor_tex:
+        nor_node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -440, 20)
+        nor_node.texture = nor_tex
+        nor_node.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        connect_uv_to_sampler(mel, uv_node, nor_node)
+        connect_rgb_to_property(mel, nor_node, unreal.MaterialProperty.MP_NORMAL, f"{mat_name}.Normal")
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_asset_path, only_if_is_dirty=False)
+    return mat
+
+
 def extract_glb_embedded_png(glb_path: Path, out_png: Path) -> bool:
     """Extract the first embedded PNG image from a binary glTF (.glb) file."""
     try:
@@ -1144,6 +1232,18 @@ def main():
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed building material {mat_name}: {exc}")
 
+    try:
+        steel_mat = build_forged_steel_material(
+            raw_root / "materials" / "rusty_metal_02",
+            "/Game/Assets/Materials/Textures/rusty_metal_02",
+            "/Game/Assets/Materials",
+        )
+        if steel_mat:
+            materials_by_name["M_DungeonDoor_Steel"] = steel_mat
+            unreal.log("[ABFP] Built 2K forged steel material M_DungeonDoor_Steel.")
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] Failed building M_DungeonDoor_Steel: {exc}")
+
     # 2. Import Audio Cues
     audio_by_id = {}
     for entry in manifest.get("audio", []):
@@ -1233,6 +1333,8 @@ def main():
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed generating dungeon features: {exc}")
 
+    has_custom_closed_door = False
+    has_custom_open_door = False
     has_custom_broken_door = False
     has_custom_shop_facade = False
     for entry in manifest.get("terrain_meshes", []):
@@ -1248,7 +1350,15 @@ def main():
                 unreal.log_warning(f"[ABFP] No StaticMesh imported for {entry['id']}")
                 continue
 
-            if entry.get("use_own_material"):
+            mat_slots = entry.get("material_slots")
+            mat_override = None
+            if mat_slots:
+                for slot_idx, mat_name in enumerate(mat_slots):
+                    slot_mat = materials_by_name.get(mat_name)
+                    if slot_mat:
+                        mesh.set_material(slot_idx, slot_mat)
+                unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+            elif entry.get("use_own_material"):
                 mat_override = make_instanced_material_for_mesh(
                     entry["id"], paths, dest_sub, instanced_master_mat
                 )
@@ -1284,8 +1394,12 @@ def main():
                 dungeon_terrain.set_editor_property("door_frame", variant)
             elif slot == "dungeon.door_closed":
                 dungeon_terrain.set_editor_property("door_closed_panel", variant)
+                town_terrain.set_editor_property("door_closed_panel", variant)
+                has_custom_closed_door = True
             elif slot == "dungeon.door_open":
                 dungeon_terrain.set_editor_property("door_open_panel", variant)
+                town_terrain.set_editor_property("door_open_panel", variant)
+                has_custom_open_door = True
             elif slot == "dungeon.door_broken":
                 dungeon_terrain.set_editor_property("door_broken_panel", variant)
                 town_terrain.set_editor_property("door_broken_panel", variant)
@@ -1328,9 +1442,9 @@ def main():
         dungeon_terrain.set_editor_property("remembered_material_override", remembered_mat)
         town_terrain.set_editor_property("remembered_material_override", remembered_mat)
 
-    # Photorealistic 2K stone door frames & dark-oak timber doors
-    # (Mesh=None lets ABFPDungeonActor build watertight 400x320cm frames/doors matching our 2K walls;
-    # bespoke GLBs for shop_facade and door_broken_panel are preserved when imported above.)
+    # Photorealistic 2K stone door frames & fallback oak timber doors
+    # (Mesh=None lets ABFPDungeonActor build watertight 400x320cm stone frames matching our 2K walls;
+    # bespoke steel-banded oak door GLBs & shop_facade are preserved whenever imported above.)
     stone_frame_mat = materials_by_name.get("M_DungeonWall_Ashlar")
     wood_mat = materials_by_name.get("M_DungeonDoor_Wood")
     if stone_frame_mat:
@@ -1341,10 +1455,12 @@ def main():
     if wood_mat:
         wood_v = unreal.ABFPMeshVariant()
         wood_v.set_editor_property("material_override", wood_mat)
-        dungeon_terrain.set_editor_property("door_closed_panel", wood_v)
-        dungeon_terrain.set_editor_property("door_open_panel", wood_v)
-        town_terrain.set_editor_property("door_closed_panel", wood_v)
-        town_terrain.set_editor_property("door_open_panel", wood_v)
+        if not has_custom_closed_door:
+            dungeon_terrain.set_editor_property("door_closed_panel", wood_v)
+            town_terrain.set_editor_property("door_closed_panel", wood_v)
+        if not has_custom_open_door:
+            dungeon_terrain.set_editor_property("door_open_panel", wood_v)
+            town_terrain.set_editor_property("door_open_panel", wood_v)
         if not has_custom_broken_door:
             dungeon_terrain.set_editor_property("door_broken_panel", wood_v)
             town_terrain.set_editor_property("door_broken_panel", wood_v)

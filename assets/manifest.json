@@ -488,12 +488,69 @@
       "license": "CC0-1.0"
     },
     {
+      "id": "abfp_door_closed",
+      "source": "procedural",
+      "dest": "terrain/abfp_door_closed.glb",
+      "unreal_dest": "/Game/Assets/Terrain",
+      "catalog_slot": "dungeon.door_closed",
+      "material_slots": [
+        "M_DungeonDoor_Wood",
+        "M_DungeonDoor_Steel"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_door_open",
+      "source": "procedural",
+      "dest": "terrain/abfp_door_open.glb",
+      "unreal_dest": "/Game/Assets/Terrain",
+      "catalog_slot": "dungeon.door_open",
+      "material_slots": [
+        "M_DungeonDoor_Wood",
+        "M_DungeonDoor_Steel"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "license": "CC0-1.0"
+    },
+    {
       "id": "abfp_door_broken",
       "source": "procedural",
       "dest": "terrain/abfp_door_broken.glb",
       "unreal_dest": "/Game/Assets/Terrain",
       "catalog_slot": "dungeon.door_broken",
-      "use_own_material": true,
+      "material_slots": [
+        "M_DungeonDoor_Wood",
+        "M_DungeonDoor_Steel"
+      ],
       "scale": [
         1.0,
         1.0,

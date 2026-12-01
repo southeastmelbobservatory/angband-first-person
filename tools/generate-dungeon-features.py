@@ -558,35 +558,471 @@ def generate_shop_facade(out_path: Path):
     mb.write_glb(out_path, png_bytes, roughness=0.78, metallic=0.14)
 
 
-def generate_door_broken(out_path: Path):
-    """Splintered wooden door remains & shattered planks along a passable doorway threshold."""
-    mb = ArchMeshBuilder()
-    uv_wood = (0.52, 0.02, 0.98, 0.48)
-    uv_iron = (0.02, 0.02, 0.48, 0.48)
+def write_glb_multi_mat(out_path: Path, sections: list):
+    """Write a multi-material glTF 2.0 binary (.glb) where each entry in `sections` is:
+    (mat_name, ArchMeshBuilder, png_bytes, roughness, metallic).
+    UE 5.8 Interchange imports each primitive as a distinct StaticMesh Material Slot
+    (e.g. Slot 0 = OakWood, Slot 1 = ForgedSteel)."""
+    buf = bytearray()
 
-    # Jagged broken timber stiles clinging to left & right jamb hinges
-    mb.add_box(-1.62, 0.00, -0.10, -1.16, 1.45, 0.10, uv_wood)
-    mb.add_box(-1.56, 1.45, -0.09, -1.32, 2.05, 0.09, uv_wood)
-    mb.add_box(1.22, 0.00, -0.10, 1.62, 1.10, 0.10, uv_wood)
-    mb.add_box(1.38, 1.10, -0.09, 1.60, 1.72, 0.09, uv_wood)
-    # Bent iron hinge straps
-    mb.add_box(-1.66, 0.35, -0.13, -1.10, 0.46, 0.13, uv_iron)
-    mb.add_box(-1.66, 1.20, -0.13, -1.24, 1.31, 0.13, uv_iron)
-    mb.add_box(1.16, 0.35, -0.13, 1.66, 0.46, 0.13, uv_iron)
+    def add_chunk(raw_bytes: bytes) -> tuple[int, int]:
+        while len(buf) % 4 != 0:
+            buf.append(0)
+        off = len(buf)
+        buf.extend(raw_bytes)
+        return off, len(raw_bytes)
 
-    # Shattered door planks lying flat/angled beside the open threshold
-    planks = [
-        (-1.35, 0.00, 0.22, -0.42, 0.08, 0.46),
-        (-1.10, 0.06, -0.52, -0.25, 0.13, -0.28),
-        (0.45, 0.00, 0.18, 1.38, 0.08, 0.44),
-        (0.58, 0.07, -0.48, 1.32, 0.14, -0.22),
-        (-0.35, 0.00, 0.42, 0.30, 0.06, 0.58),
+    primitives = []
+    materials = []
+    textures = []
+    images = []
+    buffer_views = []
+    accessors = []
+
+    for mat_idx, (mat_name, mb, png_bytes, roughness, metallic) in enumerate(sections):
+        assert mb.pos and mb.idx, f"Empty mesh section {mat_name}"
+        pos_raw = b"".join(struct.pack("<fff", *p) for p in mb.pos)
+        nor_raw = b"".join(struct.pack("<fff", *n) for n in mb.nor)
+        uv_raw = b"".join(struct.pack("<ff", *t) for t in mb.uv)
+        use_u32 = max(mb.idx) >= 65535
+        idx_fmt = "<I" if use_u32 else "<H"
+        idx_comp_type = 5125 if use_u32 else 5123
+        idx_raw = b"".join(struct.pack(idx_fmt, i) for i in mb.idx)
+
+        pmin = [min(p[c] for p in mb.pos) for c in range(3)]
+        pmax = [max(p[c] for p in mb.pos) for c in range(3)]
+
+        pos_off, pos_len = add_chunk(pos_raw)
+        nor_off, nor_len = add_chunk(nor_raw)
+        uv_off, uv_len = add_chunk(uv_raw)
+        idx_off, idx_len = add_chunk(idx_raw)
+        img_off, img_len = add_chunk(png_bytes)
+
+        bv_base = len(buffer_views)
+        buffer_views.extend([
+            {"buffer": 0, "byteOffset": pos_off, "byteLength": pos_len, "target": 34962},
+            {"buffer": 0, "byteOffset": nor_off, "byteLength": nor_len, "target": 34962},
+            {"buffer": 0, "byteOffset": uv_off, "byteLength": uv_len, "target": 34962},
+            {"buffer": 0, "byteOffset": idx_off, "byteLength": idx_len, "target": 34963},
+            {"buffer": 0, "byteOffset": img_off, "byteLength": img_len},
+        ])
+
+        acc_base = len(accessors)
+        accessors.extend([
+            {"bufferView": bv_base + 0, "componentType": 5126, "count": len(mb.pos), "type": "VEC3", "min": pmin, "max": pmax},
+            {"bufferView": bv_base + 1, "componentType": 5126, "count": len(mb.nor), "type": "VEC3"},
+            {"bufferView": bv_base + 2, "componentType": 5126, "count": len(mb.uv), "type": "VEC2"},
+            {"bufferView": bv_base + 3, "componentType": idx_comp_type, "count": len(mb.idx), "type": "SCALAR", "min": [0], "max": [max(mb.idx)]},
+        ])
+
+        img_idx = len(images)
+        images.append({"bufferView": bv_base + 4, "mimeType": "image/png", "name": f"{out_path.stem}_{mat_name}_Tex"})
+        tex_idx = len(textures)
+        textures.append({"source": img_idx})
+        materials.append({
+            "name": f"{out_path.stem}_{mat_name}",
+            "pbrMetallicRoughness": {
+                "baseColorTexture": {"index": tex_idx, "texCoord": 0},
+                "metallicFactor": metallic,
+                "roughnessFactor": roughness,
+            },
+        })
+        primitives.append({
+            "attributes": {"POSITION": acc_base + 0, "NORMAL": acc_base + 1, "TEXCOORD_0": acc_base + 2},
+            "indices": acc_base + 3,
+            "material": mat_idx,
+        })
+
+    while len(buf) % 4 != 0:
+        buf.append(0)
+
+    gltf = {
+        "asset": {"version": "2.0", "generator": "ABFP Dungeon Architecture"},
+        "scene": 0,
+        "scenes": [{"name": "Scene", "nodes": [0]}],
+        "nodes": [{"name": out_path.stem, "mesh": 0}],
+        "meshes": [{"name": out_path.stem, "primitives": primitives}],
+        "materials": materials,
+        "textures": textures,
+        "images": images,
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+        "buffers": [{"byteLength": len(buf)}],
+    }
+
+    jbytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    while len(jbytes) % 4 != 0:
+        jbytes += b" "
+
+    total_len = 12 + 8 + len(jbytes) + 8 + len(buf)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    jchunk = struct.pack("<II", len(jbytes), 0x4E4F534A) + jbytes
+    bchunk = struct.pack("<II", len(buf), 0x004E4942) + bytes(buf)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(header + jchunk + bchunk)
+
+
+def _door_wood_rgb(u: float, v: float):
+    """Rich weathered dark-oak timber grain flowing along U (matches Poly Haven dark_wood orientation)."""
+    n = _fbm(u * 6.0, v * 18.0)
+    fine = _fbm(u * 20.0, v * 42.0)
+    grain = math.sin((v * 34.0 + n * 4.2) * math.pi) * 14.0
+    r = 86 + grain + (fine - 0.5) * 20.0
+    g = 52 + grain * 0.72 + (fine - 0.5) * 14.0
+    b = 28 + grain * 0.45 + (fine - 0.5) * 10.0
+    return (r, g, b)
+
+
+def _door_steel_rgb(u: float, v: float):
+    """Dark hammered forged dungeon steel with subtle anvil pitting and brushed highlights."""
+    n = _fbm(u * 14.0, v * 14.0)
+    pit = _fbm(u * 32.0 + 4.3, v * 32.0 + 1.7)
+    d = (n - 0.5) * 26.0 + (pit - 0.5) * 16.0
+    return (58 + d, 64 + d, 74 + d * 1.05)
+
+
+class _LeafTransform:
+    """Rigid-body Y-axis rotation wrapper mapping local door-leaf coordinates
+    (lx = 0 at outer hinge jamb -> 1.65 toward center, y = height, lz = thickness)
+    into world glTF coordinates while strictly preserving outward CCW winding (det = +1)."""
+
+    def __init__(self, mb: ArchMeshBuilder, hinge_x: float, hinge_z: float, flip_180: bool, swing_rad: float):
+        self.mb = mb
+        self.hx = hinge_x
+        self.hz = hinge_z
+        # Right leaf starts rotated 180 deg around Y (lx points -X, lz points -Z), then swings by swing_rad
+        ang = (math.pi if flip_180 else 0.0) + swing_rad
+        self.ca = math.cos(ang)
+        self.sa = math.sin(ang)
+
+    def xform(self, x: float, y: float, z: float):
+        wx = self.hx + x * self.ca - z * self.sa
+        wz = self.hz + x * self.sa + z * self.ca
+        return (wx, y, wz)
+
+    def add_quad(self, p0, p1, p2, p3, uv0, uv1, uv2, uv3):
+        tp0, tp1, tp2, tp3 = self.xform(*p0), self.xform(*p1), self.xform(*p2), self.xform(*p3)
+        ax, ay, az = tp1[0] - tp0[0], tp1[1] - tp0[1], tp1[2] - tp0[2]
+        bx, by, bz = tp2[0] - tp0[0], tp2[1] - tp0[1], tp2[2] - tp0[2]
+        nx = ay * bz - az * by
+        ny = az * bx - ax * bz
+        nz = ax * by - ay * bx
+        ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if ln < 1e-8:
+            return
+        n = (nx / ln, ny / ln, nz / ln)
+        base = len(self.mb.pos)
+        self.mb.pos.extend([tp0, tp1, tp2, tp3])
+        self.mb.nor.extend([n, n, n, n])
+        self.mb.uv.extend([uv0, uv1, uv2, uv3])
+        self.mb.idx.extend([base, base + 1, base + 2, base, base + 2, base + 3])
+
+    def add_box(self, x0: float, y0: float, z0: float, x1: float, y1: float, z1: float,
+                vertical_grain: bool = False, uv_scale: float = 0.50, uv_off_u: float = 0.0, uv_off_v: float = 0.0):
+        """Add an oriented box with world-scaled UVs. When vertical_grain=True, U follows Y so
+        Poly Haven's horizontal-grain dark_wood flows vertically down upright oak planks."""
+        dx = abs(x1 - x0) * uv_scale
+        dy = abs(y1 - y0) * uv_scale
+        dz = abs(z1 - z0) * uv_scale
+        ou, ov = uv_off_u, uv_off_v
+
+        if vertical_grain:
+            # Front (+z) and back (-z): U runs vertically along Y, V runs horizontally along X
+            fb_uv = ((ou, ov), (ou, ov + dx), (ou + dy, ov + dx), (ou + dy, ov))
+            lr_uv = ((ou, ov), (ou, ov + dz), (ou + dy, ov + dz), (ou + dy, ov))
+        else:
+            # Horizontal grain: U runs horizontally along X, V runs vertically along Y
+            fb_uv = ((ou, ov), (ou + dx, ov), (ou + dx, ov + dy), (ou, ov + dy))
+            lr_uv = ((ou, ov), (ou + dz, ov), (ou + dz, ov + dy), (ou, ov + dy))
+        tb_uv = ((ou, ov), (ou + dx, ov), (ou + dx, ov + dz), (ou, ov + dz))
+
+        # +y (top)
+        self.add_quad((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0), *tb_uv)
+        # -y (bottom)
+        self.add_quad((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1), *tb_uv)
+        # +z (front)
+        self.add_quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), *fb_uv)
+        # -z (back)
+        self.add_quad((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0), *fb_uv)
+        # +x (right)
+        self.add_quad((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1), *lr_uv)
+        # -x (left)
+        self.add_quad((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0), *lr_uv)
+
+    def add_spear_tip(self, x0: float, x1: float, y_mid: float, half_h: float, z0: float, z1: float):
+        """Pointed medieval forged-steel spearhead tip capping a horizontal hinge strap."""
+        y_lo, y_hi = y_mid - half_h, y_mid + half_h
+        tip_h = half_h * 0.16
+        yt_lo, yt_hi = y_mid - tip_h, y_mid + tip_h
+        # Front (+z) & back (-z) trapezoidal arrow plates
+        self.add_quad((x0, y_lo, z1), (x1, yt_lo, z1), (x1, yt_hi, z1), (x0, y_hi, z1),
+                      (0.0, 0.0), (0.3, 0.15), (0.3, 0.25), (0.0, 0.4))
+        self.add_quad((x1, yt_lo, z0), (x0, y_lo, z0), (x0, y_hi, z0), (x1, yt_hi, z0),
+                      (0.3, 0.15), (0.0, 0.0), (0.0, 0.4), (0.3, 0.25))
+        # Upper slope, lower slope, blunt forged point tip
+        self.add_quad((x0, y_hi, z1), (x1, yt_hi, z1), (x1, yt_hi, z0), (x0, y_hi, z0),
+                      (0.0, 0.0), (0.3, 0.0), (0.3, 0.1), (0.0, 0.1))
+        self.add_quad((x0, y_lo, z0), (x1, yt_lo, z0), (x1, yt_lo, z1), (x0, y_lo, z1),
+                      (0.0, 0.0), (0.3, 0.0), (0.3, 0.1), (0.0, 0.1))
+        self.add_quad((x1, yt_lo, z1), (x1, yt_lo, z0), (x1, yt_hi, z0), (x1, yt_hi, z1),
+                      (0.0, 0.0), (0.1, 0.0), (0.1, 0.1), (0.0, 0.1))
+
+    def add_cylinder_y(self, cx: float, cz: float, y0: float, y1: float, radius: float, segs: int = 10):
+        """Vertical steel hinge barrel cylinder."""
+        for i in range(segs):
+            a0 = 2.0 * math.pi * i / segs
+            a1 = 2.0 * math.pi * (i + 1) / segs
+            x0, z0 = cx + math.cos(a0) * radius, cz + math.sin(a0) * radius
+            x1, z1 = cx + math.cos(a1) * radius, cz + math.sin(a1) * radius
+            u0, u1 = i / segs * 0.5, (i + 1) / segs * 0.5
+            self.add_quad((x1, y0, z1), (x0, y0, z0), (x0, y1, z0), (x1, y1, z1),
+                          (u1, 0.0), (u0, 0.0), (u0, 0.35), (u1, 0.35))
+        # Top & bottom caps
+        self.add_box(cx - radius * 0.72, y1 - 0.01, cz - radius * 0.72,
+                     cx + radius * 0.72, y1 + 0.01, cz + radius * 0.72, uv_scale=0.6)
+        self.add_box(cx - radius * 0.72, y0 - 0.01, cz - radius * 0.72,
+                     cx + radius * 0.72, y0 + 0.01, cz + radius * 0.72, uv_scale=0.6)
+
+    def add_drop_ring(self, cx: float, cy: float, cz: float, major_r: float = 0.095, tube_r: float = 0.019, segs: int = 12):
+        """Chunky 3D octagonal/12-sided forged iron ring handle hanging parallel to the door face."""
+        for i in range(segs):
+            a0 = 2.0 * math.pi * i / segs
+            a1 = 2.0 * math.pi * (i + 1) / segs
+            r_in = major_r - tube_r
+            r_out = major_r + tube_r
+            c0, s0 = math.cos(a0), math.sin(a0)
+            c1, s1 = math.cos(a1), math.sin(a1)
+            z_lo, z_hi = cz - tube_r, cz + tube_r
+            # Front (+z) face
+            self.add_quad(
+                (cx + c0 * r_in, cy + s0 * r_in, z_hi),
+                (cx + c0 * r_out, cy + s0 * r_out, z_hi),
+                (cx + c1 * r_out, cy + s1 * r_out, z_hi),
+                (cx + c1 * r_in, cy + s1 * r_in, z_hi),
+                (0.0, 0.0), (0.15, 0.0), (0.15, 0.15), (0.0, 0.15),
+            )
+            # Back (-z) face
+            self.add_quad(
+                (cx + c0 * r_out, cy + s0 * r_out, z_lo),
+                (cx + c0 * r_in, cy + s0 * r_in, z_lo),
+                (cx + c1 * r_in, cy + s1 * r_in, z_lo),
+                (cx + c1 * r_out, cy + s1 * r_out, z_lo),
+                (0.0, 0.0), (0.15, 0.0), (0.15, 0.15), (0.0, 0.15),
+            )
+            # Outer rim
+            self.add_quad(
+                (cx + c0 * r_out, cy + s0 * r_out, z_hi),
+                (cx + c0 * r_out, cy + s0 * r_out, z_lo),
+                (cx + c1 * r_out, cy + s1 * r_out, z_lo),
+                (cx + c1 * r_out, cy + s1 * r_out, z_hi),
+                (0.0, 0.0), (0.15, 0.0), (0.15, 0.15), (0.0, 0.15),
+            )
+            # Inner rim
+            self.add_quad(
+                (cx + c0 * r_in, cy + s0 * r_in, z_lo),
+                (cx + c0 * r_in, cy + s0 * r_in, z_hi),
+                (cx + c1 * r_in, cy + s1 * r_in, z_hi),
+                (cx + c1 * r_in, cy + s1 * r_in, z_lo),
+                (0.0, 0.0), (0.15, 0.0), (0.15, 0.15), (0.0, 0.15),
+            )
+
+
+def _build_fortified_door_leaf(
+    wood_mb: ArchMeshBuilder,
+    steel_mb: ArchMeshBuilder,
+    hinge_x: float,
+    flip_180: bool,
+    swing_rad: float,
+    has_lockbox: bool,
+):
+    """Build one sturdy oak + forged-steel-banded dungeon door leaf (1.645m wide x 2.74m tall)."""
+    wt = _LeafTransform(wood_mb, hinge_x, 0.0, flip_180, swing_rad)
+    st = _LeafTransform(steel_mb, hinge_x, 0.0, flip_180, swing_rad)
+
+    leaf_w = 1.645
+    leaf_h = 2.74
+
+    # 1. Solid inner dark-oak backing core (fills plank V-grooves so zero light leaks)
+    wt.add_box(0.01, 0.00, -0.068, leaf_w - 0.01, leaf_h, 0.068, vertical_grain=True, uv_scale=0.45)
+
+    # 2. Five thick vertical hand-hewn dark-oak planks with crisp 1.4cm shadow seams
+    num_planks = 5
+    plank_pitch = leaf_w / num_planks
+    groove = 0.007
+    for i in range(num_planks):
+        px0 = i * plank_pitch + groove
+        px1 = (i + 1) * plank_pitch - groove
+        uv_u = (i * 0.23) % 1.0
+        uv_v = (i * 0.37) % 1.0
+        wt.add_box(px0, 0.00, -0.092, px1, leaf_h, 0.092, vertical_grain=True, uv_scale=0.45, uv_off_u=uv_u, uv_off_v=uv_v)
+
+    # 3. Raised heavy perimeter oak framing (vertical stiles + horizontal rails)
+    wt.add_box(0.00, 0.00, -0.106, 0.145, leaf_h, 0.106, vertical_grain=True, uv_scale=0.48, uv_off_v=0.12)
+    wt.add_box(leaf_w - 0.145, 0.00, -0.106, leaf_w, leaf_h, 0.106, vertical_grain=True, uv_scale=0.48, uv_off_v=0.61)
+    wt.add_box(0.135, 0.00, -0.108, leaf_w - 0.135, 0.22, 0.108, vertical_grain=False, uv_scale=0.48, uv_off_v=0.25)
+    wt.add_box(0.135, 1.36, -0.105, leaf_w - 0.135, 1.56, 0.105, vertical_grain=False, uv_scale=0.48, uv_off_v=0.52)
+    wt.add_box(0.135, 2.50, -0.108, leaf_w - 0.135, leaf_h, 0.108, vertical_grain=False, uv_scale=0.48, uv_off_v=0.80)
+
+    # 4. Forged steel vertical U-channel edge armor on outer hinge edge and center meeting edge
+    st.add_box(-0.025, 0.00, -0.122, 0.065, leaf_h, 0.122, uv_scale=0.60)
+    st.add_box(leaf_w - 0.055, 0.00, -0.120, leaf_w + 0.005, leaf_h, 0.120, uv_scale=0.60)
+
+    # 5. Forged steel bottom kick-plate band protecting base from damp & boots
+    st.add_box(0.00, 0.00, -0.118, leaf_w, 0.11, 0.118, uv_scale=0.60)
+
+    # 6. Three massive horizontal forged-steel hinge straps with spearhead tips & chunky 3D rivets
+    strap_bands = [
+        (0.30, 0.46, 1.38),
+        (1.38, 1.54, 1.38),
+        (2.34, 2.50, 1.38),
     ]
-    for p in planks:
-        mb.add_box(*p, uv_wood)
+    for y0, y1, strap_end in strap_bands:
+        y_mid = 0.5 * (y0 + y1)
+        half_h = 0.5 * (y1 - y0)
+        # Main forged steel band wrapping both faces
+        st.add_box(-0.025, y0, -0.130, strap_end, y1, 0.130, uv_scale=0.60)
+        # Raised hammered border flanges along top/bottom of each steel band
+        st.add_box(-0.020, y0, -0.136, strap_end, y0 + 0.018, 0.136, uv_scale=0.70)
+        st.add_box(-0.020, y1 - 0.018, -0.136, strap_end, y1, 0.136, uv_scale=0.70)
+        # Pointed medieval spearhead tip extending toward center
+        st.add_spear_tip(strap_end, strap_end + 0.135, y_mid, half_h * 0.92, -0.130, 0.130)
+        # Heavy barrel hinge knuckle at the outer stone jamb edge
+        st.add_cylinder_y(-0.032, 0.0, y0 - 0.025, y1 + 0.025, radius=0.056, segs=10)
+        # Sculpted 3D square-head forged iron rivets along both faces of the strap
+        for rx in (0.11, 0.34, 0.58, 0.82, 1.06, 1.28):
+            st.add_box(rx - 0.021, y_mid - 0.021, -0.148, rx + 0.021, y_mid + 0.021, 0.148, uv_scale=0.90)
 
-    png_bytes = make_png(256, 256, _shop_atlas_rgb)
-    mb.write_glb(out_path, png_bytes, roughness=0.84, metallic=0.18)
+    # 7. Corner forged-steel L-gusset brackets with corner rivets
+    for cy0, cy1 in ((0.00, 0.24), (2.48, leaf_h)):
+        st.add_box(leaf_w - 0.28, cy0, -0.128, leaf_w + 0.005, cy1, 0.128, uv_scale=0.60)
+        ry = 0.5 * (cy0 + cy1)
+        st.add_box(leaf_w - 0.21, ry - 0.022, -0.145, leaf_w - 0.165, ry + 0.022, 0.145, uv_scale=0.90)
+        st.add_box(leaf_w - 0.10, ry - 0.022, -0.145, leaf_w - 0.055, ry + 0.022, 0.145, uv_scale=0.90)
+
+    # 8. Small iron-barred dungeon spy-grate in upper panel (dark oak recessed behind forged bars for crisp contrast)
+    gx0, gx1 = 0.62, 1.06
+    gy0, gy1 = 1.80, 2.18
+    # Riveted forged steel bezel frame around the grate
+    fw = 0.048
+    st.add_box(gx0, gy0, -0.126, gx1, gy0 + fw, 0.126, uv_scale=0.70)
+    st.add_box(gx0, gy1 - fw, -0.126, gx1, gy1, 0.126, uv_scale=0.70)
+    st.add_box(gx0, gy0, -0.126, gx0 + fw, gy1, 0.126, uv_scale=0.70)
+    st.add_box(gx1 - fw, gy0, -0.126, gx1, gy1, 0.126, uv_scale=0.70)
+    # 3 vertical + 1 horizontal forged grate bars standing proud of the dark timber
+    for bx in (gx0 + 0.12, 0.5 * (gx0 + gx1), gx1 - 0.12):
+        st.add_box(bx - 0.015, gy0 + fw, -0.122, bx + 0.015, gy1 - fw, 0.122, uv_scale=0.80)
+    by_mid = 0.5 * (gy0 + gy1)
+    st.add_box(gx0 + fw, by_mid - 0.015, -0.124, gx1 - fw, by_mid + 0.015, 0.124, uv_scale=0.80)
+    # Corner bezel studs
+    for rx in (gx0 + 0.024, gx1 - 0.024):
+        for ry in (gy0 + 0.024, gy1 - 0.024):
+            st.add_box(rx - 0.016, ry - 0.016, -0.140, rx + 0.016, ry + 0.016, 0.140, uv_scale=0.90)
+
+    # 9. Heavy forged iron escutcheon plate + hanging circular ring handle cleanly below the middle strap
+    hx = leaf_w - 0.24
+    hy_boss = 1.15
+    # Escutcheon backplate & ring mounting staple
+    st.add_box(hx - 0.085, hy_boss - 0.11, -0.126, hx + 0.085, hy_boss + 0.11, 0.126, uv_scale=0.70)
+    st.add_box(hx - 0.036, hy_boss - 0.036, -0.162, hx + 0.036, hy_boss + 0.036, 0.162, uv_scale=0.80)
+    # Hanging 3D forged steel ring handles on both faces
+    st.add_drop_ring(hx, hy_boss - 0.095, 0.156, major_r=0.095, tube_r=0.019, segs=12)
+    st.add_drop_ring(hx, hy_boss - 0.095, -0.156, major_r=0.095, tube_r=0.019, segs=12)
+
+    # Heavy forged iron lockbox plate beneath the latch ring on the primary leaf
+    if has_lockbox:
+        st.add_box(hx - 0.075, 0.72, -0.130, leaf_w + 0.01, 0.89, 0.130, uv_scale=0.70)
+        st.add_box(hx - 0.02, 0.77, -0.142, hx + 0.02, 0.84, 0.142, uv_scale=0.90)
+
+
+def generate_door_closed(out_path: Path):
+    """Heavy double-leaf fortified dungeon oak doors with forged steel banding, rivets, spy-grates & ring pulls.
+    Sized to fit watertightly inside the 400x320cm stone doorframe (X in [-1.66, +1.66], Y in [0, 2.74])."""
+    wood_mb = ArchMeshBuilder()
+    steel_mb = ArchMeshBuilder()
+
+    _build_fortified_door_leaf(wood_mb, steel_mb, hinge_x=-1.655, flip_180=False, swing_rad=0.0, has_lockbox=False)
+    _build_fortified_door_leaf(wood_mb, steel_mb, hinge_x=1.655, flip_180=True, swing_rad=0.0, has_lockbox=True)
+
+    # Center forged-steel astragal overlap strip sealing the twin leaves + central lock clasp
+    st_mid = _LeafTransform(steel_mb, 0.0, 0.0, False, 0.0)
+    st_mid.add_box(-0.048, 0.00, -0.132, 0.048, 2.74, 0.132, uv_scale=0.60)
+    for ry in (0.38, 0.96, 1.33, 1.96, 2.42):
+        st_mid.add_box(-0.022, ry - 0.022, -0.148, 0.022, ry + 0.022, 0.148, uv_scale=0.90)
+
+    wood_png = make_png(256, 256, _door_wood_rgb)
+    steel_png = make_png(256, 256, _door_steel_rgb)
+    write_glb_multi_mat(out_path, [
+        ("OakWood", wood_mb, wood_png, 0.78, 0.04),
+        ("ForgedSteel", steel_mb, steel_png, 0.38, 0.88),
+    ])
+
+
+def generate_door_open(out_path: Path):
+    """Matching double-leaf steel-banded dungeon doors thrown 84 deg wide open inside the 4m tile."""
+    wood_mb = ArchMeshBuilder()
+    steel_mb = ArchMeshBuilder()
+
+    swing = math.radians(84.0)
+    _build_fortified_door_leaf(wood_mb, steel_mb, hinge_x=-1.64, flip_180=False, swing_rad=swing, has_lockbox=False)
+    _build_fortified_door_leaf(wood_mb, steel_mb, hinge_x=1.64, flip_180=True, swing_rad=-swing, has_lockbox=True)
+
+    wood_png = make_png(256, 256, _door_wood_rgb)
+    steel_png = make_png(256, 256, _door_steel_rgb)
+    write_glb_multi_mat(out_path, [
+        ("OakWood", wood_mb, wood_png, 0.78, 0.04),
+        ("ForgedSteel", steel_mb, steel_png, 0.38, 0.88),
+    ])
+
+
+def generate_door_broken(out_path: Path):
+    """Smashed remains of a steel-banded oak dungeon door: jagged stubs on bent hinges & shattered planks."""
+    wood_mb = ArchMeshBuilder()
+    steel_mb = ArchMeshBuilder()
+
+    # Left & right jagged splintered oak stubs still bolted to the stone jambs
+    wt_l = _LeafTransform(wood_mb, -1.655, 0.0, False, math.radians(14.0))
+    st_l = _LeafTransform(steel_mb, -1.655, 0.0, False, math.radians(14.0))
+    wt_l.add_box(0.01, 0.00, -0.092, 0.48, 1.52, 0.092, vertical_grain=True, uv_scale=0.45)
+    wt_l.add_box(0.01, 1.52, -0.088, 0.28, 2.22, 0.088, vertical_grain=True, uv_scale=0.45, uv_off_v=0.3)
+    wt_l.add_box(0.48, 0.00, -0.085, 0.72, 0.82, 0.085, vertical_grain=True, uv_scale=0.45, uv_off_v=0.6)
+    st_l.add_box(-0.025, 0.00, -0.122, 0.065, 2.24, 0.122, uv_scale=0.60)
+    for y0, y1, end_x in ((0.30, 0.46, 0.76), (1.25, 1.41, 0.56), (2.06, 2.22, 0.34)):
+        st_l.add_box(-0.025, y0, -0.130, end_x, y1, 0.130, uv_scale=0.60)
+        st_l.add_cylinder_y(-0.032, 0.0, y0 - 0.025, y1 + 0.025, radius=0.056, segs=10)
+        st_l.add_box(0.16, 0.5 * (y0 + y1) - 0.021, -0.146, 0.20, 0.5 * (y0 + y1) + 0.021, 0.146, uv_scale=0.90)
+
+    wt_r = _LeafTransform(wood_mb, 1.655, 0.0, True, math.radians(-18.0))
+    st_r = _LeafTransform(steel_mb, 1.655, 0.0, True, math.radians(-18.0))
+    wt_r.add_box(0.01, 0.00, -0.092, 0.44, 1.18, 0.092, vertical_grain=True, uv_scale=0.45, uv_off_v=0.2)
+    wt_r.add_box(0.01, 1.18, -0.088, 0.22, 1.78, 0.088, vertical_grain=True, uv_scale=0.45, uv_off_v=0.5)
+    st_r.add_box(-0.025, 0.00, -0.122, 0.065, 1.82, 0.122, uv_scale=0.60)
+    for y0, y1, end_x in ((0.30, 0.46, 0.54), (1.25, 1.41, 0.30)):
+        st_r.add_box(-0.025, y0, -0.130, end_x, y1, 0.130, uv_scale=0.60)
+        st_r.add_cylinder_y(-0.032, 0.0, y0 - 0.025, y1 + 0.025, radius=0.056, segs=10)
+        st_r.add_box(0.14, 0.5 * (y0 + y1) - 0.021, -0.146, 0.18, 0.5 * (y0 + y1) + 0.021, 0.146, uv_scale=0.90)
+
+    # Shattered steel-banded oak planks resting off to the sides of the clear threshold
+    wt_f = _LeafTransform(wood_mb, 0.0, 0.0, False, 0.0)
+    st_f = _LeafTransform(steel_mb, 0.0, 0.0, False, 0.0)
+    planks = [
+        (-1.38, 0.00, 0.24, -0.44, 0.08, 0.52),
+        (-1.12, 0.06, -0.58, -0.26, 0.13, -0.30),
+        (0.46, 0.00, 0.20, 1.40, 0.08, 0.48),
+        (0.56, 0.07, -0.52, 1.34, 0.14, -0.24),
+    ]
+    for i, (x0, y0, z0, x1, y1, z1) in enumerate(planks):
+        wt_f.add_box(x0, y0, z0, x1, y1, z1, vertical_grain=False, uv_scale=0.50, uv_off_u=i * 0.21)
+        # Sheared steel strap clinging to each fallen plank
+        mx = 0.5 * (x0 + x1)
+        st_f.add_box(mx - 0.08, y0, z0 - 0.02, mx + 0.08, y1 + 0.022, z1 + 0.02, uv_scale=0.70)
+
+    wood_png = make_png(256, 256, _door_wood_rgb)
+    steel_png = make_png(256, 256, _door_steel_rgb)
+    write_glb_multi_mat(out_path, [
+        ("OakWood", wood_mb, wood_png, 0.78, 0.04),
+        ("ForgedSteel", steel_mb, steel_png, 0.38, 0.88),
+    ])
 
 
 def _flame_atlas_rgb(u: float, v: float):
@@ -648,13 +1084,15 @@ def generate_all(raw_root: Path) -> int:
     generate_stairs_down(terrain_dir / "abfp_stairs_down.glb", atlas_png)
     generate_stairs_up(terrain_dir / "abfp_stairs_up.glb", atlas_png)
     generate_shop_facade(terrain_dir / "abfp_shop_facade.glb")
+    generate_door_closed(terrain_dir / "abfp_door_closed.glb")
+    generate_door_open(terrain_dir / "abfp_door_open.glb")
     generate_door_broken(terrain_dir / "abfp_door_broken.glb")
     generate_torch_flame(terrain_dir / "abfp_torch_flame.glb")
 
     items_dir = raw_root / "items"
     items_dir.mkdir(parents=True, exist_ok=True)
     generate_scroll_item(items_dir / "abfp_scroll.glb")
-    return 6
+    return 8
 
 
 if __name__ == "__main__":
