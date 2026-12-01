@@ -41,7 +41,7 @@ if (-not $AutoImport) {
 if (-not $ProjectPath) {
     $ProjectPath = Join-Path $RepoRoot "client\AngbandFirstPerson.uproject"
 }
-$ProjectPath = [System.IO.Path]::GetFullPath($ProjectPath)
+$ProjectPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
 if (-not (Test-Path $ProjectPath)) {
     throw "Unreal project was not found: $ProjectPath"
 }
@@ -66,7 +66,7 @@ if (-not $EngineRoot) {
     throw "Unreal Engine was not found. Pass -EngineRoot to use -AutoImport."
 }
 
-$EditorCmd = Join-Path ([System.IO.Path]::GetFullPath($EngineRoot)) "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+$EditorCmd = Join-Path ($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($EngineRoot)) "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 if (-not (Test-Path $EditorCmd)) {
     throw "UnrealEditor-Cmd.exe not found at $EditorCmd"
 }

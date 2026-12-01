@@ -34,7 +34,7 @@ $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 if (-not $ProjectPath) {
     $ProjectPath = Join-Path $RepoRoot "client\AngbandFirstPerson.uproject"
 }
-$ProjectPath = [System.IO.Path]::GetFullPath($ProjectPath)
+$ProjectPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
 
 if (-not (Test-Path $ProjectPath)) {
     throw "Unreal project was not found: $ProjectPath"
@@ -44,7 +44,7 @@ function Resolve-UnrealEngineRoot {
     param([string]$RequestedRoot)
 
     if ($RequestedRoot) {
-        return [System.IO.Path]::GetFullPath($RequestedRoot)
+        return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RequestedRoot)
     }
 
     $EpicGamesRoot = Join-Path $env:ProgramFiles "Epic Games"

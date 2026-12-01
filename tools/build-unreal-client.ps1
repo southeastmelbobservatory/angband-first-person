@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 if (-not $ProjectPath) {
     $ProjectPath = Join-Path $PSScriptRoot "..\client\AngbandFirstPerson.uproject"
 }
-$ProjectPath = [System.IO.Path]::GetFullPath($ProjectPath)
+$ProjectPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
 
 if (-not $EngineRoot) {
     $EpicGamesRoot = Join-Path $env:ProgramFiles "Epic Games"
@@ -42,7 +42,7 @@ if (-not $EngineRoot) {
     throw "Unreal Engine 5 was not found. Pass -EngineRoot or set UE_5_ROOT to its installation directory."
 }
 
-$EngineRoot = [System.IO.Path]::GetFullPath($EngineRoot)
+$EngineRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($EngineRoot)
 
 $BatchFilesPath = Join-Path $EngineRoot "Engine\Build\BatchFiles"
 $BuildBat = Join-Path $BatchFilesPath "Build.bat"
