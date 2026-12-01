@@ -96,7 +96,7 @@ void AABFPHUD::DrawStatusOverlay(const AABFPFirstPersonPawn* Pawn, const FABFPSn
             (Canvas->ClipX - TextW) * 0.5f, BannerY, LargeFont, 1.8f);
 
         const FString Sub = Snapshot.Saves.Num() > 0
-            ? TEXT("Press [N] / [Enter] for New Hero   |   [F9 / O] Load Saved Character")
+            ? TEXT("Press [N] / [Enter] for New Hero   |   [O] Load Saved Character")
             : TEXT("Press [N] or [Enter] to Create a New Character");
         float SubW = 0.0f, SubH = 0.0f;
         GetTextSize(Sub, SubW, SubH, MedFont, 1.0f);
@@ -878,7 +878,7 @@ void AABFPHUD::DrawCharacterCreationMenu(const AABFPFirstPersonPawn* Pawn, const
     /* Footer controls */
     DrawRect(FLinearColor(0.32f, 0.27f, 0.16f, 0.70f), X + 14.0f, Y + PanelH - FooterH, PanelW - 28.0f, 1.0f);
     const FString BirthFooter = Snapshot.Saves.Num() > 0
-        ? TEXT("[Tab] Next  [Up/Dn] Pick  [L/R] Stat  [R] Roll  [X] Reset  [Enter] Begin  [F9] Load Save")
+        ? TEXT("[Tab] Next  [Up/Dn] Pick  [L/R] Stat  [R] Roll  [X] Reset  [Enter] Begin  [O] Load Save")
         : TEXT("[Tab] Next Section   [Up/Down] Choose   [Left/Right] Stat -/+ or Section   [R] Random Roll   [X] Reset   [Enter] Advance / Begin");
     DrawText(BirthFooter,
         FLinearColor(0.88f, 0.80f, 0.56f), X + 18.0f, Y + PanelH - FooterH + 8.0f, SmallFont, 0.84f);
@@ -908,7 +908,7 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
         const FString DepthStr = Snapshot.DungeonDepth == 0
             ? TEXT("Town")
             : FString::Printf(TEXT("Depth %d (%dft)"), Snapshot.DungeonDepth, Snapshot.DungeonDepth * 50);
-        Subtitle = FString::Printf(TEXT("Current: %s (Lv %d %s %s, %s)   |   [F5] Quick Save Now"),
+        Subtitle = FString::Printf(TEXT("Current: %s (Lv %d %s %s, %s)   |   [P / S] Quick Save Now"),
             *Snapshot.PlayerName, Snapshot.PlayerLevel, *Snapshot.PlayerRaceName,
             *Snapshot.PlayerClassName, *DepthStr);
     }
@@ -931,7 +931,7 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
     {
         DrawText(TEXT("(No saved characters found yet)"),
             FLinearColor(0.72f, 0.72f, 0.76f), X + 22.0f, ListTop + 14.0f, SmallFont, 0.96f);
-        DrawText(TEXT("Press [F5] during gameplay to save your hero, or [N] to create a new character."),
+        DrawText(TEXT("Press [P] during gameplay to save your hero, or [N] to create a new character."),
             FLinearColor(0.58f, 0.62f, 0.68f), X + 22.0f, ListTop + 38.0f, SmallFont, 0.86f);
     }
     else
@@ -966,7 +966,7 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
     }
 
     DrawRect(FLinearColor(0.30f, 0.26f, 0.16f, 0.65f), X + 12.0f, Y + PanelH - FooterH, PanelW - 24.0f, 1.0f);
-    DrawText(TEXT("[Up/Dn] Select   [Enter] Load Hero   [F5] Quick Save   [D x2] Delete   [N] New Hero   [F9/O/Esc] Close"),
+    DrawText(TEXT("[Up/Dn] Select   [Enter] Load Hero   [P / S] Quick Save   [D x2] Delete   [N] New Hero   [O / Esc] Close"),
         FLinearColor(0.88f, 0.80f, 0.56f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.84f);
 }
 
@@ -1224,7 +1224,7 @@ void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
         TEXT("B              Open Town Shop"),
         TEXT("Q / X / R      Quaff / Eat / Rest"),
         TEXT("M / N          Minimap / New hero"),
-        TEXT("F5 / F9 (O)    Quick Save / Load Menu"),
+        TEXT("P / O          Quick Save / Save & Load"),
         TEXT("Space          Wait 1 turn"),
         TEXT("PgUp / PgDn    Ascend / Descend stairs")
     };

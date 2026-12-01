@@ -8,6 +8,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
@@ -816,6 +817,34 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     PlayerInputComponent->BindAction("NewCharacter", IE_Pressed, this, &AABFPFirstPersonPawn::NewCharacter);
     PlayerInputComponent->BindAction("QuickSave", IE_Pressed, this, &AABFPFirstPersonPawn::QuickSave);
     PlayerInputComponent->BindAction("ToggleSaves", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleSaves);
+
+    /* Guarantee PIE-safe P (QuickSave) and O (ToggleSaves) bindings even if an older DefaultInput.ini
+       still maps F5/F9 (which conflict with Unreal Editor's Shader Complexity / Screenshot hotkeys). */
+    bool bHasQuickSaveP = false;
+    bool bHasToggleSavesO = false;
+    if (const UInputSettings* InputSettings = UInputSettings::GetInputSettings())
+    {
+        TArray<FInputActionKeyMapping> QuickSaveMaps;
+        InputSettings->GetActionMappingByName(FName("QuickSave"), QuickSaveMaps);
+        for (const FInputActionKeyMapping& Mapping : QuickSaveMaps)
+        {
+            if (Mapping.Key == EKeys::P) { bHasQuickSaveP = true; break; }
+        }
+        TArray<FInputActionKeyMapping> ToggleSavesMaps;
+        InputSettings->GetActionMappingByName(FName("ToggleSaves"), ToggleSavesMaps);
+        for (const FInputActionKeyMapping& Mapping : ToggleSavesMaps)
+        {
+            if (Mapping.Key == EKeys::O) { bHasToggleSavesO = true; break; }
+        }
+    }
+    if (!bHasQuickSaveP)
+    {
+        PlayerInputComponent->BindKey(EKeys::P, IE_Pressed, this, &AABFPFirstPersonPawn::QuickSave);
+    }
+    if (!bHasToggleSavesO)
+    {
+        PlayerInputComponent->BindKey(EKeys::O, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleSaves);
+    }
 }
 
 FIntPoint AABFPFirstPersonPawn::GetFacingGridDelta() const
@@ -1453,6 +1482,11 @@ void AABFPFirstPersonPawn::ToggleShop()
 void AABFPFirstPersonPawn::ToggleSpells()
 {
     if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive) return;
+    if (ActiveMenu == EABFPMenuMode::SaveLoad)
+    {
+        QuickSave();
+        return;
+    }
     if (bIsRunning) StopRunning();
     if (ActiveMenu == EABFPMenuMode::Spellbook)
     {
@@ -1795,7 +1829,7 @@ void AABFPFirstPersonPawn::MenuConfirm()
     {
         if (!CurrentSnapshot.Saves.IsValidIndex(SelectedMenuIndex))
         {
-            AddStatusMessage(TEXT("No saved characters available. Press [F5] in-game to save or [N] for a new hero."));
+            AddStatusMessage(TEXT("No saved characters available. Press [P] in-game to save or [N] for a new hero."));
             return;
         }
         const FABFPSaveEntry Save = CurrentSnapshot.Saves[SelectedMenuIndex];
