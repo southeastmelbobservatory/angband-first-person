@@ -9,6 +9,7 @@
 #include "game-event.h"
 #include "game-world.h"
 #include "init.h"
+#include "mon-timed.h"
 #include "monster.h"
 #include "obj-desc.h"
 #include "obj-gear.h"
@@ -744,6 +745,7 @@ static void abfp_append_monster(struct monster *mon, int x, int y,
      *   bit  11    : RF_ATTR_FLICKER (elemental / magic flicker)
      *   bit  12    : RF_INVISIBLE    (ghostly / ethereal)
      *   bits 16..23: mon->race->level (0..127 native dungeon depth)
+     *   bits 24..28: live monster timed status (SLEEP / FEAR / CONF / STUN / HOLD)
      */
     {
         int32_t vflags = ((int32_t)mon->race->d_attr + 1) & 0xFF;
@@ -753,6 +755,11 @@ static void abfp_append_monster(struct monster *mon, int x, int y,
         if (rf_has(mon->race->flags, RF_ATTR_FLICKER)) vflags |= (1 << 11);
         if (rf_has(mon->race->flags, RF_INVISIBLE))    vflags |= (1 << 12);
         vflags |= (((int32_t)mon->race->level & 0x7F) << 16);
+        if (mon->m_timed[MON_TMD_SLEEP] > 0)           vflags |= ABFP_MON_STATUS_ASLEEP;
+        if (mon->m_timed[MON_TMD_FEAR] > 0)            vflags |= ABFP_MON_STATUS_AFRAID;
+        if (mon->m_timed[MON_TMD_CONF] > 0)            vflags |= ABFP_MON_STATUS_CONFUSED;
+        if (mon->m_timed[MON_TMD_STUN] > 0)            vflags |= ABFP_MON_STATUS_STUNNED;
+        if (mon->m_timed[MON_TMD_HOLD] > 0)            vflags |= ABFP_MON_STATUS_HELD;
         entity->variant_id = vflags;
     }
     entity->hitpoints = mon->hp;
@@ -765,6 +772,8 @@ static void abfp_append_objects(struct object *obj, int x, int y,
 {
     for (; obj && *entity_count < ABFP_MAX_SNAPSHOT_ENTITIES; obj = obj->next) {
         const struct object *known = obj->known;
+        const struct object_kind *ok = (known && known->kind) ? known->kind : obj->kind;
+        int32_t obj_meta = 0;
         abfp_entity_state *entity = &snapshot_entities[(*entity_count)++];
         memset(entity, 0, sizeof(*entity));
         /* Use Angband's own spoiler-free description so unidentified scrolls/potions/rings
@@ -777,6 +786,17 @@ static void abfp_append_objects(struct object *obj, int x, int y,
             strncpy(entity->name, "an unknown item", sizeof(entity->name) - 1);
         }
 
+        if (ok) {
+            uint8_t attr = ok->flavor ? ok->flavor->d_attr : ok->d_attr;
+            obj_meta = ((int32_t)attr + 1) & 0xFF;
+        }
+        if (known) {
+            if (known->artifact) obj_meta |= ABFP_OBJ_META_ARTIFACT;
+            if (known->ego || known->to_h > 0 || known->to_d > 0 || known->to_a > 0)
+                obj_meta |= ABFP_OBJ_META_EGO_MAGIC;
+            if (known->curses) obj_meta |= ABFP_OBJ_META_CURSED;
+        }
+
         entity->id = ABFP_OBJECT_ID_BASE | (uint64_t)obj->oidx;
         entity->x = x;
         entity->y = y;
@@ -786,7 +806,7 @@ static void abfp_append_objects(struct object *obj, int x, int y,
         entity->category_id = known ?
             (known->tval ? (int32_t)known->tval : (int32_t)obj->tval) : 0;
         entity->variant_id = (known && known->kind) ? known->sval : 0;
-        entity->hitpoints = 0;
+        entity->hitpoints = obj_meta;
         entity->max_hitpoints = 0;
         entity->quantity = known ?
             (known->number > 0 ? (int32_t)known->number : (int32_t)obj->number) : 1;
@@ -1098,6 +1118,46 @@ bool abfp_upstream_refresh_snapshot(void)
     next.player.can_choose_spells = player_has(player, PF_CHOOSE_SPELLS) ? 1 : 0;
     next.player.has_launcher = (equipped_item_by_slot_name(player, "shooting") != NULL &&
         player->state.ammo_tval != 0) ? 1 : 0;
+    {
+        uint32_t sf = 0;
+        int st;
+        if (player->timed[TMD_POISONED] > 0)  sf |= ABFP_STATUS_POISONED;
+        if (player->timed[TMD_CONFUSED] > 0)  sf |= ABFP_STATUS_CONFUSED;
+        if (player->timed[TMD_BLIND] > 0)     sf |= ABFP_STATUS_BLIND;
+        if (player->timed[TMD_AFRAID] > 0 || player->timed[TMD_TERROR] > 0)
+            sf |= ABFP_STATUS_AFRAID;
+        if (player->timed[TMD_STUN] > 0)      sf |= ABFP_STATUS_STUNNED;
+        if (player->timed[TMD_CUT] > 0)       sf |= ABFP_STATUS_CUT;
+        if (player->timed[TMD_PARALYZED] > 0) sf |= ABFP_STATUS_PARALYZED;
+        if (player->timed[TMD_IMAGE] > 0)     sf |= ABFP_STATUS_IMAGE;
+        if (player->timed[TMD_FAST] > 0 || player->timed[TMD_SPRINT] > 0)
+            sf |= ABFP_STATUS_FAST;
+        if (player->timed[TMD_SLOW] > 0)      sf |= ABFP_STATUS_SLOW;
+        if (player->timed[TMD_BLESSED] > 0)   sf |= ABFP_STATUS_BLESSED;
+        if (player->timed[TMD_HERO] > 0)      sf |= ABFP_STATUS_HERO;
+        if (player->timed[TMD_SHERO] > 0)     sf |= ABFP_STATUS_BERSERK;
+        if (player->timed[TMD_SHIELD] > 0 || player->timed[TMD_STONESKIN] > 0)
+            sf |= ABFP_STATUS_SHIELD;
+        if (player->timed[TMD_PROTEVIL] > 0)  sf |= ABFP_STATUS_PROTEVIL;
+        if (player->timed[TMD_SINVIS] > 0)    sf |= ABFP_STATUS_SEE_INVIS;
+        if (player->timed[TMD_SINFRA] > 0)    sf |= ABFP_STATUS_INFRA;
+        if (player->timed[TMD_TELEPATHY] > 0) sf |= ABFP_STATUS_TELEPATHY;
+        if (player->timed[TMD_OPP_FIRE] > 0)  sf |= ABFP_STATUS_OPP_FIRE;
+        if (player->timed[TMD_OPP_COLD] > 0)  sf |= ABFP_STATUS_OPP_COLD;
+        if (player->timed[TMD_OPP_ACID] > 0)  sf |= ABFP_STATUS_OPP_ACID;
+        if (player->timed[TMD_OPP_ELEC] > 0)  sf |= ABFP_STATUS_OPP_ELEC;
+        if (player->timed[TMD_OPP_POIS] > 0)  sf |= ABFP_STATUS_OPP_POIS;
+        if (player->word_recall > 0)          sf |= ABFP_STATUS_RECALL;
+        next.player.status_flags = sf;
+        next.player.recall_turns = (int32_t)player->word_recall;
+        next.player.next_exp = (player->lev >= 1 && player->lev < PY_MAX_LEVEL) ?
+            (int32_t)(((int64_t)player_exp[player->lev - 1] * (int64_t)player->expfact) / 100) :
+            player->exp;
+        next.player.blows_x100 = (int32_t)player->state.num_blows;
+        for (st = 0; st < ABFP_NUM_STATS && st < STAT_MAX; ++st) {
+            next.player.stats[st] = (int32_t)player->state.stat_use[st];
+        }
+    }
     if (player->full_name[0])
         strncpy(next.player.name, player->full_name, sizeof(next.player.name) - 1);
     if (player->race && player->race->name)

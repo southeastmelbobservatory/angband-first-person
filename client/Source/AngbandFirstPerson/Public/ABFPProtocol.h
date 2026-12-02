@@ -25,6 +25,51 @@ namespace ABFPSpellFlags
     constexpr int32 NeedsAim = 0x08;
 }
 
+namespace ABFPPlayerStatusFlags
+{
+    constexpr int32 Poisoned   = (1 << 0);
+    constexpr int32 Confused   = (1 << 1);
+    constexpr int32 Blind      = (1 << 2);
+    constexpr int32 Afraid     = (1 << 3);
+    constexpr int32 Stunned    = (1 << 4);
+    constexpr int32 Cut        = (1 << 5);
+    constexpr int32 Paralyzed  = (1 << 6);
+    constexpr int32 Image      = (1 << 7);
+    constexpr int32 Fast       = (1 << 8);
+    constexpr int32 Slow       = (1 << 9);
+    constexpr int32 Blessed    = (1 << 10);
+    constexpr int32 Hero       = (1 << 11);
+    constexpr int32 Berserk    = (1 << 12);
+    constexpr int32 Shield     = (1 << 13);
+    constexpr int32 ProtEvil   = (1 << 14);
+    constexpr int32 SeeInvis   = (1 << 15);
+    constexpr int32 Infra      = (1 << 16);
+    constexpr int32 Telepathy  = (1 << 17);
+    constexpr int32 OppFire    = (1 << 18);
+    constexpr int32 OppCold    = (1 << 19);
+    constexpr int32 OppAcid    = (1 << 20);
+    constexpr int32 OppElec    = (1 << 21);
+    constexpr int32 OppPois    = (1 << 22);
+    constexpr int32 Recall     = (1 << 23);
+}
+
+namespace ABFPMonsterStatusFlags
+{
+    constexpr int32 Asleep   = (1 << 24);
+    constexpr int32 Afraid   = (1 << 25);
+    constexpr int32 Confused = (1 << 26);
+    constexpr int32 Stunned  = (1 << 27);
+    constexpr int32 Held     = (1 << 28);
+}
+
+namespace ABFPObjectMetaFlags
+{
+    constexpr int32 AttrMask = 0xFF;
+    constexpr int32 Artifact = (1 << 8);
+    constexpr int32 EgoMagic = (1 << 9);
+    constexpr int32 Cursed   = (1 << 10);
+}
+
 UENUM(BlueprintType)
 enum class EABFPMenuMode : uint8
 {
@@ -272,6 +317,11 @@ struct FABFPSnapshot
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PlayerNewSpells = 0;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCanChooseSpells = true;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHasLauncher = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PlayerStatusFlags = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PlayerRecallTurns = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PlayerNextExp = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PlayerBlowsX100 = 100;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> PlayerLiveStats;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString PlayerName;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString PlayerRaceName;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString PlayerClassName;

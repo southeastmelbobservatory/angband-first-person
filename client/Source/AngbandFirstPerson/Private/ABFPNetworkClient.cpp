@@ -332,6 +332,23 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
             Snapshot.PlayerClassName = (*PlayerMeta)[5]->AsString();
     }
 
+    const TArray<TSharedPtr<FJsonValue>>* PlayerStatus = nullptr;
+    if (Root->TryGetArrayField(TEXT("player_status"), PlayerStatus) && PlayerStatus && PlayerStatus->Num() >= 4)
+    {
+        Snapshot.PlayerStatusFlags = ReadInt((*PlayerStatus)[0]);
+        Snapshot.PlayerRecallTurns = ReadInt((*PlayerStatus)[1]);
+        Snapshot.PlayerNextExp = ReadInt((*PlayerStatus)[2]);
+        Snapshot.PlayerBlowsX100 = ReadInt((*PlayerStatus)[3]);
+        if (PlayerStatus->Num() >= 9)
+        {
+            Snapshot.PlayerLiveStats.Reserve(5);
+            for (int32 StatIdx = 0; StatIdx < 5; ++StatIdx)
+            {
+                Snapshot.PlayerLiveStats.Add(ReadInt((*PlayerStatus)[4 + StatIdx]));
+            }
+        }
+    }
+
     const TArray<TSharedPtr<FJsonValue>>* Cells = nullptr;
     if (!Root->TryGetArrayField(TEXT("cells"), Cells) || !Cells) return false;
     Snapshot.Cells.Reserve(Cells->Num());

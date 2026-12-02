@@ -49,6 +49,48 @@ typedef enum abfp_terrain_type {
 #define ABFP_SPELL_FLAG_CAN_STUDY 0x04u
 #define ABFP_SPELL_FLAG_NEEDS_AIM 0x08u
 
+/* Player timed status bitflags exported on abfp_player_state.status_flags */
+#define ABFP_STATUS_POISONED      (1u << 0)
+#define ABFP_STATUS_CONFUSED      (1u << 1)
+#define ABFP_STATUS_BLIND         (1u << 2)
+#define ABFP_STATUS_AFRAID        (1u << 3)
+#define ABFP_STATUS_STUNNED       (1u << 4)
+#define ABFP_STATUS_CUT           (1u << 5)
+#define ABFP_STATUS_PARALYZED     (1u << 6)
+#define ABFP_STATUS_IMAGE         (1u << 7)
+#define ABFP_STATUS_FAST          (1u << 8)
+#define ABFP_STATUS_SLOW          (1u << 9)
+#define ABFP_STATUS_BLESSED       (1u << 10)
+#define ABFP_STATUS_HERO          (1u << 11)
+#define ABFP_STATUS_BERSERK       (1u << 12)
+#define ABFP_STATUS_SHIELD        (1u << 13)
+#define ABFP_STATUS_PROTEVIL      (1u << 14)
+#define ABFP_STATUS_SEE_INVIS     (1u << 15)
+#define ABFP_STATUS_INFRA         (1u << 16)
+#define ABFP_STATUS_TELEPATHY     (1u << 17)
+#define ABFP_STATUS_OPP_FIRE      (1u << 18)
+#define ABFP_STATUS_OPP_COLD      (1u << 19)
+#define ABFP_STATUS_OPP_ACID      (1u << 20)
+#define ABFP_STATUS_OPP_ELEC      (1u << 21)
+#define ABFP_STATUS_OPP_POIS      (1u << 22)
+#define ABFP_STATUS_RECALL        (1u << 23)
+
+/* Monster live status bitflags packed into abfp_entity_state.variant_id (bits 24..28) */
+#define ABFP_MON_STATUS_ASLEEP    (1 << 24)
+#define ABFP_MON_STATUS_AFRAID    (1 << 25)
+#define ABFP_MON_STATUS_CONFUSED  (1 << 26)
+#define ABFP_MON_STATUS_STUNNED   (1 << 27)
+#define ABFP_MON_STATUS_HELD      (1 << 28)
+
+/* Ground object visual metadata packed into abfp_entity_state.hitpoints (when type == OBJECT):
+ *   bits 0..7 : Angband color attr + 1 (1..29 = official Angband color index; 0 = unset)
+ *   bit  8    : known artifact
+ *   bit  9    : known ego / magical bonus (+to_h/+to_d/+to_a > 0)
+ *   bit 10    : known cursed */
+#define ABFP_OBJ_META_ARTIFACT    (1 << 8)
+#define ABFP_OBJ_META_EGO_MAGIC   (1 << 9)
+#define ABFP_OBJ_META_CURSED      (1 << 10)
+
 typedef struct abfp_message {
     int32_t type;
     char text[ABFP_MAX_MESSAGE_LENGTH];
@@ -164,6 +206,11 @@ typedef struct abfp_player_state {
     int32_t new_spells;
     uint8_t can_choose_spells;
     uint8_t has_launcher;
+    uint32_t status_flags;
+    int32_t recall_turns;
+    int32_t next_exp;
+    int32_t blows_x100;
+    int32_t stats[ABFP_NUM_STATS];
     char name[48];
     char race_name[32];
     char class_name[32];

@@ -453,7 +453,17 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
         !append_json_string(&cursor, &remaining, snapshot->player.race_name, sizeof(snapshot->player.race_name)) ||
         !append_json(&cursor, &remaining, ",") ||
         !append_json_string(&cursor, &remaining, snapshot->player.class_name, sizeof(snapshot->player.class_name)) ||
-        !append_json(&cursor, &remaining, "],\"cells\":[")) goto done;
+        !append_json(&cursor, &remaining,
+            "],\"player_status\":[%u,%d,%d,%d,%d,%d,%d,%d,%d],\"cells\":[",
+            (unsigned)snapshot->player.status_flags,
+            snapshot->player.recall_turns,
+            snapshot->player.next_exp,
+            snapshot->player.blows_x100,
+            snapshot->player.stats[0],
+            snapshot->player.stats[1],
+            snapshot->player.stats[2],
+            snapshot->player.stats[3],
+            snapshot->player.stats[4])) goto done;
 
     for (i = 0; i < snapshot->cell_count; ++i) {
         const abfp_cell *cell = &snapshot->cells[i];
