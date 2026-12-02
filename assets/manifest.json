@@ -334,26 +334,31 @@
     },
     {
       "id": "kk_rubble_large",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/rubble_large.gltf.glb",
-      "dest": "terrain/rubble_large.glb",
+      "dest": "terrain/abfp_rubble_pile.glb",
       "unreal_dest": "/Game/Assets/Terrain",
       "catalog_slot": "dungeon.rubble",
       "scale": [
-        0.45,
-        0.45,
-        0.45
+        1.0,
+        1.0,
+        1.0
       ],
       "license": "CC0-1.0",
       "location_offset": [
-        0,
-        0,
-        0
+        0.0,
+        0.0,
+        0.0
+      ],
+      "source": "procedural",
+      "use_own_material": true,
+      "rotation_offset": [
+        0.0,
+        0.0,
+        0.0
       ]
     },
     {
       "id": "kk_trap_spikes",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_big_spikes.glb",
-      "dest": "terrain/floor_tile_big_spikes.glb",
+      "dest": "terrain/abfp_trap_floor.glb",
       "unreal_dest": "/Game/Assets/Terrain",
       "catalog_slot": "dungeon.trap",
       "scale": [
@@ -361,25 +366,43 @@
         1.0,
         1.0
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural",
+      "use_own_material": true,
+      "rotation_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "location_offset": [
+        0.0,
+        0.0,
+        0.0
+      ]
     },
     {
       "id": "kk_torch_mounted",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/torch_mounted.gltf.glb",
-      "dest": "terrain/torch_mounted.glb",
+      "dest": "terrain/abfp_wall_sconce.glb",
       "unreal_dest": "/Game/Assets/Terrain",
       "catalog_slot": "dungeon.wall_torch",
       "scale": [
-        1.1,
-        1.1,
-        1.1
+        1.0,
+        1.0,
+        1.0
       ],
       "rotation_offset": [
-        0,
-        -90,
-        0
+        0.0,
+        -90.0,
+        0.0
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural",
+      "use_own_material": true,
+      "location_offset": [
+        0.0,
+        0.0,
+        0.0
+      ]
     },
     {
       "id": "kk_decor_banner_red",

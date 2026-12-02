@@ -1077,6 +1077,266 @@ def generate_torch_flame(out_path: Path):
     mb.write_glb(out_path, png_bytes, roughness=0.25, metallic=0.0)
 
 
+def _sconce_atlas_rgb(u: float, v: float):
+    """2x2 quadrant texture for wrought-iron wall sconce:
+    TL (u<0.5,v<0.5): hammered blackened wrought iron
+    TR (u>=0.5,v<0.5): aged hammered brass bands & rivets
+    BL (u<0.5,v>=0.5): dark charred oak torch handle
+    BR (u>=0.5,v>=0.5): glowing ember-lit pitch-soaked torch head."""
+    lu = (u * 2.0) % 1.0
+    lv = (v * 2.0) % 1.0
+    n = _fbm(lu * 10.0, lv * 10.0)
+    if u < 0.5 and v < 0.5:
+        base = 34 + n * 28
+        return (base, base + 2, base + 6)
+    if u >= 0.5 and v < 0.5:
+        return (165 + n * 52, 124 + n * 42, 46 + n * 24)
+    if u < 0.5 and v >= 0.5:
+        grain = 0.5 + 0.5 * math.sin(lu * 44.0 + n * 5.0)
+        return (68 + grain * 30, 44 + grain * 20, 24 + grain * 12)
+    glow = max(0.0, min(1.0, 0.45 + 0.55 * lv))
+    return (110 + glow * 135, 38 + glow * 92, 14 + glow * 26)
+
+
+def generate_wall_sconce(out_path: Path):
+    """Wrought-iron wall torch sconce with riveted backplate, arched iron bracket,
+    flared iron fire-cage, brass collar bands, and charred oak torch shaft (+Z faces room)."""
+    mb = ArchMeshBuilder()
+    q_iron = (0.04, 0.04, 0.46, 0.46)
+    q_brass = (0.54, 0.04, 0.96, 0.46)
+    q_wood = (0.04, 0.54, 0.46, 0.96)
+    q_ember = (0.54, 0.54, 0.96, 0.96)
+
+    def _add_prism(p0, p1, r0, r1, uv_rect, segs=8):
+        dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+        ln = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if ln < 1e-6:
+            return
+        tx, ty, tz = dx / ln, dy / ln, dz / ln
+        up = (1.0, 0.0, 0.0) if abs(ty) > 0.92 else (0.0, 1.0, 0.0)
+        rx = ty * up[2] - tz * up[1]
+        ry = tz * up[0] - tx * up[2]
+        rz = tx * up[1] - ty * up[0]
+        rl = math.sqrt(rx * rx + ry * ry + rz * rz)
+        rx, ry, rz = rx / rl, ry / rl, rz / rl
+        ux = ry * tz - rz * ty
+        uy = rz * tx - rx * tz
+        uz = rx * ty - ry * tx
+        u0, v0, u1, v1 = uv_rect
+        ring0, ring1 = [], []
+        for s in range(segs):
+            a = 2.0 * math.pi * s / segs
+            ca, sa = math.cos(a), math.sin(a)
+            ox, oy, oz = rx * ca + ux * sa, ry * ca + uy * sa, rz * ca + uz * sa
+            ring0.append((p0[0] + ox * r0, p0[1] + oy * r0, p0[2] + oz * r0))
+            ring1.append((p1[0] + ox * r1, p1[1] + oy * r1, p1[2] + oz * r1))
+        for s in range(segs):
+            ns = (s + 1) % segs
+            mb.add_quad(ring0[s], ring0[ns], ring1[ns], ring1[s], u0, v0, u1, v1)
+        # Top cap
+        for s in range(1, segs - 1):
+            mb.add_tri(ring1[0], ring1[s], ring1[s + 1], (u0, v0), (u1, v0), (u1, v1))
+
+    # Wall mounting iron plate sitting flush at Z = 0, extending slightly into room (+Z)
+    mb.add_box(-0.11, -0.34, 0.00, 0.11, 0.24, 0.035, q_iron)
+    mb.add_box(-0.075, -0.40, 0.00, 0.075, 0.30, 0.025, q_iron)
+    for rx, ry in ((-0.07, 0.18), (0.07, 0.18), (-0.07, -0.26), (0.07, -0.26)):
+        mb.add_box(rx - 0.020, ry - 0.020, 0.030, rx + 0.020, ry + 0.020, 0.056, q_brass)
+
+    # Forged horizontal iron bracket + diagonal lower brace supporting the torch ring
+    mb.add_box(-0.035, -0.08, 0.02, 0.035, -0.01, 0.23, q_iron)
+    _add_prism((0.0, -0.28, 0.03), (0.0, -0.05, 0.21), 0.026, 0.024, q_iron, segs=6)
+
+    # Angled charred oak torch shaft tilting outward from wall (+Z) into the corridor
+    _add_prism((0.0, -0.36, 0.12), (0.0, 0.14, 0.26), 0.038, 0.058, q_wood, segs=10)
+    # Brass collar clamp ring wrapping the shaft where it meets the bracket
+    _add_prism((0.0, -0.08, 0.20), (0.0, 0.00, 0.22), 0.068, 0.068, q_brass, segs=10)
+    # Pitch-soaked glowing ember torch head at top of shaft
+    _add_prism((0.0, 0.12, 0.255), (0.0, 0.24, 0.285), 0.070, 0.055, q_ember, segs=10)
+
+    # Wrought-iron flared fire-cage basket around the torch head (6 vertical curved ribs + rim hoop)
+    cup_cx, cup_cy, cup_cz = 0.0, 0.14, 0.265
+    for s in range(6):
+        a = 2.0 * math.pi * s / 6.0
+        ca, sa = math.cos(a), math.sin(a)
+        _add_prism(
+            (cup_cx + ca * 0.060, cup_cy - 0.04, cup_cz + sa * 0.060),
+            (cup_cx + ca * 0.118, cup_cy + 0.12, cup_cz + sa * 0.118),
+            0.014, 0.012, q_iron, segs=6,
+        )
+    # Upper forged hoop ring connecting the 6 cage ribs
+    for s in range(10):
+        a0 = 2.0 * math.pi * s / 10.0
+        a1 = 2.0 * math.pi * (s + 1) / 10.0
+        _add_prism(
+            (cup_cx + math.cos(a0) * 0.116, cup_cy + 0.095, cup_cz + math.sin(a0) * 0.116),
+            (cup_cx + math.cos(a1) * 0.116, cup_cy + 0.095, cup_cz + math.sin(a1) * 0.116),
+            0.015, 0.015, q_brass, segs=6,
+        )
+
+    png_bytes = make_png(256, 256, _sconce_atlas_rgb)
+    mb.write_glb(out_path, png_bytes, roughness=0.46, metallic=0.62)
+
+
+def _trap_atlas_rgb(u: float, v: float):
+    """2x2 quadrant texture for dungeon iron spike/rune floor trap:
+    TL: dark forged iron grateplate
+    TR: gleaming forged steel spikes
+    BL: crimson-amber hazard rune trim
+    BR: recessed dark spike pit stone."""
+    lu = (u * 2.0) % 1.0
+    lv = (v * 2.0) % 1.0
+    n = _fbm(lu * 12.0, lv * 12.0)
+    if u < 0.5 and v < 0.5:
+        base = 42 + n * 28
+        return (base, base + 3, base + 7)
+    if u >= 0.5 and v < 0.5:
+        sh = 148 + n * 70
+        return (sh, sh + 4, sh + 10)
+    if u < 0.5 and v >= 0.5:
+        return (195 + n * 50, 74 + n * 38, 22 + n * 16)
+    base = 18 + n * 16
+    return (base, base, base + 4)
+
+
+def generate_trap_floor(out_path: Path):
+    """Menacing iron floor grate + crimson-bronze hazard trim + 9 sharp steel floor spikes."""
+    mb = ArchMeshBuilder()
+    q_iron = (0.04, 0.04, 0.46, 0.46)
+    q_steel = (0.54, 0.04, 0.96, 0.46)
+    q_rune = (0.04, 0.54, 0.46, 0.96)
+    q_pit = (0.54, 0.54, 0.96, 0.96)
+
+    # Outer beveled iron pressure frame (2.0m x 2.0m centered on tile, 5cm raised lip)
+    mb.add_box(-1.02, 0.00, -1.02, 1.02, 0.045, -0.84, q_iron)
+    mb.add_box(-1.02, 0.00,  0.84, 1.02, 0.045,  1.02, q_iron)
+    mb.add_box(-1.02, 0.00, -0.84, -0.84, 0.045, 0.84, q_iron)
+    mb.add_box( 0.84, 0.00, -0.84,  1.02, 0.045, 0.84, q_iron)
+
+    # Glowing bronze-crimson hazard inset strip around border so spotted traps read crisply
+    mb.add_box(-0.90, 0.045, -0.90, 0.90, 0.056, -0.82, q_rune)
+    mb.add_box(-0.90, 0.045,  0.82, 0.90, 0.056,  0.90, q_rune)
+    mb.add_box(-0.90, 0.045, -0.82, -0.82, 0.056, 0.82, q_rune)
+    mb.add_box( 0.82, 0.045, -0.82,  0.90, 0.056, 0.82, q_rune)
+
+    # Recessed dark baseplate + iron cross-bars
+    mb.add_box(-0.84, 0.00, -0.84, 0.84, 0.022, 0.84, q_pit)
+    for off in (-0.42, 0.0, 0.42):
+        mb.add_box(off - 0.045, 0.022, -0.84, off + 0.045, 0.048, 0.84, q_iron)
+        mb.add_box(-0.84, 0.022, off - 0.045, 0.84, 0.048, off + 0.045, q_iron)
+
+    # 9 sharp forged-steel pyramid spikes protruding upward from the grate slots
+    u0, v0, u1, v1 = q_steel
+    for gx in (-0.54, 0.0, 0.54):
+        for gz in (-0.54, 0.0, 0.54):
+            h = 0.46 if (gx == 0.0 and gz == 0.0) else 0.34
+            r = 0.11 if (gx == 0.0 and gz == 0.0) else 0.085
+            b0 = (gx - r, 0.04, gz - r)
+            b1 = (gx + r, 0.04, gz - r)
+            b2 = (gx + r, 0.04, gz + r)
+            b3 = (gx - r, 0.04, gz + r)
+            tip = (gx, 0.04 + h, gz)
+            mb.add_tri(b1, b0, tip, (u0, v0), (u1, v0), (0.5 * (u0 + u1), v1))
+            mb.add_tri(b2, b1, tip, (u0, v0), (u1, v0), (0.5 * (u0 + u1), v1))
+            mb.add_tri(b3, b2, tip, (u0, v0), (u1, v0), (0.5 * (u0 + u1), v1))
+            mb.add_tri(b0, b3, tip, (u0, v0), (u1, v0), (0.5 * (u0 + u1), v1))
+
+    png_bytes = make_png(256, 256, _trap_atlas_rgb)
+    mb.write_glb(out_path, png_bytes, roughness=0.40, metallic=0.72)
+
+
+def _rubble_atlas_rgb(u: float, v: float):
+    """2x2 quadrant texture for collapsed dungeon rubble pile:
+    TL: cracked grey-ochre granite boulder
+    TR: dark mossy cave slate
+    BL: fractured dressed dungeon ashlar masonry
+    BR: splintered weathered mine-timber beam."""
+    lu = (u * 2.0) % 1.0
+    lv = (v * 2.0) % 1.0
+    n = _fbm(lu * 11.0, lv * 11.0)
+    if u < 0.5 and v < 0.5:
+        return (108 + n * 54, 102 + n * 48, 92 + n * 42)
+    if u >= 0.5 and v < 0.5:
+        moss = max(0.0, n - 0.52) * 2.0
+        return (62 + n * 34 - moss * 14, 72 + n * 38 + moss * 34, 62 + n * 30 - moss * 16)
+    if u < 0.5 and v >= 0.5:
+        seam = 0.72 if (abs(lv - 0.5) < 0.03 or abs(lu - 0.5) < 0.03) else 1.0
+        return ((126 + n * 42) * seam, (118 + n * 38) * seam, (104 + n * 34) * seam)
+    grain = 0.5 + 0.5 * math.sin(lu * 38.0 + n * 4.5)
+    return (88 + grain * 36, 58 + grain * 24, 34 + grain * 14)
+
+
+def generate_rubble_pile(out_path: Path):
+    """Natural asymmetric dungeon rockfall: clustered jagged faceted granite boulders,
+    broken ashlar masonry slabs, and a splintered timber mine-prop beam."""
+    mb = ArchMeshBuilder()
+    q_granite = (0.04, 0.04, 0.46, 0.46)
+    q_slate = (0.54, 0.04, 0.96, 0.46)
+    q_ashlar = (0.04, 0.54, 0.46, 0.96)
+    q_wood = (0.54, 0.54, 0.96, 0.96)
+
+    def _add_faceted_rock(cx, cy, cz, rx, ry, rz, seed, uv_rect):
+        u0, v0, u1, v1 = uv_rect
+        rings = 5
+        segs = 8
+        verts = []
+        for ir in range(rings + 1):
+            phi = (ir / float(rings)) * math.pi
+            sp, cp = math.sin(phi), math.cos(phi)
+            row = []
+            for iseg in range(segs):
+                th = (iseg / float(segs)) * 2.0 * math.pi
+                j = 0.76 + 0.42 * _hash2(seed * 7.3 + iseg * 3.1, ir * 5.7 + seed)
+                px = sp * math.cos(th) * rx * j
+                py = cp * ry * (0.45 if cp < 0.0 else 1.0) * j
+                pz = sp * math.sin(th) * rz * j
+                row.append((cx + px, max(0.0, cy + py), cz + pz))
+            verts.append(row)
+        for ir in range(rings):
+            for iseg in range(segs):
+                ns = (iseg + 1) % segs
+                p00 = verts[ir][iseg]
+                p01 = verts[ir][ns]
+                p10 = verts[ir + 1][iseg]
+                p11 = verts[ir + 1][ns]
+                if ir > 0:
+                    mb.add_tri(p00, p10, p01, (u0, v0), (u0, v1), (u1, v0))
+                if ir < rings - 1:
+                    mb.add_tri(p01, p10, p11, (u1, v0), (u0, v1), (u1, v1))
+
+    # Central heavy mound + surrounding jagged boulders filling a 3.4m tile footprint
+    boulders = [
+        ( 0.00, 0.72,  0.00, 0.98, 0.95, 0.92, 1.1, q_granite),
+        (-0.78, 0.46,  0.48, 0.68, 0.62, 0.64, 2.3, q_slate),
+        ( 0.76, 0.50, -0.34, 0.72, 0.68, 0.66, 3.7, q_granite),
+        (-0.52, 0.42, -0.74, 0.62, 0.56, 0.58, 4.9, q_slate),
+        ( 0.58, 0.36,  0.76, 0.58, 0.48, 0.56, 5.4, q_granite),
+        ( 0.16, 1.18, -0.14, 0.54, 0.52, 0.50, 6.2, q_slate),
+        (-0.98, 0.24, -0.18, 0.46, 0.36, 0.44, 7.8, q_granite),
+        ( 1.02, 0.22,  0.28, 0.44, 0.32, 0.42, 8.5, q_slate),
+        ( 0.08, 0.24,  1.06, 0.48, 0.34, 0.42, 9.1, q_granite),
+        (-0.14, 0.22, -1.04, 0.46, 0.32, 0.44, 10.3, q_slate),
+    ]
+    for cx, cy, cz, rx, ry, rz, seed, q in boulders:
+        _add_faceted_rock(cx, cy, cz, rx, ry, rz, seed, q)
+
+    # Two cracked dressed masonry slabs jutting out of the collapse
+    mb.add_box(-0.95, 0.02, 0.52, -0.22, 0.34, 0.98, q_ashlar)
+    mb.add_box(0.28, 0.30, -0.92, 0.98, 0.66, -0.34, q_ashlar)
+
+    # Splintered mine-timber beam jutting diagonally out of the rockfall
+    wt = _LeafTransform(mb, -0.18, 0.0, False, math.radians(28.0))
+    wt.add_box(-0.10, 0.48, -0.78, 0.12, 0.72, 1.18, vertical_grain=False, uv_scale=0.45)
+    # Remap the beam's UVs into the bottom-right timber quadrant
+    beam_start = len(mb.uv) - 24
+    for idx in range(max(0, beam_start), len(mb.uv)):
+        eu, ev = mb.uv[idx]
+        mb.uv[idx] = (0.54 + (eu % 1.0) * 0.42, 0.54 + (ev % 1.0) * 0.42)
+
+    png_bytes = make_png(256, 256, _rubble_atlas_rgb)
+    mb.write_glb(out_path, png_bytes, roughness=0.88, metallic=0.04)
+
+
 def generate_all(raw_root: Path) -> int:
     terrain_dir = raw_root / "terrain"
     terrain_dir.mkdir(parents=True, exist_ok=True)
@@ -1088,11 +1348,14 @@ def generate_all(raw_root: Path) -> int:
     generate_door_open(terrain_dir / "abfp_door_open.glb")
     generate_door_broken(terrain_dir / "abfp_door_broken.glb")
     generate_torch_flame(terrain_dir / "abfp_torch_flame.glb")
+    generate_wall_sconce(terrain_dir / "abfp_wall_sconce.glb")
+    generate_trap_floor(terrain_dir / "abfp_trap_floor.glb")
+    generate_rubble_pile(terrain_dir / "abfp_rubble_pile.glb")
 
     items_dir = raw_root / "items"
     items_dir.mkdir(parents=True, exist_ok=True)
     generate_scroll_item(items_dir / "abfp_scroll.glb")
-    return 8
+    return 11
 
 
 if __name__ == "__main__":

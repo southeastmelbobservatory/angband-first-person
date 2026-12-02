@@ -681,9 +681,9 @@ void AABFPDungeonActor::UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
         if (TorchFlames)
         {
             const FVector FlamePos = Tile + SconceOffset -
-                FVector(WallDir.X * 22.0f, WallDir.Y * 22.0f, -22.0f);
+                FVector(WallDir.X * 28.0f, WallDir.Y * 28.0f, -22.0f);
             const FVector FlameScale = bHasSculptedFlame
-                ? FVector(0.85f, 0.85f, 1.05f)
+                ? FVector(0.30f, 0.30f, 0.36f)
                 : FVector(0.16f, 0.16f, 0.24f);
             PendingBatches.FindOrAdd(TorchFlames).Add(FTransform(SconceRot, FlamePos, FlameScale));
         }
