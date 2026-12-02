@@ -46,6 +46,8 @@ protected:
 private:
     void EnsureProceduralParts();
     void EnsureAccentLight();
+    void EnsureCustomDynamicMaterials();
+    void ApplyItemVisualMetadata(const FABFPEntity& Entity);
 
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedSphereMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedConeMesh;
@@ -55,11 +57,20 @@ private:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShardB;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CoreMaterial;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ShardMaterial;
+    UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> CustomDynamicMaterials;
 
     FString ItemName;
     int32 ItemCategoryId = INDEX_NONE;
     int32 ItemVariantId = INDEX_NONE;
+    int32 LastMetaPacked = INDEX_NONE;
     FLinearColor BaseColor = FLinearColor(0.08f, 0.52f, 0.72f);
+    FLinearColor AccentGlowColor = FLinearColor(0.35f, 0.78f, 1.0f);
+    float BaseAccentIntensity = 0.0f;
+    bool bCatalogEmitLight = false;
+    bool bCatalogFloatAndSpin = false;
+    bool bIsArtifactItem = false;
+    bool bIsEgoMagicItem = false;
+    bool bIsCursedItem = false;
     bool bUsingCustomVisual = false;
     bool bFloatAndSpin = true;
     float BaseHeightZ = 38.0f;

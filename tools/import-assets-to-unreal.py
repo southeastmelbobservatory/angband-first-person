@@ -1823,6 +1823,12 @@ def main():
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed generating procedural items: {exc}")
 
+    creature_tex_master = build_creature_textured_master_material()
+    flavor_tintable_items = {
+        "kk_potion_green", "abfp_ring", "abfp_amulet", "kk_spellbook",
+        "kk_wand", "abfp_rod", "kk_staff",
+    }
+
     item_meshes_by_id = {}
     for entry in manifest.get("item_meshes", []):
         src = raw_root / entry["dest"]
@@ -1837,6 +1843,8 @@ def main():
             if not mesh:
                 unreal.log_warning(f"[ABFP] No StaticMesh imported for item {entry['id']}")
                 continue
+            if entry["id"] in flavor_tintable_items and creature_tex_master:
+                wrap_creature_mesh_with_variant_materials(mesh, entry, creature_tex_master)
             item_meshes_by_id[entry["id"]] = mesh
             emit_item_visual_entries(item_entries, mesh, entry)
         except Exception as exc:
@@ -2000,7 +2008,8 @@ def main():
 
     merge_kaykit_fn = load_kaykit_merger(repo_root)
     creature_pbr_master = build_creature_pbr_master_material(raw_root)
-    creature_tex_master = build_creature_textured_master_material()
+    if not creature_tex_master:
+        creature_tex_master = build_creature_textured_master_material()
     contact_shadow_mat = build_contact_shadow_material()
     if contact_shadow_mat:
         try:

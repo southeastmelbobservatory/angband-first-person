@@ -7,6 +7,44 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+    FLinearColor AngbandItemColorForAttr(int32 Attr)
+    {
+        switch (Attr)
+        {
+        case 1:  return FLinearColor(0.95f, 0.95f, 0.98f); /* TERM_WHITE */
+        case 2:  return FLinearColor(0.55f, 0.58f, 0.64f); /* TERM_SLATE */
+        case 3:  return FLinearColor(0.98f, 0.52f, 0.14f); /* TERM_ORANGE */
+        case 4:  return FLinearColor(0.92f, 0.16f, 0.14f); /* TERM_RED */
+        case 5:  return FLinearColor(0.18f, 0.76f, 0.28f); /* TERM_GREEN */
+        case 6:  return FLinearColor(0.20f, 0.44f, 0.96f); /* TERM_BLUE */
+        case 7:  return FLinearColor(0.62f, 0.40f, 0.20f); /* TERM_UMBER */
+        case 8:  return FLinearColor(0.38f, 0.40f, 0.46f); /* TERM_L_DARK */
+        case 9:  return FLinearColor(0.76f, 0.78f, 0.84f); /* TERM_L_WHITE */
+        case 10: return FLinearColor(0.72f, 0.28f, 0.94f); /* TERM_L_PURPLE */
+        case 11: return FLinearColor(1.00f, 0.86f, 0.22f); /* TERM_YELLOW */
+        case 12: return FLinearColor(1.00f, 0.42f, 0.48f); /* TERM_L_RED */
+        case 13: return FLinearColor(0.36f, 0.96f, 0.48f); /* TERM_L_GREEN */
+        case 14: return FLinearColor(0.32f, 0.84f, 1.00f); /* TERM_L_BLUE */
+        case 15: return FLinearColor(0.84f, 0.64f, 0.40f); /* TERM_L_UMBER */
+        case 16: return FLinearColor(0.56f, 0.16f, 0.80f); /* TERM_PURPLE */
+        case 17: return FLinearColor(0.76f, 0.34f, 0.98f); /* TERM_VIOLET */
+        case 18: return FLinearColor(0.16f, 0.78f, 0.74f); /* TERM_TEAL */
+        case 19: return FLinearColor(0.62f, 0.56f, 0.32f); /* TERM_MUD */
+        case 20: return FLinearColor(1.00f, 0.94f, 0.48f); /* TERM_L_YELLOW */
+        case 21: return FLinearColor(0.96f, 0.34f, 0.68f); /* TERM_MAGENTA */
+        case 22: return FLinearColor(0.34f, 0.96f, 0.92f); /* TERM_L_TEAL */
+        case 23: return FLinearColor(0.84f, 0.56f, 1.00f); /* TERM_L_VIOLET */
+        case 24: return FLinearColor(1.00f, 0.56f, 0.78f); /* TERM_L_PINK */
+        case 25: return FLinearColor(0.92f, 0.76f, 0.24f); /* TERM_MUSTARD */
+        case 26: return FLinearColor(0.46f, 0.54f, 0.76f); /* TERM_BLUE_SLATE */
+        case 27: return FLinearColor(0.18f, 0.52f, 0.96f); /* TERM_DEEP_L_BLUE */
+        default: return FLinearColor(0.92f, 0.88f, 0.76f);
+        }
+    }
+}
+
 AABFPItemActor::AABFPItemActor()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -40,12 +78,28 @@ void AABFPItemActor::EnsureAccentLight()
     AccentLight = NewObject<UPointLightComponent>(this);
     AccentLight->SetupAttachment(SceneRoot);
     AccentLight->SetMobility(EComponentMobility::Movable);
-    AccentLight->SetRelativeLocation(FVector(0.0f, 0.0f, 32.0f));
-    AccentLight->SetIntensity(350.0f);
-    AccentLight->SetAttenuationRadius(260.0f);
+    AccentLight->SetRelativeLocation(FVector(0.0f, 0.0f, 34.0f));
+    AccentLight->SetUseInverseSquaredFalloff(false);
+    AccentLight->SetLightFalloffExponent(1.85f);
+    AccentLight->SetIntensity(1.8f);
+    AccentLight->SetAttenuationRadius(210.0f);
+    AccentLight->SpecularScale = 0.55f;
     AccentLight->SetCastShadows(false);
     AccentLight->SetVisibility(false);
     AccentLight->RegisterComponent();
+}
+
+void AABFPItemActor::EnsureCustomDynamicMaterials()
+{
+    if (!CustomMeshComp || CustomDynamicMaterials.Num() > 0) return;
+    const int32 NumMats = CustomMeshComp->GetNumMaterials();
+    for (int32 i = 0; i < NumMats; ++i)
+    {
+        if (UMaterialInstanceDynamic* Dyn = CustomMeshComp->CreateAndSetMaterialInstanceDynamic(i))
+        {
+            CustomDynamicMaterials.Add(Dyn);
+        }
+    }
 }
 
 void AABFPItemActor::EnsureProceduralParts()
@@ -106,7 +160,13 @@ void AABFPItemActor::ApplyVisualEntry(const FABFPItemVisualEntry* Entry)
     }
 
     bUsingCustomVisual = true;
-    bFloatAndSpin = Entry->bFloatAndSpin;
+    bCatalogFloatAndSpin = Entry->bFloatAndSpin;
+    bFloatAndSpin = bCatalogFloatAndSpin;
+    bCatalogEmitLight = Entry->bEmitSubtleLight;
+    AccentGlowColor = Entry->AccentLightColor;
+    BaseAccentIntensity = bCatalogEmitLight ? 1.8f : 0.0f;
+    CustomDynamicMaterials.Empty();
+    LastMetaPacked = INDEX_NONE;
     SetActorTickEnabled(bFloatAndSpin);
     BaseHeightZ = Entry->LocationOffset.Z;
 
@@ -127,12 +187,13 @@ void AABFPItemActor::ApplyVisualEntry(const FABFPItemVisualEntry* Entry)
         CustomMeshComp->SetVisibility(true);
     }
 
-    if (Entry->bEmitSubtleLight)
+    if (bCatalogEmitLight)
     {
         EnsureAccentLight();
         if (AccentLight)
         {
-            AccentLight->SetLightColor(Entry->AccentLightColor);
+            AccentLight->SetLightColor(AccentGlowColor);
+            AccentLight->SetIntensity(BaseAccentIntensity);
             AccentLight->SetVisibility(true);
         }
     }
@@ -145,8 +206,142 @@ void AABFPItemActor::ApplyVisualEntry(const FABFPItemVisualEntry* Entry)
     SetActorLocation(FVector(Loc.X, Loc.Y, BaseHeightZ));
 }
 
+void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
+{
+    if (!bUsingCustomVisual) return;
+    const int32 Meta = Entity.HitPoints;
+    if (Meta == LastMetaPacked && ItemCategoryId == Entity.CategoryId && ItemName == Entity.Name)
+    {
+        return;
+    }
+    LastMetaPacked = Meta;
+
+    const int32 AttrPlus1 = Meta & ABFPObjectMetaFlags::AttrMask;
+    const int32 Attr = (AttrPlus1 > 0) ? (AttrPlus1 - 1) : -1;
+    bIsArtifactItem = (Meta & ABFPObjectMetaFlags::Artifact) != 0;
+    bIsEgoMagicItem = (Meta & ABFPObjectMetaFlags::EgoMagic) != 0;
+    bIsCursedItem = (Meta & ABFPObjectMetaFlags::Cursed) != 0;
+
+    const int32 Tval = Entity.CategoryId;
+    /* Flavor-colored Angband categories: Amulet(20), Ring(21), Staff(22), Wand(23), Rod(24),
+       Scroll(25), Potion(26), Spellbooks(30..33), Gold(35). */
+    const bool bFlavorColored = (Tval == 20 || Tval == 21 || Tval == 22 || Tval == 23 ||
+        Tval == 24 || Tval == 26 || (Tval >= 30 && Tval <= 33));
+    const bool bGoldItem = (Tval == 35);
+
+    FLinearColor FlavorTint = (Attr >= 0) ? AngbandItemColorForAttr(Attr) : AccentGlowColor;
+    if (bGoldItem && Attr < 0)
+    {
+        FlavorTint = FLinearColor(1.0f, 0.80f, 0.22f);
+    }
+
+    /* Apply dynamic Angband flavor tint & rarity rim sheen when material supports it */
+    if (bFlavorColored || bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem)
+    {
+        EnsureCustomDynamicMaterials();
+        const float TintStrength = bFlavorColored ? 0.72f : 0.0f;
+        FLinearColor RimColor = FlavorTint;
+        float RimStrength = 0.0f;
+        if (bIsArtifactItem)
+        {
+            RimColor = FLinearColor(1.0f, 0.82f, 0.24f);
+            RimStrength = 1.65f;
+        }
+        else if (bIsCursedItem)
+        {
+            RimColor = FLinearColor(0.86f, 0.14f, 0.52f);
+            RimStrength = 1.15f;
+        }
+        else if (bIsEgoMagicItem)
+        {
+            RimColor = FLinearColor(0.34f, 0.78f, 1.0f);
+            RimStrength = 0.90f;
+        }
+        else if (bFlavorColored)
+        {
+            RimStrength = 0.35f;
+        }
+
+        for (TObjectPtr<UMaterialInstanceDynamic>& Dyn : CustomDynamicMaterials)
+        {
+            if (!Dyn) continue;
+            if (TintStrength > 0.01f)
+            {
+                Dyn->SetVectorParameterValue(TEXT("VariantTint"), FlavorTint);
+                Dyn->SetScalarParameterValue(TEXT("TintStrength"), TintStrength);
+            }
+            if (RimStrength > 0.01f)
+            {
+                Dyn->SetVectorParameterValue(TEXT("EmissiveRimColor"), RimColor);
+                Dyn->SetScalarParameterValue(TEXT("EmissiveRimStrength"), RimStrength);
+            }
+        }
+    }
+
+    /* Subtle floor glint & rarity beacon light so valuable loot stands out clearly in dark corridors */
+    bool bWantLight = bCatalogEmitLight || bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem || bFlavorColored || bGoldItem;
+    float DesiredIntensity = bCatalogEmitLight ? 1.8f : 0.0f;
+    float DesiredRadius = 210.0f;
+    FLinearColor DesiredColor = AccentGlowColor;
+
+    if (bIsArtifactItem)
+    {
+        DesiredColor = FLinearColor(1.0f, 0.82f, 0.26f);
+        DesiredIntensity = 4.2f;
+        DesiredRadius = 330.0f;
+    }
+    else if (bIsCursedItem)
+    {
+        DesiredColor = FLinearColor(0.84f, 0.16f, 0.54f);
+        DesiredIntensity = 2.3f;
+        DesiredRadius = 220.0f;
+    }
+    else if (bIsEgoMagicItem)
+    {
+        DesiredColor = FLinearColor(0.36f, 0.78f, 1.0f);
+        DesiredIntensity = 2.5f;
+        DesiredRadius = 240.0f;
+    }
+    else if (bGoldItem)
+    {
+        DesiredColor = (Attr >= 0) ? FlavorTint : FLinearColor(1.0f, 0.80f, 0.24f);
+        DesiredIntensity = 2.0f;
+        DesiredRadius = 210.0f;
+    }
+    else if (bFlavorColored)
+    {
+        DesiredColor = FlavorTint;
+        DesiredIntensity = (Tval == 26 || Tval == 21 || Tval == 20 || (Tval >= 30 && Tval <= 33)) ? 1.85f : 1.35f;
+        DesiredRadius = 195.0f;
+    }
+
+    AccentGlowColor = DesiredColor;
+    BaseAccentIntensity = DesiredIntensity;
+    if (bWantLight && DesiredIntensity > 0.05f)
+    {
+        EnsureAccentLight();
+        if (AccentLight)
+        {
+            AccentLight->SetLightColor(DesiredColor);
+            AccentLight->SetIntensity(DesiredIntensity);
+            AccentLight->SetAttenuationRadius(DesiredRadius);
+            AccentLight->SetVisibility(true);
+        }
+    }
+    else if (AccentLight)
+    {
+        AccentLight->SetVisibility(false);
+    }
+
+    /* Artifacts hover with a gentle arcane pulse; ordinary armor/weapons stay grounded */
+    bFloatAndSpin = bCatalogFloatAndSpin || bIsArtifactItem;
+    const bool bNeedTick = bFloatAndSpin || bIsArtifactItem || bIsEgoMagicItem;
+    SetActorTickEnabled(bNeedTick);
+}
+
 void AABFPItemActor::UpdateEntityState(const FABFPEntity& Entity)
 {
+    ApplyItemVisualMetadata(Entity);
     SetItemAppearance(Entity.Name, Entity.CategoryId, Entity.VariantId);
     OnItemConfigured(Entity);
 }
@@ -225,10 +420,19 @@ void AABFPItemActor::SetItemAppearance(const FString& Name,
 void AABFPItemActor::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!bFloatAndSpin) return;
-
     Elapsed += DeltaSeconds;
-    SetActorRotation(FRotator(0, Elapsed * 32.0f, 0));
-    SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y,
-        BaseHeightZ + FMath::Sin(Elapsed * 2.0f) * 4.0f));
+
+    if (bFloatAndSpin)
+    {
+        SetActorRotation(FRotator(0.0f, Elapsed * (bIsArtifactItem ? 44.0f : 32.0f), 0.0f));
+        const float Lift = bIsArtifactItem ? 10.0f : 0.0f;
+        SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y,
+            BaseHeightZ + Lift + FMath::Sin(Elapsed * 2.2f) * (bIsArtifactItem ? 5.5f : 4.0f)));
+    }
+
+    if (AccentLight && AccentLight->IsVisible() && (bIsArtifactItem || bIsEgoMagicItem))
+    {
+        const float Pulse = 1.0f + FMath::Sin(Elapsed * (bIsArtifactItem ? 4.2f : 2.6f)) * 0.22f;
+        AccentLight->SetIntensity(BaseAccentIntensity * Pulse);
+    }
 }
