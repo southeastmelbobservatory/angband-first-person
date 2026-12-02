@@ -1741,6 +1741,8 @@ def main():
             hit_sound = audio_by_id.get(entry.get("hit_sound", ""))
             death_sound = audio_by_id.get(entry.get("death_sound", ""))
             fit_scale, fit_loc = compute_creature_fit(skel_mesh or static_mesh, entry)
+            fit_rot = entry.get("rotation_offset", [0.0, -90.0, 0.0])
+            unreal_fit_rot = unreal.Rotator(pitch=float(fit_rot[0]), yaw=float(fit_rot[1]), roll=float(fit_rot[2]))
 
             creature_mat = None
             if entry.get("character_texture") and not entry.get("merge_kaykit_body"):
@@ -1773,6 +1775,7 @@ def main():
                     dc.set_editor_property("material_override", creature_mat)
                 dc.set_editor_property("scale", unreal.Vector(*fit_scale))
                 dc.set_editor_property("location_offset", unreal.Vector(*fit_loc))
+                dc.set_editor_property("rotation_offset", unreal_fit_rot)
                 if hit_sound:
                     dc.set_editor_property("hit_sound", hit_sound)
                 if death_sound:
@@ -1793,6 +1796,7 @@ def main():
                     ce.set_editor_property("material_override", creature_mat)
                 ce.set_editor_property("scale", unreal.Vector(*fit_scale))
                 ce.set_editor_property("location_offset", unreal.Vector(*fit_loc))
+                ce.set_editor_property("rotation_offset", unreal_fit_rot)
                 if hit_sound:
                     ce.set_editor_property("hit_sound", hit_sound)
                 if death_sound:

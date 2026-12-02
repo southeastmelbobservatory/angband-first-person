@@ -283,12 +283,43 @@ void AABFPCreatureActor::SetIdleAnimationActive(bool bActive)
     RefreshTickState();
 }
 
+namespace
+{
+    FRotator ResolveCreatureBaseRotation(const FABFPCreatureVisualEntry* Entry)
+    {
+        if (!Entry) return FRotator::ZeroRotator;
+        if (!Entry->RotationOffset.IsNearlyZero())
+        {
+            return Entry->RotationOffset;
+        }
+        FString Key = Entry->EntryName.ToString().ToLower();
+        if (Key.StartsWith(TEXT("default_")))
+        {
+            Key.RightChopInline(8);
+        }
+        if (Key.StartsWith(TEXT("cc0_house_cat")) || Key.StartsWith(TEXT("cc0_wolf")))
+        {
+            /* Native +X forward in glTF -> already aligned with UE +X. */
+            return FRotator::ZeroRotator;
+        }
+        if (Key.StartsWith(TEXT("cc0_mouse")) || Key.StartsWith(TEXT("cc0_raven")) ||
+            Key.StartsWith(TEXT("cc0_eagle")) || Key.StartsWith(TEXT("cc0_vampire_bat")) ||
+            Key.StartsWith(TEXT("cc0_bear")))
+        {
+            /* Native -Z forward in glTF -> UE -Y -> +90 deg Yaw faces UE +X. */
+            return FRotator(0.0f, 90.0f, 0.0f);
+        }
+        /* Native +Z forward in glTF -> UE +Y -> -90 deg Yaw faces UE +X. */
+        return FRotator(0.0f, -90.0f, 0.0f);
+    }
+}
+
 void AABFPCreatureActor::RefreshTickState()
 {
     const bool bHealthBarVisible = HealthBarBg && HealthBarBg->IsVisible();
     const bool bNeedIdleCustom = bUsingCustomVisual && bIdleAnimActive &&
         (!bUsingSkeletalVisual || bFloatingSpecies);
-    const bool bNeedTick = !bUsingCustomVisual || bNeedIdleCustom || bInterpolating || bDying ||
+    const bool bNeedTick = !bUsingCustomVisual || bNeedIdleCustom || bInterpolating || bTurning || bDying ||
         DamageFlashSeconds > 0.0f || AttackLungeSeconds > 0.0f || bHealthBarVisible;
     SetActorTickEnabled(bNeedTick);
 }
@@ -325,7 +356,7 @@ void AABFPCreatureActor::ApplyVisualEntry(const FABFPCreatureVisualEntry* Entry)
 
         SkeletalMeshComp->SetSkeletalMeshAsset(Entry->SkeletalMesh);
         BaseSkeletalLocation = Entry->LocationOffset;
-        BaseSkeletalRotation = Entry->RotationOffset;
+        BaseSkeletalRotation = ResolveCreatureBaseRotation(Entry);
         BaseSkeletalScale = Entry->Scale;
         SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation);
         SkeletalMeshComp->SetRelativeRotation(BaseSkeletalRotation);
@@ -363,7 +394,7 @@ void AABFPCreatureActor::ApplyVisualEntry(const FABFPCreatureVisualEntry* Entry)
 
         CustomStaticMeshComp->SetStaticMesh(Entry->StaticMeshFallback);
         BaseCustomLocation = Entry->LocationOffset;
-        BaseCustomRotation = Entry->RotationOffset;
+        BaseCustomRotation = ResolveCreatureBaseRotation(Entry);
         BaseCustomScale = Entry->Scale;
         CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation);
         CustomStaticMeshComp->SetRelativeRotation(BaseCustomRotation);
@@ -570,6 +601,7 @@ void AABFPCreatureActor::PlayDeathReaction()
         bInterpolating = false;
         OnCreatureMovementChanged(false);
     }
+    bTurning = false;
     SetActorEnableCollision(false);
 
     if (bUsingSkeletalVisual && SkeletalMeshComp && ActiveDeathMontage)
@@ -597,7 +629,11 @@ void AABFPCreatureActor::SetTargetLocation(const FVector& Location,
     TargetRotation = Rotation;
     const bool bWasMoving = bInterpolating;
     bInterpolating = FVector::DistSquared(GetActorLocation(), TargetLocation) > 4.0f;
-    if (!bInterpolating) SetActorRotation(TargetRotation);
+    bTurning = FMath::Abs(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, TargetRotation.Yaw)) > 0.75f;
+    if (!bInterpolating && !bTurning)
+    {
+        SetActorRotation(TargetRotation);
+    }
     if (bWasMoving != bInterpolating)
     {
         OnCreatureMovementChanged(bInterpolating);
@@ -631,20 +667,39 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
     DamageFlashSeconds = FMath::Max(0.0f, DamageFlashSeconds - DeltaSeconds);
     AttackLungeSeconds = FMath::Max(0.0f, AttackLungeSeconds - DeltaSeconds);
 
-    if (bInterpolating)
+    if (bInterpolating || bTurning)
     {
-        const FVector CurrentLocation = FMath::VInterpTo(
-            GetActorLocation(), TargetLocation, DeltaSeconds, 8.0f);
-        const FRotator CurrentRotation = FMath::RInterpTo(
-            GetActorRotation(), TargetRotation, DeltaSeconds, 8.0f);
-        SetActorLocation(CurrentLocation);
-        SetActorRotation(CurrentRotation);
-        if (FVector::DistSquared(CurrentLocation, TargetLocation) < 4.0f)
+        bool bStateChanged = false;
+        if (bInterpolating)
         {
-            SetActorLocation(TargetLocation);
-            SetActorRotation(TargetRotation);
-            bInterpolating = false;
-            OnCreatureMovementChanged(false);
+            const FVector CurrentLocation = FMath::VInterpTo(
+                GetActorLocation(), TargetLocation, DeltaSeconds, 8.0f);
+            SetActorLocation(CurrentLocation);
+            if (FVector::DistSquared(CurrentLocation, TargetLocation) < 4.0f)
+            {
+                SetActorLocation(TargetLocation);
+                bInterpolating = false;
+                OnCreatureMovementChanged(false);
+                bStateChanged = true;
+            }
+        }
+        if (bTurning || bInterpolating)
+        {
+            const FRotator CurrentRotation = FMath::RInterpTo(
+                GetActorRotation(), TargetRotation, DeltaSeconds, 10.0f);
+            SetActorRotation(CurrentRotation);
+            if (FMath::Abs(FMath::FindDeltaAngleDegrees(CurrentRotation.Yaw, TargetRotation.Yaw)) < 0.75f)
+            {
+                SetActorRotation(TargetRotation);
+                if (bTurning)
+                {
+                    bTurning = false;
+                    bStateChanged = true;
+                }
+            }
+        }
+        if (bStateChanged)
+        {
             RefreshTickState();
         }
     }
@@ -717,20 +772,22 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
 
         if (bUsingSkeletalVisual && SkeletalMeshComp)
         {
+            const FRotator ComposedRot = (RotDelta.Quaternion() * BaseSkeletalRotation.Quaternion()).Rotator();
             SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation + Offset);
-            SkeletalMeshComp->SetRelativeRotation(BaseSkeletalRotation + RotDelta);
+            SkeletalMeshComp->SetRelativeRotation(ComposedRot);
             SkeletalMeshComp->SetRelativeScale3D(BaseSkeletalScale * ScaleMul);
         }
         else if (CustomStaticMeshComp)
         {
+            const FRotator ComposedRot = (RotDelta.Quaternion() * BaseCustomRotation.Quaternion()).Rotator();
             CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation + Offset);
-            CustomStaticMeshComp->SetRelativeRotation(BaseCustomRotation + RotDelta);
+            CustomStaticMeshComp->SetRelativeRotation(ComposedRot);
             CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale * ScaleMul);
         }
 
         const bool bNeedIdleCustom = bIdleAnimActive && (!bUsingSkeletalVisual || bFloatingSpecies);
         if (!bNeedIdleCustom && DamageFlashSeconds <= 0.0f && AttackLungeSeconds <= 0.0f &&
-            !bInterpolating && !(HealthBarBg && HealthBarBg->IsVisible()))
+            !bInterpolating && !bTurning && !(HealthBarBg && HealthBarBg->IsVisible()))
         {
             SetActorTickEnabled(false);
         }

@@ -614,7 +614,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 180,
       "character_texture": "creatures/skeleton_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_skeleton_mage",
@@ -632,13 +637,13 @@
         "banshee",
         "revenant",
         "draugr",
-        "nazgûl",
+        "nazg\u00fbl",
         "nazgul",
         "ringwraith",
         "death knight",
         "dreadmaster",
         "dracolich",
-        "khamûl",
+        "kham\u00fbl",
         "khamul",
         "witch-king"
       ],
@@ -652,7 +657,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 188,
       "character_texture": "creatures/skeleton_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_skeleton_minion",
@@ -675,7 +685,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 168,
       "character_texture": "creatures/skeleton_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_skeleton_rogue",
@@ -700,7 +715,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 178,
       "character_texture": "creatures/skeleton_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_zombie",
@@ -729,7 +749,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 180
+      "target_height_cm": 180,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kk_creeping_coins",
@@ -749,7 +774,12 @@
       "target_height_cm": 65,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_floating_eye",
@@ -775,7 +805,12 @@
       "target_height_cm": 98,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_mushroom_patch",
@@ -797,7 +832,12 @@
       "target_height_cm": 105,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_mold",
@@ -819,7 +859,12 @@
       "target_height_cm": 78,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_ant",
@@ -840,7 +885,12 @@
       "target_height_cm": 92,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_centipede",
@@ -861,7 +911,12 @@
       "target_height_cm": 58,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_worm_mass",
@@ -883,7 +938,12 @@
       "target_height_cm": 88,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_louse_beetle",
@@ -908,7 +968,12 @@
       "target_height_cm": 68,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_gelatinous_cube",
@@ -928,7 +993,12 @@
       "target_height_cm": 185,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_slime_jelly",
@@ -955,7 +1025,12 @@
       "target_height_cm": 96,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_frog",
@@ -976,7 +1051,12 @@
       "target_height_cm": 88,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "abfp_cobra",
@@ -1006,7 +1086,12 @@
       "target_height_cm": 145,
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_hornet",
@@ -1051,7 +1136,12 @@
         0.19,
         0.008
       ],
-      "fallback_roughness": 0.42
+      "fallback_roughness": 0.42,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_house_cat",
@@ -1080,7 +1170,12 @@
         0.062,
         0.018
       ],
-      "fallback_roughness": 0.9
+      "fallback_roughness": 0.9,
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ]
     },
     {
       "id": "cc0_town_dog",
@@ -1109,7 +1204,12 @@
         0.058,
         0.022
       ],
-      "fallback_roughness": 0.9
+      "fallback_roughness": 0.9,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_mouse",
@@ -1136,7 +1236,12 @@
         0.068,
         0.055
       ],
-      "fallback_roughness": 0.9
+      "fallback_roughness": 0.9,
+      "rotation_offset": [
+        0,
+        90,
+        0
+      ]
     },
     {
       "id": "cc0_giant_rat",
@@ -1164,7 +1269,12 @@
         0.042,
         0.028
       ],
-      "fallback_roughness": 0.88
+      "fallback_roughness": 0.88,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_raven",
@@ -1198,7 +1308,12 @@
         0.012,
         0.018
       ],
-      "fallback_roughness": 0.45
+      "fallback_roughness": 0.45,
+      "rotation_offset": [
+        0,
+        90,
+        0
+      ]
     },
     {
       "id": "cc0_eagle",
@@ -1232,7 +1347,12 @@
         0.04,
         0.014
       ],
-      "fallback_roughness": 0.85
+      "fallback_roughness": 0.85,
+      "rotation_offset": [
+        0,
+        90,
+        0
+      ]
     },
     {
       "id": "cc0_reptile_croc",
@@ -1265,7 +1385,12 @@
         0.08,
         0.022
       ],
-      "fallback_roughness": 0.58
+      "fallback_roughness": 0.58,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_spider",
@@ -1291,7 +1416,12 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 105
+      "target_height_cm": 105,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_vampire_bat",
@@ -1317,7 +1447,12 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 85
+      "target_height_cm": 85,
+      "rotation_offset": [
+        0,
+        90,
+        0
+      ]
     },
     {
       "id": "cc0_baby_dragon",
@@ -1339,7 +1474,12 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 115
+      "target_height_cm": 115,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_crystal_dragon",
@@ -1368,7 +1508,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 280
+      "target_height_cm": 280,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_wyvern",
@@ -1395,7 +1540,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 255
+      "target_height_cm": 255,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_dragon",
@@ -1415,7 +1565,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 270
+      "target_height_cm": 270,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "quaternius_orc",
@@ -1437,12 +1592,12 @@
         "ufthak",
         "ulfast",
         "lagduf",
-        "grishnákh",
+        "grishn\u00e1kh",
         "grishnakh",
         "golfimbul",
         "shagrat",
         "gorbag",
-        "uglúk",
+        "ugl\u00fak",
         "ugluk",
         "mauhur"
       ],
@@ -1454,7 +1609,12 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 182
+      "target_height_cm": 182,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "quaternius_demon",
@@ -1496,7 +1656,12 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 225
+      "target_height_cm": 225,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "quaternius_blue_demon",
@@ -1524,7 +1689,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 245
+      "target_height_cm": 245,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "quaternius_creep",
@@ -1545,7 +1715,12 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 195
+      "target_height_cm": 195,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_fox",
@@ -1566,7 +1741,12 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 82
+      "target_height_cm": 82,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_wolf",
@@ -1600,7 +1780,12 @@
         0.05,
         0.046
       ],
-      "fallback_roughness": 0.9
+      "fallback_roughness": 0.9,
+      "rotation_offset": [
+        0,
+        0,
+        0
+      ]
     },
     {
       "id": "cc0_forest_monster",
@@ -1630,7 +1815,12 @@
         0.065,
         0.014
       ],
-      "fallback_roughness": 0.92
+      "fallback_roughness": 0.92,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_stone_golem",
@@ -1659,7 +1849,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 255
+      "target_height_cm": 255,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_gargoyle",
@@ -1678,7 +1873,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 195
+      "target_height_cm": 195,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_mimic",
@@ -1697,7 +1897,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 92
+      "target_height_cm": 92,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_werewolf",
@@ -1720,7 +1925,12 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 215
+      "target_height_cm": 215,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_gorilla",
@@ -1750,7 +1960,12 @@
         0.024,
         0.022
       ],
-      "fallback_roughness": 0.88
+      "fallback_roughness": 0.88,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_yeti",
@@ -1772,7 +1987,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 250
+      "target_height_cm": 250,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_hydra",
@@ -1793,7 +2013,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 260
+      "target_height_cm": 260,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_griffin",
@@ -1817,7 +2042,12 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 215
+      "target_height_cm": 215,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_phoenix",
@@ -1845,7 +2075,12 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 210
+      "target_height_cm": 210,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_horror_monster",
@@ -1870,7 +2105,12 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 225
+      "target_height_cm": 225,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_kraken",
@@ -1894,7 +2134,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 265
+      "target_height_cm": 265,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_sabertooth",
@@ -1922,7 +2167,12 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 125
+      "target_height_cm": 125,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_mammoth",
@@ -1933,7 +2183,7 @@
       "keywords": [
         "mammoth",
         "mumak",
-        "mûmak",
+        "m\u00fbmak",
         "oliphaunt",
         "elephant",
         "mastodon"
@@ -1946,7 +2196,12 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 275
+      "target_height_cm": 275,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_unicorn",
@@ -1971,7 +2226,12 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 205
+      "target_height_cm": 205,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_spirit_stag",
@@ -1994,7 +2254,12 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 210
+      "target_height_cm": 210,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "cc0_bear",
@@ -2024,7 +2289,12 @@
         0.022,
         0.01
       ],
-      "fallback_roughness": 0.9
+      "fallback_roughness": 0.9,
+      "rotation_offset": [
+        0,
+        90,
+        0
+      ]
     },
     {
       "id": "cc0_auroch",
@@ -2055,7 +2325,12 @@
         0.022,
         0.009
       ],
-      "fallback_roughness": 0.88
+      "fallback_roughness": 0.88,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_rogue_hooded",
@@ -2082,7 +2357,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 175,
       "character_texture": "creatures/rogue_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_rogue",
@@ -2112,7 +2392,7 @@
         "scout",
         "tamer",
         "ruffian",
-        "sméagol",
+        "sm\u00e9agol",
         "smeagol",
         "easterling",
         "haradrim",
@@ -2121,7 +2401,7 @@
         "pilgrim",
         "bard",
         "minstrel",
-        "mîm",
+        "m\u00eem",
         "mim",
         "umbar"
       ],
@@ -2135,7 +2415,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 170,
       "character_texture": "creatures/rogue_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_mage",
@@ -2177,7 +2462,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 178,
       "character_texture": "creatures/mage_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_knight",
@@ -2197,12 +2487,12 @@
         "swordsman",
         "blackguard",
         "numenorean",
-        "númenórean",
+        "n\u00famen\u00f3rean",
         "captain",
         "commander",
         "dwarf",
         "dwarven",
-        "nár",
+        "n\u00e1r",
         "nar",
         "gallant"
       ],
@@ -2216,7 +2506,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 185,
       "character_texture": "creatures/knight_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     },
     {
       "id": "kaykit_barbarian",
@@ -2244,7 +2539,12 @@
       "license": "CC0-1.0",
       "target_height_cm": 192,
       "character_texture": "creatures/barbarian_texture.png",
-      "merge_kaykit_body": true
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ]
     }
   ],
   "item_meshes": [

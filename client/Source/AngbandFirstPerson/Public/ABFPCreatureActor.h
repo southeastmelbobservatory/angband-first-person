@@ -152,4 +152,5 @@ private:
     FVector TargetLocation = FVector::ZeroVector;
     FRotator TargetRotation = FRotator::ZeroRotator;
     bool bInterpolating = false;
+    bool bTurning = false;
 };

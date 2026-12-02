@@ -160,6 +160,9 @@ private:
 
     UPROPERTY(Transient) TObjectPtr<UABFPVisualCatalog> VisualCatalog;
     UPROPERTY(Transient) TMap<int64, TObjectPtr<AActor>> SpawnedEntities;
+    TMap<int64, FIntPoint> LastMonsterGrids;
+    TMap<int64, FRotator> LastMonsterFacings;
+    TMap<int64, bool> MonsterMovingAway;
     UPROPERTY(Transient) TArray<FABFPActiveProjectile> ActiveProjectiles;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> BaseShapeMat;
 

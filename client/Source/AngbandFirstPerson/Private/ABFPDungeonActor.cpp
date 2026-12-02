@@ -833,6 +833,9 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             if (IsValid(Pair.Value.Get())) Pair.Value->Destroy();
         }
         SpawnedEntities.Empty();
+        LastMonsterGrids.Empty();
+        LastMonsterFacings.Empty();
+        MonsterMovingAway.Empty();
         LastDepth = INDEX_NONE;
         bHasBuiltTerrainOnce = false;
         return;
@@ -846,6 +849,9 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             if (IsValid(Pair.Value.Get())) Pair.Value->Destroy();
         }
         SpawnedEntities.Empty();
+        LastMonsterGrids.Empty();
+        LastMonsterFacings.Empty();
+        MonsterMovingAway.Empty();
         LastDepth = Snapshot.DungeonDepth;
         bHasBuiltTerrainOnce = false;
         if (bChangedLevels && VisualCatalog && VisualCatalog->StairsSound)
@@ -1454,6 +1460,25 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
     CommitPool(CustomWallDecorPools);
     } /* end if (bTerrainChanged) */
 
+    TSet<int64> AttackingMonsters;
+    TMap<int64, FIntPoint> MovedMonstersDelta;
+    for (const FABFPEvent& Event : Snapshot.Events)
+    {
+        if ((Event.Type == EABFPEventType::Attack || Event.Type == EABFPEventType::Spell) &&
+            Event.SubjectId != 1 && Event.SubjectId != 0)
+        {
+            AttackingMonsters.Add(Event.SubjectId);
+        }
+        else if (Event.Type == EABFPEventType::EntityMoved && Event.SubjectId != 1)
+        {
+            const FIntPoint Delta(Event.ToX - Event.FromX, Event.ToY - Event.FromY);
+            if (Delta.X != 0 || Delta.Y != 0)
+            {
+                MovedMonstersDelta.Add(Event.SubjectId, Delta);
+            }
+        }
+    }
+
     TSet<int64> CurrentIds;
     TMap<FIntPoint, int32> ItemStackSlotByTile;
     for (const FABFPEntity& Entity : Snapshot.Entities)
@@ -1473,8 +1498,89 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         }
         const FVector ToPlayer((Snapshot.PlayerX - Entity.X) * CellSize,
             (Snapshot.PlayerY - Entity.Y) * CellSize, 0.0f);
-        const FRotator Facing = ToPlayer.IsNearlyZero() ?
+        const FRotator FacePlayer = ToPlayer.IsNearlyZero() ?
             FRotator::ZeroRotator : ToPlayer.Rotation();
+        FRotator Facing = FacePlayer;
+
+        if (Entity.Type == EABFPEntityType::Monster)
+        {
+            const FIntPoint CurGrid(Entity.X, Entity.Y);
+            const int32 DistTiles = FMath::Max(
+                FMath::Abs(Entity.X - Snapshot.PlayerX),
+                FMath::Abs(Entity.Y - Snapshot.PlayerY));
+
+            FIntPoint MoveDelta = FIntPoint::ZeroValue;
+            bool bHasPrevGrid = false;
+            FIntPoint PrevGrid = CurGrid;
+            if (const FIntPoint* PrevPtr = LastMonsterGrids.Find(Entity.Id))
+            {
+                PrevGrid = *PrevPtr;
+                MoveDelta = CurGrid - PrevGrid;
+                bHasPrevGrid = true;
+            }
+            else if (const FIntPoint* EventDelta = MovedMonstersDelta.Find(Entity.Id))
+            {
+                MoveDelta = *EventDelta;
+                PrevGrid = CurGrid - MoveDelta;
+                bHasPrevGrid = true;
+            }
+
+            const bool bMoved = (MoveDelta.X != 0 || MoveDelta.Y != 0);
+            const bool bAttacking = AttackingMonsters.Contains(Entity.Id);
+            bool bMovingAway = MonsterMovingAway.FindRef(Entity.Id);
+
+            if (bAttacking)
+            {
+                Facing = FacePlayer;
+                bMovingAway = false;
+            }
+            else if (bMoved)
+            {
+                const FVector MoveVec(MoveDelta.X * CellSize, MoveDelta.Y * CellSize, 0.0f);
+                const FRotator MoveRot = MoveVec.Rotation();
+                const int32 CurDistSq = FMath::Square(Entity.X - Snapshot.PlayerX) +
+                    FMath::Square(Entity.Y - Snapshot.PlayerY);
+                const int32 PrevDistSq = bHasPrevGrid
+                    ? (FMath::Square(PrevGrid.X - Snapshot.PlayerX) + FMath::Square(PrevGrid.Y - Snapshot.PlayerY))
+                    : CurDistSq;
+                const float TowardDot = FVector::DotProduct(MoveVec.GetSafeNormal(), ToPlayer.GetSafeNormal());
+
+                if (CurDistSq > PrevDistSq || TowardDot < 0.35f)
+                {
+                    /* Fleeing, retreating, or patrolling laterally: face direction of travel. */
+                    Facing = MoveRot;
+                    bMovingAway = (CurDistSq > PrevDistSq);
+                }
+                else
+                {
+                    /* Advancing toward the player: square up when closing into melee, else face stride. */
+                    Facing = (DistTiles <= 1) ? FacePlayer : MoveRot;
+                    bMovingAway = false;
+                }
+            }
+            else
+            {
+                if (DistTiles <= 1)
+                {
+                    Facing = FacePlayer;
+                    bMovingAway = false;
+                }
+                else if (bMovingAway && LastMonsterFacings.Contains(Entity.Id))
+                {
+                    /* Keep retreat heading on turns where the player stepped and the fleeing monster paused. */
+                    Facing = LastMonsterFacings[Entity.Id];
+                }
+                else
+                {
+                    Facing = FacePlayer;
+                    bMovingAway = false;
+                }
+            }
+
+            LastMonsterGrids.Add(Entity.Id, CurGrid);
+            LastMonsterFacings.Add(Entity.Id, Facing);
+            MonsterMovingAway.Add(Entity.Id, bMovingAway);
+        }
 
         TObjectPtr<AActor>* Existing = SpawnedEntities.Find(Entity.Id);
         if (Existing && IsValid(Existing->Get()))
@@ -1607,6 +1713,9 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
                 if (AABFPCreatureActor* Creature = Cast<AABFPCreatureActor>(Target->Get()))
                     Creature->PlayDeathReaction();
                 SpawnedEntities.Remove(Event.SubjectId);
+                LastMonsterGrids.Remove(Event.SubjectId);
+                LastMonsterFacings.Remove(Event.SubjectId);
+                MonsterMovingAway.Remove(Event.SubjectId);
             }
         }
         else if (Event.Type == EABFPEventType::TerrainChanged)
@@ -1635,8 +1744,12 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
     {
         if (!CurrentIds.Contains(It.Key()))
         {
+            const int64 PrunedId = It.Key();
             if (IsValid(It.Value())) It.Value()->Destroy();
             It.RemoveCurrent();
+            LastMonsterGrids.Remove(PrunedId);
+            LastMonsterFacings.Remove(PrunedId);
+            MonsterMovingAway.Remove(PrunedId);
         }
     }
 }
