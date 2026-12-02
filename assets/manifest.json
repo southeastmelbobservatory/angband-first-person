@@ -650,10 +650,10 @@
         "wraith",
         "ringwraith",
         "nazgul",
-        "nazg\u00fbl",
+        "nazgûl",
         "witch-king",
         "feagwath",
-        "kham\u00fbl",
+        "khamûl",
         "khamul",
         "undead sorcerer",
         "death knight",
@@ -1300,10 +1300,9 @@
     },
     {
       "id": "cc0_hornet",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/3d-hornetwasp/hornet6-animating.glb",
-      "dest": "creatures/hornet.glb",
+      "dest": "creatures/abfp_hornet.glb",
       "unreal_dest": "/Game/Assets/Creatures/Hornet",
-      "rigged": true,
+      "rigged": false,
       "keywords": [
         "wasp",
         "hornet",
@@ -1316,9 +1315,9 @@
         "mosquito"
       ],
       "scale": [
-        0.95,
-        0.95,
-        0.95
+        1.0,
+        1.0,
+        1.0
       ],
       "location_offset": [
         0,
@@ -1329,12 +1328,6 @@
       "death_sound": "imp_death",
       "license": "CC0-1.0",
       "target_height_cm": 88,
-      "fallback_color": [
-        0.42,
-        0.19,
-        0.008
-      ],
-      "fallback_roughness": 0.42,
       "rotation_offset": [
         0,
         -90,
@@ -1343,9 +1336,10 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.25,
         1.0
-      ]
+      ],
+      "source": "procedural"
     },
     {
       "id": "cc0_house_cat",
@@ -1429,8 +1423,7 @@
     },
     {
       "id": "cc0_mouse",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/mouse-basemesh/mouse.glb",
-      "dest": "creatures/mouse.glb",
+      "dest": "creatures/abfp_mouse.glb",
       "unreal_dest": "/Game/Assets/Creatures/Mouse",
       "rigged": false,
       "keywords": [
@@ -1439,59 +1432,14 @@
         "vole"
       ],
       "scale": [
-        0.45,
-        0.45,
-        0.45
-      ],
-      "hit_sound": "imp_hurt",
-      "death_sound": "imp_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 38,
-      "fallback_color": [
-        0.085,
-        0.068,
-        0.055
-      ],
-      "fallback_roughness": 0.9,
-      "rotation_offset": [
-        0,
-        90,
-        0
-      ],
-      "tint_uv_rect": [
-        0.0,
-        0.0,
+        1.0,
         1.0,
         1.0
-      ]
-    },
-    {
-      "id": "cc0_giant_rat",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/evil-giant-rat/rat_2.glb",
-      "dest": "creatures/giant_rat.glb",
-      "unreal_dest": "/Game/Assets/Creatures/GiantRat",
-      "rigged": false,
-      "keywords": [
-        "rat",
-        "rodent",
-        "wererat"
-      ],
-      "scale": [
-        0.85,
-        0.85,
-        0.85
       ],
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 78,
-      "use_vertex_color": false,
-      "fallback_color": [
-        0.065,
-        0.042,
-        0.028
-      ],
-      "fallback_roughness": 0.88,
+      "target_height_cm": 42,
       "rotation_offset": [
         0,
         -90,
@@ -1500,16 +1448,48 @@
       "tint_uv_rect": [
         0.0,
         0.0,
+        0.333,
+        1.0
+      ],
+      "source": "procedural"
+    },
+    {
+      "id": "cc0_giant_rat",
+      "dest": "creatures/abfp_giant_rat.glb",
+      "unreal_dest": "/Game/Assets/Creatures/GiantRat",
+      "rigged": false,
+      "keywords": [
+        "rat",
+        "rodent",
+        "wererat"
+      ],
+      "scale": [
+        1.0,
         1.0,
         1.0
-      ]
+      ],
+      "hit_sound": "imp_hurt",
+      "death_sound": "imp_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 80,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "source": "procedural"
     },
     {
       "id": "cc0_raven",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/raven-0/raven_0.glb",
-      "dest": "creatures/raven.glb",
+      "dest": "creatures/abfp_raven.glb",
       "unreal_dest": "/Game/Assets/Creatures/Raven",
-      "rigged": true,
+      "rigged": false,
       "keywords": [
         "raven",
         "crow",
@@ -1518,9 +1498,9 @@
         "vulture"
       ],
       "scale": [
-        0.65,
-        0.65,
-        0.65
+        1.0,
+        1.0,
+        1.0
       ],
       "location_offset": [
         0,
@@ -1530,24 +1510,19 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 72,
-      "fallback_color": [
-        0.012,
-        0.012,
-        0.018
-      ],
-      "fallback_roughness": 0.45,
+      "target_height_cm": 78,
       "rotation_offset": [
         0,
-        90,
+        -90,
         0
       ],
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.333,
         1.0
-      ]
+      ],
+      "source": "procedural"
     },
     {
       "id": "cc0_eagle",
@@ -1596,8 +1571,7 @@
     },
     {
       "id": "cc0_reptile_croc",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/crocodile/croc2.glb",
-      "dest": "creatures/crocodile.glb",
+      "dest": "creatures/abfp_lizard.glb",
       "unreal_dest": "/Game/Assets/Creatures/Reptile",
       "rigged": false,
       "keywords": [
@@ -1611,21 +1585,14 @@
         "newt"
       ],
       "scale": [
-        0.75,
-        0.75,
-        0.75
+        1.0,
+        1.0,
+        1.0
       ],
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 72,
-      "use_vertex_color": false,
-      "fallback_color": [
-        0.03,
-        0.08,
-        0.022
-      ],
-      "fallback_roughness": 0.58,
+      "target_height_cm": 74,
       "rotation_offset": [
         0,
         -90,
@@ -1634,9 +1601,10 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.25,
         1.0
-      ]
+      ],
+      "source": "procedural"
     },
     {
       "id": "cc0_spider",
@@ -1678,10 +1646,9 @@
     },
     {
       "id": "cc0_vampire_bat",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/vampire-bat-animated/bat_v5.glb",
-      "dest": "creatures/bat.glb",
+      "dest": "creatures/abfp_bat.glb",
       "unreal_dest": "/Game/Assets/Creatures/Bat",
-      "rigged": true,
+      "rigged": false,
       "keywords": [
         "bat",
         "doombat",
@@ -1701,18 +1668,19 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 85,
+      "target_height_cm": 90,
       "rotation_offset": [
         0,
-        90,
+        -90,
         0
       ],
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.25,
         1.0
-      ]
+      ],
+      "source": "procedural"
     },
     {
       "id": "cc0_baby_dragon",
@@ -1943,7 +1911,7 @@
         "gorbag",
         "bolg",
         "azog",
-        "ugl\u00fak",
+        "uglúk",
         "ugluk",
         "lugdush",
         "golfimbul",
@@ -2001,7 +1969,7 @@
         "yeek",
         "boldor",
         "orfax",
-        "sm\u00e9agol",
+        "sméagol",
         "smeagol",
         "gollum"
       ]
@@ -2016,7 +1984,7 @@
         "orc",
         "snaga",
         "lagduf",
-        "grishn\u00e1kh",
+        "grishnákh",
         "grishnakh",
         "ufthak",
         "half-orc"
@@ -2362,8 +2330,7 @@
     },
     {
       "id": "cc0_forest_monster",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/forest-monster/forest-monster-final.glb",
-      "dest": "creatures/forest_monster.glb",
+      "dest": "creatures/abfp_ent.glb",
       "unreal_dest": "/Game/Assets/Creatures/ForestMonster",
       "rigged": false,
       "keywords": [
@@ -2375,20 +2342,14 @@
         "shambling mound"
       ],
       "scale": [
-        1.15,
-        1.15,
-        1.15
+        1.0,
+        1.0,
+        1.0
       ],
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 265,
-      "fallback_color": [
-        0.032,
-        0.065,
-        0.014
-      ],
-      "fallback_roughness": 0.92,
+      "target_height_cm": 245,
       "rotation_offset": [
         0,
         -90,
@@ -2397,9 +2358,10 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.333,
         1.0
-      ]
+      ],
+      "source": "procedural"
     },
     {
       "id": "cc0_stone_golem",
@@ -2535,8 +2497,7 @@
     },
     {
       "id": "cc0_gorilla",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/gorilla-male/gorilla_male.glb",
-      "dest": "creatures/gorilla.glb",
+      "dest": "creatures/abfp_ape.glb",
       "unreal_dest": "/Game/Assets/Creatures/Gorilla",
       "rigged": false,
       "keywords": [
@@ -2547,21 +2508,14 @@
         "orangutan"
       ],
       "scale": [
-        0.95,
-        0.95,
-        0.95
+        1.0,
+        1.0,
+        1.0
       ],
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 195,
-      "use_vertex_color": false,
-      "fallback_color": [
-        0.028,
-        0.024,
-        0.022
-      ],
-      "fallback_roughness": 0.88,
+      "target_height_cm": 190,
       "rotation_offset": [
         0,
         -90,
@@ -2570,9 +2524,10 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.25,
         1.0
-      ]
+      ],
+      "source": "procedural"
     },
     {
       "id": "cc0_hydra",
@@ -2804,7 +2759,7 @@
       "keywords": [
         "mammoth",
         "mumak",
-        "m\u00fbmak",
+        "mûmak",
         "oliphaunt",
         "elephant",
         "mastodon"
@@ -2944,10 +2899,9 @@
     },
     {
       "id": "cc0_auroch",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/auroch-male-and-female/auroch_bull.glb",
-      "dest": "creatures/auroch_bull.glb",
+      "dest": "creatures/abfp_minotaur.glb",
       "unreal_dest": "/Game/Assets/Creatures/Auroch",
-      "rigged": true,
+      "rigged": false,
       "keywords": [
         "minotaur",
         "bull",
@@ -2959,20 +2913,14 @@
         "catoblepas"
       ],
       "scale": [
-        1.1,
-        1.1,
-        1.1
+        1.0,
+        1.0,
+        1.0
       ],
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 205,
-      "fallback_color": [
-        0.06,
-        0.022,
-        0.009
-      ],
-      "fallback_roughness": 0.88,
+      "target_height_cm": 215,
       "rotation_offset": [
         0,
         -90,
@@ -2981,9 +2929,10 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.25,
         1.0
-      ]
+      ],
+      "source": "procedural"
     },
     {
       "id": "abfp_apprentice",
@@ -3225,11 +3174,8 @@
         "novice warrior",
         "dwarf",
         "dwarven",
-        "ironfist",
-        "blacklock",
-        "stiffbeard",
         "stonefoot",
-        "m\u00eem",
+        "mîm",
         "mim",
         "easterling",
         "umbar"
@@ -3253,10 +3199,10 @@
         "uldor",
         "ulfang",
         "gorlim",
-        "d\u00fanadan",
+        "dúnadan",
         "dunadan",
         "warrior",
-        "carn d\u00fbm",
+        "carn dûm",
         "carn dum"
       ],
       "scale": [
