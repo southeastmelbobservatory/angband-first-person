@@ -219,6 +219,13 @@ def main() -> int:
         f"\nSummary: {downloaded} downloaded, {cached} cached, {len(failures)} failed "
         f"({total_bytes / (1024 * 1024):.1f} MiB total in assets/raw/)"
     )
+    if include_cat("creatures") and not failures:
+        var_gen = repo_root / "tools" / "generate-creature-variants.py"
+        if var_gen.is_file():
+            spec = importlib.util.spec_from_file_location("abfp_gen_variants", str(var_gen))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.generate_all(raw_root)
     if failures:
         print("\nFailed assets:", file=sys.stderr)
         for rel, msg in failures:

@@ -89,6 +89,7 @@ private:
     void RefreshContactShadowSize();
     void RefreshTickState();
     void UpdateHealthBar();
+    void ApplyVariantMetadata(const FString& Name, int32 VariantId, int32 CategoryId);
 
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedSphereMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedCylinderMesh;
@@ -116,6 +117,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LeftHorn;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RightHorn;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CreatureMaterial;
+    UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> VariantDynamicMaterials;
     UPROPERTY(Transient) TObjectPtr<UAnimMontage> ActiveHitMontage;
     UPROPERTY(Transient) TObjectPtr<UAnimMontage> ActiveDeathMontage;
     UPROPERTY(Transient) TObjectPtr<USoundBase> ActiveHitSound;
@@ -123,6 +125,19 @@ private:
 
     FString CreatureName;
     int32 CreatureKindId = INDEX_NONE;
+    int32 AppliedVariantId = INDEX_NONE;
+    FString AppliedVariantName;
+    FVector VariantScaleMul = FVector::OneVector;
+    FLinearColor VariantTintColor = FLinearColor::White;
+    FLinearColor BaseRimColor = FLinearColor(0.24f, 0.20f, 0.16f, 1.0f);
+    float BaseRimStrength = 0.12f;
+    bool bVariantHasTint = false;
+    bool bIsUniqueBoss = false;
+    bool bAttrMulti = false;
+    bool bAttrClear = false;
+    bool bAttrFlicker = false;
+    bool bAttrInvisible = false;
+    bool bCustomRimDirty = false;
     int32 CurrentHitPoints = 0;
     int32 MaxHitPoints = 0;
     bool bUsingCustomVisual = false;

@@ -61,6 +61,32 @@ def write_png(path: Path, rgb: np.ndarray):
     path.write_bytes(png)
 
 
+def write_gray_png(path: Path, gray: np.ndarray):
+    h, w = gray.shape
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)
+        raw.extend(gray[y].tobytes())
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        + chunk(b"IEND", b"")
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png)
+
+
 def decode_image_bytes(img_bytes: bytes):
     """Decode PNG/JPEG bytes into an (H, W, 3) float32 [0..1] array using ffmpeg."""
     try:
@@ -267,6 +293,10 @@ def load_gltf_mesh(path: Path, entry: dict):
     tris_v = []
     tris_n = []
     tris_col = []
+    tris_mask = []
+    rect = entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
+    u_min, v_min, u_max, v_max = float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3])
+    is_full_rect = (u_min <= 0.001 and v_min <= 0.001 and u_max >= 0.999 and v_max >= 0.999)
 
     for idx, node in enumerate(nodes):
         if "mesh" not in node:
@@ -323,10 +353,10 @@ def load_gltf_mesh(path: Path, entry: dict):
                 else np.array([0.75, 0.75, 0.75], dtype=np.float32)
             )
 
+            uv_c = uv[tri_idx].mean(axis=1)
             if fallback_srgb is not None and tex_img is None:
                 pcol = np.tile(fallback_srgb, (n_tris, 1))
             elif tex_img is not None and not bool(entry.get("use_vertex_color")):
-                uv_c = uv[tri_idx].mean(axis=1)
                 ti = np.clip((np.mod(uv_c[:, 0], 1.0) * 255).astype(np.int32), 0, 255)
                 tj = np.clip((np.mod(uv_c[:, 1], 1.0) * 255).astype(np.int32), 0, 255)
                 pcol = np.clip(tex_img[tj, ti] * mc[None, :], 0.0, 1.0)
@@ -339,16 +369,30 @@ def load_gltf_mesh(path: Path, entry: dict):
             else:
                 pcol = np.tile(np.clip(mc, 0.0, 1.0), (n_tris, 1))
 
+            # Selective tint mask (255 = tintable body/robe/skin, 128 = untinted foreground like face/weapon/crown)
+            if mi == 0:
+                if is_full_rect or tex_img is None:
+                    pmask = np.full(n_tris, 255, dtype=np.uint8)
+                else:
+                    uu = np.mod(uv_c[:, 0], 1.0)
+                    vv = np.mod(uv_c[:, 1], 1.0)
+                    inside = (uu >= u_min) & (uu <= u_max) & (vv >= v_min) & (vv <= v_max)
+                    pmask = np.where(inside, 255, 128).astype(np.uint8)
+            else:
+                pmask = np.full(n_tris, 128, dtype=np.uint8)
+
             tris_v.append(wpos[tri_idx])
             tris_n.append(wnor[tri_idx])
             tris_col.append(pcol)
+            tris_mask.append(pmask)
 
     if not tris_v:
         return None
     V = np.concatenate(tris_v, axis=0)
     N = np.concatenate(tris_n, axis=0)
     TC = np.concatenate(tris_col, axis=0)
-    return V, N, TC
+    TM = np.concatenate(tris_mask, axis=0)
+    return V, N, TC, TM
 
 
 def preview_yaw_for_entry(entry: dict) -> float:
@@ -361,18 +405,21 @@ def preview_yaw_for_entry(entry: dict) -> float:
     return base_cam_yaw + 28.0
 
 
-def render_mesh_thumbnail(path: Path, out_png: Path, entry: dict, size: int = 144):
+def render_mesh_thumbnail(path: Path, out_png: Path, entry: dict, size: int = 144, out_mask_png: Path = None):
     loaded = load_gltf_mesh(path, entry)
     img = np.zeros((size, size, 3), dtype=np.float32)
+    mbuf = np.zeros((size, size), dtype=np.uint8)
     grad = np.linspace(0.17, 0.08, size, dtype=np.float32)[:, None, None]
     img[:, :, 0] = grad[:, :, 0] * 0.90
     img[:, :, 1] = grad[:, :, 0] * 1.00
     img[:, :, 2] = grad[:, :, 0] * 1.25
     if loaded is None:
         write_png(out_png, (np.clip(img, 0, 1) * 255).astype(np.uint8))
+        if out_mask_png is not None:
+            write_gray_png(out_mask_png, mbuf)
         return
 
-    V, N, tri_col = loaded
+    V, N, tri_col, tri_mask = loaded
     vmin = V.reshape(-1, 3).min(axis=0)
     vmax = V.reshape(-1, 3).max(axis=0)
     center = 0.5 * (vmin + vmax)
@@ -420,7 +467,7 @@ def render_mesh_thumbnail(path: Path, out_png: Path, entry: dict, size: int = 14
     )
     small = (bw <= 2.5) & (bh <= 2.5)
     if small.any():
-        psx, psy, psz, psc = px[small], py[small], pz[small], lit_col[small]
+        psx, psy, psz, psc, psm = px[small], py[small], pz[small], lit_col[small], tri_mask[small]
         cx = psx.mean(axis=1)
         cy_ = psy.mean(axis=1)
         cz = psz.mean(axis=1)
@@ -458,11 +505,13 @@ def render_mesh_thumbnail(path: Path, out_png: Path, entry: dict, size: int = 14
             ]
         )
         all_c = np.tile(psc, (7, 1))
+        all_m = np.tile(psm, 7)
         ix = np.clip(np.round(all_x).astype(np.int32), 0, size - 1)
         iy = np.clip(np.round(all_y).astype(np.int32), 0, size - 1)
         ord_p = np.argsort(all_z)
-        ix, iy, all_z, all_c = ix[ord_p], iy[ord_p], all_z[ord_p], all_c[ord_p]
+        ix, iy, all_z, all_c, all_m = ix[ord_p], iy[ord_p], all_z[ord_p], all_c[ord_p], all_m[ord_p]
         img[iy, ix] = all_c
+        mbuf[iy, ix] = all_m
         zbuf[iy, ix] = all_z
 
     big_idx = np.where(~small)[0]
@@ -483,6 +532,7 @@ def render_mesh_thumbnail(path: Path, out_png: Path, entry: dict, size: int = 14
                 if tz >= zbuf[y_lo, x_lo]:
                     zbuf[y_lo, x_lo] = tz
                     img[y_lo, x_lo] = lit_col[i]
+                    mbuf[y_lo, x_lo] = tri_mask[i]
                 continue
             gx = np.arange(x_lo, x_hi + 1, dtype=np.float32)[None, :] + 0.5
             gy = np.arange(y_lo, y_hi + 1, dtype=np.float32)[:, None] + 0.5
@@ -501,8 +551,11 @@ def render_mesh_thumbnail(path: Path, out_png: Path, entry: dict, size: int = 14
             if m2.any():
                 sub_z[m2] = pix_z[m2]
                 img[y_lo : y_hi + 1, x_lo : x_hi + 1][m2] = lit_col[i]
+                mbuf[y_lo : y_hi + 1, x_lo : x_hi + 1][m2] = tri_mask[i]
 
     write_png(out_png, (np.clip(img, 0, 1) * 255).astype(np.uint8))
+    if out_mask_png is not None:
+        write_gray_png(out_mask_png, mbuf)
 
 
 def matches_word_keyword(lower_name: str, lower_kw: str) -> bool:
@@ -551,21 +604,86 @@ def load_monster_txt(repo_root: Path) -> str:
     )
 
 
+ANGBAND_COLORS = {
+    "d": [38, 38, 44],
+    "w": [238, 240, 246],
+    "s": [132, 138, 148],
+    "o": [255, 132, 18],
+    "r": [198, 28, 24],
+    "g": [28, 146, 68],
+    "b": [36, 92, 235],
+    "u": [136, 78, 34],
+    "D": [88, 92, 102],
+    "W": [196, 200, 208],
+    "P": [218, 56, 224],
+    "y": [246, 222, 34],
+    "R": [255, 76, 68],
+    "G": [56, 226, 74],
+    "B": [52, 212, 244],
+    "U": [194, 132, 74],
+    "p": [148, 32, 162],
+    "v": [144, 58, 248],
+    "t": [22, 166, 166],
+    "m": [116, 114, 56],
+    "Y": [252, 242, 146],
+    "i": [240, 38, 166],
+    "T": [54, 236, 212],
+    "V": [184, 168, 255],
+    "I": [255, 132, 148],
+    "M": [186, 180, 28],
+    "z": [156, 188, 208],
+    "Z": [34, 174, 255],
+}
+
+
+def compute_variant_scale(name: str, is_unique: bool) -> float:
+    """Exact Python mirror of ABFPCreatureActor.cpp ComputeVariantScaleMul()."""
+    lo = name.lower()
+    mul = 1.0
+    if any(k in lo for k in ("small ", "baby ", "little ", "scruffy ", "tiny ")):
+        mul = 0.75
+    elif any(k in lo for k in ("young ", "novice ", "apprentice", "acolyte", "filthy ", "pitiful")):
+        mul = 0.88
+    elif any(k in lo for k in ("ancient ", "great ", "greater ", "elder ", "grand master", "archlich", "wyrm")):
+        mul = 1.22
+    elif any(k in lo for k in ("uruk", "captain", "chieftain", "chief", "king", "lord", "master ")):
+        mul = 1.13
+    elif any(k in lo for k in ("large ", "mature ", "cave ", "veteran")):
+        mul = 1.09
+    if is_unique:
+        mul *= 1.10
+    return round(max(0.66, min(1.44, mul)), 2)
+
+
 def build_interactive_html(
     rows: list,
     manifest_creatures: list,
     thumbs_b64: dict,
+    masks_b64: dict,
     max_depth: int,
     embedded_inline: bool,
 ) -> str:
     by_id = {c["id"]: c for c in manifest_creatures}
 
-    # Build compact JSON datasets so 623 monsters + 60 models stay ~400 KB self-contained
     monsters_js = []
     model_usage = {}
+    n_unique = 0
     for m, cid, kw in rows:
         is_def = kw == "(default)"
         c = by_id[cid]
+        flags_set = set(m.get("flags", []))
+        is_u = "UNIQUE" in flags_set
+        if is_u:
+            n_unique += 1
+        fl_str = (
+            ("u" if is_u else "")
+            + ("m" if "ATTR_MULTI" in flags_set else "")
+            + ("c" if "ATTR_CLEAR" in flags_set else "")
+            + ("f" if "ATTR_FLICKER" in flags_set else "")
+            + ("i" if "INVISIBLE" in flags_set else "")
+        )
+        sc = compute_variant_scale(m["name"], is_u)
+        eff_h = int(round(c.get("target_height_cm", 175) * sc))
         monsters_js.append(
             {
                 "n": m["name"],
@@ -573,7 +691,10 @@ def build_interactive_html(
                 "d": m["depth"],
                 "c": cid,
                 "k": kw,
-                "h": c.get("target_height_cm", 175),
+                "h": eff_h,
+                "sc": sc,
+                "col": m.get("color", ""),
+                "fl": fl_str,
                 "def": 1 if is_def else 0,
             }
         )
@@ -600,6 +721,7 @@ def build_interactive_html(
         )
 
     n_default = sum(1 for r in monsters_js if r["def"])
+    n_models = len(models_js)
     scroller_css = "max-height: 760px; overflow-y: auto; padding-right: 4px;" if embedded_inline else ""
     standalone_css = (
         ""
@@ -620,8 +742,11 @@ def build_interactive_html(
             "monsters": monsters_js,
             "models": models_js,
             "thumbs": thumbs_b64,
+            "masks": masks_b64,
+            "colors": ANGBAND_COLORS,
             "maxDepth": max_depth,
             "defaultCount": n_default,
+            "uniqueCount": n_unique,
         },
         separators=(",", ":"),
     ).replace("</", "<\\/")
@@ -664,14 +789,22 @@ def build_interactive_html(
 section {{ margin-bottom: 14px; }}
 .depth-hdr {{ position: sticky; top: 0; z-index: 2; background: var(--background, #10131a); padding: 5px 0; margin: 0 0 8px 0; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--primary, #e5b567); display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border, #252a36); }}
 .cnt {{ font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--secondary, #252a36); color: var(--foreground, #ddd); }}
-.grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }}
+.grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; }}
 .card {{ position: relative; background: var(--card, #161a23); border: 1.5px solid var(--border, #292f3d); border-radius: var(--radius, 8px); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: border-color .12s; user-select: none; }}
+.card.unique {{ border-color: rgba(234, 179, 8, 0.45); }}
 .card:hover {{ border-color: var(--primary, #e5b567); }}
 .card.marked {{ border-color: var(--warning, #f59e0b); box-shadow: 0 0 0 1px var(--warning, #f59e0b) inset; }}
-.card img {{ width: 100%; height: 108px; object-fit: contain; background: var(--code-background, #10141d); display: block; }}
-.flag-pill {{ position: absolute; top: 5px; right: 5px; font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: var(--warning, #f59e0b); color: var(--primary-foreground, #111318); display: none; }}
+.card img {{ width: 100%; height: 110px; object-fit: contain; background: var(--code-background, #10141d); display: block; }}
+.flag-pill {{ position: absolute; top: 5px; right: 5px; font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: var(--warning, #f59e0b); color: var(--primary-foreground, #111318); display: none; z-index: 2; }}
 .card.marked .flag-pill {{ display: block; }}
-.depth-pill {{ position: absolute; top: 5px; left: 5px; font-size: 9.5px; font-family: var(--font-mono, monospace); padding: 1px 5px; border-radius: 4px; background: var(--popover, #121620); color: var(--foreground, #d6dce8); border: 1px solid var(--border, #2f3646); opacity: 0.9; }}
+.depth-pill {{ position: absolute; top: 5px; left: 5px; font-size: 9.5px; font-family: var(--font-mono, monospace); padding: 1px 5px; border-radius: 4px; background: var(--popover, #121620); color: var(--foreground, #d6dce8); border: 1px solid var(--border, #2f3646); opacity: 0.92; display: inline-flex; align-items: center; gap: 4px; }}
+.swatch {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.35); flex-shrink: 0; }}
+.fx-row {{ position: absolute; top: 88px; left: 5px; right: 5px; display: flex; gap: 3px; flex-wrap: nowrap; overflow: hidden; pointer-events: none; }}
+.fx {{ font-size: 8.5px; font-weight: 700; padding: 1px 4px; border-radius: 3px; letter-spacing: 0.03em; background: rgba(12,15,22,0.86); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; }}
+.fx.u {{ color: #fbbf24; border-color: rgba(251,191,36,0.55); }}
+.fx.m {{ color: #f472b6; border-color: rgba(244,114,182,0.55); }}
+.fx.c {{ color: #67e8f9; border-color: rgba(103,232,249,0.55); }}
+.fx.f {{ color: #fb923c; border-color: rgba(251,146,60,0.55); }}
 .meta {{ padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }}
 .mname {{ font-size: 11.5px; font-weight: 600; line-height: 1.22; word-break: break-word; }}
 .mbase {{ font-size: 10px; color: var(--muted-foreground, #9aa0ad); line-height: 1.25; }}
@@ -684,7 +817,7 @@ section {{ margin-bottom: 14px; }}
 <div class="topbar">
   <div class="stats" id="statsLine"></div>
   <div class="tabs">
-    <button class="btn" id="tabModels" data-view="models">All 60 3D Models</button>
+    <button class="btn" id="tabModels" data-view="models">All {n_models} 3D Models</button>
     <button class="btn active" id="tabDepths" data-view="depths">All Monsters by Depth (DL 0–{max_depth})</button>
   </div>
 </div>
@@ -721,6 +854,7 @@ const TIERS = [
   {{ id: "31-50", label: "DL 31–50", lo: 31, hi: 50 }},
   {{ id: "51-75", label: "DL 51–75", lo: 51, hi: 75 }},
   {{ id: "76-100", label: "DL 76–100", lo: 76, hi: 100 }},
+  {{ id: "unique", label: "Uniques (" + DATA.uniqueCount + ")" }},
   {{ id: "default", label: "Fallback Only (" + DATA.defaultCount + ")", warn: true }},
   {{ id: "marked", label: "Marked Only", warn: true }},
 ];
@@ -752,18 +886,148 @@ function esc(s) {{
   return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }}
 
+// Selective Angband variant preview compositor (mirrors UE 5.8 M_ABFP_CreatureTexturedMaster)
+const baseImgCache = new Map();
+const variantUrlCache = new Map();
+const workCanvas = document.createElement("canvas");
+const workCtx = workCanvas.getContext("2d", {{ willReadFrequently: true }});
+
+function loadImg(src) {{
+  return new Promise(resolve => {{
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = src;
+  }});
+}}
+
+async function getBasePixels(cid) {{
+  if (baseImgCache.has(cid)) return baseImgCache.get(cid);
+  const p = (async () => {{
+    const [rgbIm, maskIm] = await Promise.all([loadImg(DATA.thumbs[cid]), loadImg(DATA.masks[cid])]);
+    if (!rgbIm || !maskIm) return null;
+    const w = rgbIm.naturalWidth || 144, h = rgbIm.naturalHeight || 144;
+    workCanvas.width = w; workCanvas.height = h;
+    workCtx.drawImage(rgbIm, 0, 0, w, h);
+    const rgb = new Uint8ClampedArray(workCtx.getImageData(0, 0, w, h).data);
+    workCtx.clearRect(0, 0, w, h);
+    workCtx.drawImage(maskIm, 0, 0, w, h);
+    const mdata = workCtx.getImageData(0, 0, w, h).data;
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) mask[i] = mdata[i * 4];
+    return {{ w, h, rgb, mask }};
+  }})();
+  baseImgCache.set(cid, p);
+  return p;
+}}
+
+function hsvToRgb(h, s, v) {{
+  const i = Math.floor(h * 6), f = h * 6 - i;
+  const p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+  const m = i % 6;
+  const r = m === 0 ? v : m === 1 ? q : m === 2 ? p : m === 3 ? p : m === 4 ? t : v;
+  const g = m === 0 ? t : m === 1 ? v : m === 2 ? v : m === 3 ? q : m === 4 ? p : p;
+  const b = m === 0 ? p : m === 1 ? p : m === 2 ? t : m === 3 ? v : m === 4 ? v : q;
+  return [r * 255, g * 255, b * 255];
+}}
+
+async function renderVariantThumb(cid, colCode, fl) {{
+  const vkey = cid + "|" + colCode + "|" + fl;
+  if (variantUrlCache.has(vkey)) return variantUrlCache.get(vkey);
+  const target = DATA.colors[colCode];
+  const isMulti = fl.includes("m");
+  const isClear = fl.includes("c") || fl.includes("i");
+  const isUnique = fl.includes("u");
+  if (!target && !isMulti && !isClear && !isUnique) return DATA.thumbs[cid];
+  const base = await getBasePixels(cid);
+  if (!base) return DATA.thumbs[cid];
+
+  const {{ w, h, rgb, mask }} = base;
+  workCanvas.width = w; workCanvas.height = h;
+  const out = workCtx.createImageData(w, h);
+  const dst = out.data;
+  const tr = target ? target[0] : 255, tg = target ? target[1] : 255, tb = target ? target[2] : 255;
+  const tintAmt = isClear ? 0.54 : 0.82;
+
+  for (let y = 0; y < h; y++) {{
+    for (let x = 0; x < w; x++) {{
+      const pi = y * w + x;
+      const o = pi * 4;
+      let r = rgb[o], g = rgb[o + 1], b = rgb[o + 2];
+      const mk = mask[pi];
+      if (mk > 0) {{
+        // Edge detection for subtle Unique / Clear Fresnel rim preview
+        const isEdge = (x > 0 && mask[pi - 1] === 0) || (x + 1 < w && mask[pi + 1] === 0) ||
+                       (y > 0 && mask[pi - w] === 0) || (y + 1 < h && mask[pi + w] === 0);
+        if (mk >= 200 && (target || isMulti)) {{
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+          const k = Math.min(1.38, lum * 1.42 + 0.08);
+          let rr = tr, gg = tg, bb = tb;
+          if (isMulti) {{
+            const c = hsvToRgb(((x + y * 0.6) / (w * 1.25)) % 1.0, 0.85, 1.0);
+            rr = c[0]; gg = c[1]; bb = c[2];
+          }}
+          r = r * (1 - tintAmt) + rr * k * tintAmt;
+          g = g * (1 - tintAmt) + gg * k * tintAmt;
+          b = b * (1 - tintAmt) + bb * k * tintAmt;
+        }}
+        if (isClear) {{
+          r = r * 0.48 + 76; g = g * 0.56 + 112; b = b * 0.64 + 132;
+          if (isEdge) {{ r += 55; g += 95; b += 110; }}
+        }} else if (isUnique && isEdge) {{
+          r = r * 0.35 + 255 * 0.65; g = g * 0.35 + 206 * 0.65; b = b * 0.35 + 64 * 0.65;
+        }}
+      }}
+      dst[o] = r > 255 ? 255 : (r < 0 ? 0 : r);
+      dst[o + 1] = g > 255 ? 255 : (g < 0 ? 0 : g);
+      dst[o + 2] = b > 255 ? 255 : (b < 0 ? 0 : b);
+      dst[o + 3] = 255;
+    }}
+  }}
+  workCtx.putImageData(out, 0, 0);
+  const url = workCanvas.toDataURL("image/png");
+  variantUrlCache.set(vkey, url);
+  return url;
+}}
+
+let imgObserver = null;
+function hydrateVariantImages() {{
+  if (imgObserver) imgObserver.disconnect();
+  const imgs = Array.from(document.querySelectorAll("img[data-cid]"));
+  if (imgs.length === 0) return;
+  const applyOne = img => {{
+    const cid = img.dataset.cid, col = img.dataset.col || "", fl = img.dataset.fl || "";
+    renderVariantThumb(cid, col, fl).then(url => {{
+      if (img.isConnected) img.src = url;
+    }});
+  }};
+  if ("IntersectionObserver" in window) {{
+    imgObserver = new IntersectionObserver(entries => {{
+      for (const en of entries) {{
+        if (!en.isIntersecting) continue;
+        const im = en.target;
+        imgObserver.unobserve(im);
+        applyOne(im);
+      }}
+    }}, {{ root: document.getElementById("content"), rootMargin: "220px" }});
+    for (const im of imgs) imgObserver.observe(im);
+  }} else {{
+    for (const im of imgs) applyOne(im);
+  }}
+}}
+
 function updateStats() {{
   document.getElementById("statsLine").innerHTML =
     "<strong>" + DATA.monsters.length + "</strong> monsters (DL 0–" + DATA.maxDepth + ") · " +
     "<strong>" + DATA.models.length + "</strong> unique 3D models · " +
-    "<strong>" + DATA.defaultCount + "</strong> default fallback · Click any card to mark for improvement";
+    "<strong>" + DATA.defaultCount + "</strong> default fallback · Selective Angband palette + gear variants · Click to mark";
 }}
 
 function renderTierPills() {{
   const el = document.getElementById("tierPills");
   if (currentView === "models") {{
     const opts = [
-      {{ id: "all", label: "All 60 Models" }},
+      {{ id: "all", label: "All " + DATA.models.length + " Models" }},
       {{ id: "used", label: "Active Models" }},
       {{ id: "marked", label: "Marked Only", warn: true }},
     ];
@@ -831,12 +1095,12 @@ function renderContent() {{
     return;
   }}
 
-  // By-depth view
   const tierObj = TIERS.find(t => t.id === currentTier);
   const filtered = DATA.monsters.filter(m => {{
     const key = "mon:" + m.d + ":" + m.n;
     if (currentTier === "marked" && !marked.has(key)) return false;
     if (currentTier === "default" && !m.def) return false;
+    if (currentTier === "unique" && !m.fl.includes("u")) return false;
     if (tierObj && tierObj.lo !== undefined && (m.d < tierObj.lo || m.d > tierObj.hi)) return false;
     if (!q) return true;
     return m.n.toLowerCase().includes(q) || m.b.toLowerCase().includes(q) || m.c.toLowerCase().includes(q) || m.k.toLowerCase().includes(q);
@@ -859,15 +1123,26 @@ function renderContent() {{
     const cards = list.map(m => {{
       const key = "mon:" + m.d + ":" + m.n;
       const isMarked = marked.has(key);
+      const isU = m.fl.includes("u");
       const label = m.n + " (DL" + m.d + ", model: " + m.c + ")";
       const badgeCls = m.def ? "badge warn" : "badge";
-      return '<div class="card ' + (isMarked ? "marked" : "") + '" data-key="' + esc(key) + '" data-label="' + esc(label) + '">' +
-        '<span class="depth-pill">DL' + m.d + '</span>' +
+      const rgb = DATA.colors[m.col];
+      const swStyle = rgb ? ('background:rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')') : 'background:#888';
+      let fxHtml = "";
+      if (isU) fxHtml += '<span class="fx u">★ UNIQUE</span>';
+      if (m.fl.includes("m")) fxHtml += '<span class="fx m">MULTI</span>';
+      if (m.fl.includes("c")) fxHtml += '<span class="fx c">CLEAR</span>';
+      else if (m.fl.includes("i")) fxHtml += '<span class="fx c">INVIS</span>';
+      if (m.fl.includes("f")) fxHtml += '<span class="fx f">FLICKER</span>';
+      const scTxt = m.sc !== 1 ? (' · ' + m.sc + '×') : '';
+      return '<div class="card ' + (isU ? "unique " : "") + (isMarked ? "marked" : "") + '" data-key="' + esc(key) + '" data-label="' + esc(label) + '">' +
+        '<span class="depth-pill"><span class="swatch" style="' + swStyle + '"></span>DL' + m.d + '</span>' +
         '<span class="flag-pill">IMPROVE</span>' +
-        '<img src="' + DATA.thumbs[m.c] + '" alt="' + esc(m.c) + '" loading="lazy" />' +
+        (fxHtml ? '<div class="fx-row">' + fxHtml + '</div>' : '') +
+        '<img src="' + DATA.thumbs[m.c] + '" data-cid="' + esc(m.c) + '" data-col="' + esc(m.col) + '" data-fl="' + esc(m.fl) + '" alt="' + esc(m.n) + '" loading="lazy" />' +
         '<div class="meta">' +
           '<div class="mname">' + esc(m.n) + '</div>' +
-          '<div class="mbase">' + esc(m.b) + ' · ' + m.h + 'cm</div>' +
+          '<div class="mbase">' + esc(m.b) + ' · ' + m.h + 'cm' + scTxt + '</div>' +
           '<div class="' + badgeCls + '" title="' + esc(m.c + " (" + m.k + ")") + '">' + esc(m.c) + ' <span class="kw">(' + esc(m.k) + ')</span></div>' +
         '</div></div>';
     }}).join("");
@@ -875,6 +1150,7 @@ function renderContent() {{
   }}).join("");
 
   container.innerHTML = sections;
+  hydrateVariantImages();
 }}
 
 document.getElementById("tabModels").addEventListener("click", () => {{
@@ -998,11 +1274,15 @@ def main():
         if line.startswith("name:"):
             if cur:
                 monsters.append(cur)
-            cur = {"name": line.split(":", 1)[1].strip(), "base": "", "depth": 999}
+            cur = {"name": line.split(":", 1)[1].strip(), "base": "", "depth": 999, "color": "", "flags": []}
         elif line.startswith("base:"):
             cur["base"] = line.split(":", 1)[1].strip()
         elif line.startswith("depth:"):
             cur["depth"] = int(line.split(":", 1)[1].strip())
+        elif line.startswith("color:"):
+            cur["color"] = line.split(":", 1)[1].strip()
+        elif line.startswith("flags:"):
+            cur["flags"].extend(x.strip() for x in line.split(":", 1)[1].split("|") if x.strip())
     if cur:
         monsters.append(cur)
 
@@ -1037,8 +1317,10 @@ def main():
     thumb_dir = Path(args.thumb_dir).resolve()
     thumb_dir.mkdir(parents=True, exist_ok=True)
     draco_cache = Path("/tmp/abfp_draco_decoded")
+    merger_mtime = (repo_root / "tools" / "merge-kaykit-glb.py").stat().st_mtime
 
     thumbs_b64 = {}
+    masks_b64 = {}
     for cid in sorted(needed_ids):
         c = by_id[cid]
         src = raw_root / c["dest"]
@@ -1046,21 +1328,24 @@ def main():
         if c.get("merge_kaykit_body"):
             merged = draco_cache / f"{cid}_unified.glb"
             draco_cache.mkdir(parents=True, exist_ok=True)
-            if not merged.is_file() or merged.stat().st_mtime < src.stat().st_mtime:
+            if not merged.is_file() or merged.stat().st_mtime < max(src.stat().st_mtime, merger_mtime):
                 merge_fn(src, merged)
             render_src = merged
         else:
             render_src = maybe_decode_draco(src, draco_cache, cid)
         png_path = thumb_dir / f"{cid}.png"
-        if not (args.reuse_thumbs and png_path.is_file()):
-            render_mesh_thumbnail(render_src, png_path, c, size=args.thumb_size)
+        mask_path = thumb_dir / f"{cid}_mask.png"
+        if not (args.reuse_thumbs and png_path.is_file() and mask_path.is_file()):
+            render_mesh_thumbnail(render_src, png_path, c, size=args.thumb_size, out_mask_png=mask_path)
         thumbs_b64[cid] = "data:image/png;base64," + base64.b64encode(png_path.read_bytes()).decode("ascii")
+        masks_b64[cid] = "data:image/png;base64," + base64.b64encode(mask_path.read_bytes()).decode("ascii")
         print(f"Rendered {cid:28s} -> {png_path.name}")
 
     html_doc = build_interactive_html(
         rows=rows,
         manifest_creatures=manifest_creatures,
         thumbs_b64=thumbs_b64,
+        masks_b64=masks_b64,
         max_depth=args.max_depth,
         embedded_inline=args.inline_mode,
     )

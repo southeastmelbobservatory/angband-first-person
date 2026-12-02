@@ -38,12 +38,22 @@ def test_visual_catalog_auditor() -> None:
     assert vis.creatures_seen["rattlesnake"]["is_default"] is False
     assert vis.creatures_seen["rattlesnake"]["resolved_mesh"] == "abfp_cobra"
 
+    vis.audit_creature("small kobold", 30, depth=1, turn=108)
+    assert vis.creatures_seen["small kobold"]["resolved_mesh"] == "abfp_kobold"
     vis.audit_creature("kobold archer", 79, depth=4, turn=110)
-    assert vis.creatures_seen["kobold archer"]["resolved_mesh"] == "quaternius_orc"
+    assert vis.creatures_seen["kobold archer"]["resolved_mesh"] == "abfp_kobold_archer"
     vis.audit_creature("kobold shaman", 69, depth=3, turn=115)
-    assert vis.creatures_seen["kobold shaman"]["resolved_mesh"] == "quaternius_orc"
+    assert vis.creatures_seen["kobold shaman"]["resolved_mesh"] == "abfp_kobold_shaman"
     vis.audit_creature("orc shaman", 120, depth=9, turn=116)
-    assert vis.creatures_seen["orc shaman"]["resolved_mesh"] == "quaternius_orc"
+    assert vis.creatures_seen["orc shaman"]["resolved_mesh"] == "abfp_kobold_shaman"
+    vis.audit_creature("uruk", 150, depth=16, turn=117)
+    assert vis.creatures_seen["uruk"]["resolved_mesh"] == "abfp_uruk_captain"
+    vis.audit_creature("apprentice", 42, depth=2, turn=118)
+    assert vis.creatures_seen["apprentice"]["resolved_mesh"] == "abfp_apprentice"
+    vis.audit_creature("priest", 95, depth=12, turn=119)
+    assert vis.creatures_seen["priest"]["resolved_mesh"] == "abfp_priest"
+    vis.audit_creature("sorcerer", 220, depth=40, turn=120)
+    assert vis.creatures_seen["sorcerer"]["resolved_mesh"] == "abfp_sorcerer"
     assert not any(f.code == "CREATURE_KEYWORD_COLLISION" for f in findings.values())
 
     # Flying species now match bFloatingSpecies

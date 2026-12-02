@@ -253,7 +253,8 @@ void AABFPCreatureActor::RefreshContactShadowSize()
     }
 
     /* Plane basic shape is 100x100cm; soft radial fade peaks near center, so ~1.25x footprint looks grounded. */
-    BaseShadowScale = FMath::Clamp((FootprintDiameter * 1.22f) / 100.0f, 0.72f, 2.85f);
+    const float VariantHoriz = FMath::Max(VariantScaleMul.X, VariantScaleMul.Y);
+    BaseShadowScale = FMath::Clamp((FootprintDiameter * VariantHoriz * 1.22f) / 100.0f, 0.72f, 2.95f);
     if (bFloatingSpecies)
     {
         BaseShadowScale *= 0.84f;
@@ -271,13 +272,13 @@ void AABFPCreatureActor::SetIdleAnimationActive(bool bActive)
         {
             SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation);
             SkeletalMeshComp->SetRelativeRotation(BaseSkeletalRotation);
-            SkeletalMeshComp->SetRelativeScale3D(BaseSkeletalScale);
+            SkeletalMeshComp->SetRelativeScale3D(BaseSkeletalScale * VariantScaleMul);
         }
         else if (bUsingCustomVisual && CustomStaticMeshComp)
         {
             CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation);
             CustomStaticMeshComp->SetRelativeRotation(BaseCustomRotation);
-            CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale);
+            CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale * VariantScaleMul);
         }
     }
     RefreshTickState();
@@ -312,13 +313,107 @@ namespace
         /* Native +Z forward in glTF -> UE +Y -> -90 deg Yaw faces UE +X. */
         return FRotator(0.0f, -90.0f, 0.0f);
     }
+
+    FLinearColor AngbandColorFromAttr(int32 Attr)
+    {
+        /* Authoritative Angband 4.2.6 angband_color_table (z-color.c), sRGB -> linear. */
+        static const FColor Table[29] = {
+            FColor(38,  38,  44),  /*  0 COLOUR_DARK (deep charcoal so it stays legible) */
+            FColor(238, 240, 246), /*  1 COLOUR_WHITE */
+            FColor(132, 138, 148), /*  2 COLOUR_SLATE */
+            FColor(255, 132, 18),  /*  3 COLOUR_ORANGE */
+            FColor(198, 28,  24),  /*  4 COLOUR_RED */
+            FColor(28,  146, 68),  /*  5 COLOUR_GREEN */
+            FColor(36,  92,  235), /*  6 COLOUR_BLUE */
+            FColor(136, 78,  34),  /*  7 COLOUR_UMBER */
+            FColor(88,  92,  102), /*  8 COLOUR_L_DARK */
+            FColor(196, 200, 208), /*  9 COLOUR_L_WHITE */
+            FColor(218, 56,  224), /* 10 COLOUR_L_PURPLE */
+            FColor(246, 222, 34),  /* 11 COLOUR_YELLOW */
+            FColor(255, 76,  68),  /* 12 COLOUR_L_RED */
+            FColor(56,  226, 74),  /* 13 COLOUR_L_GREEN */
+            FColor(52,  212, 244), /* 14 COLOUR_L_BLUE */
+            FColor(194, 132, 74),  /* 15 COLOUR_L_UMBER */
+            FColor(148, 32,  162), /* 16 COLOUR_PURPLE */
+            FColor(144, 58,  248), /* 17 COLOUR_VIOLET */
+            FColor(22,  166, 166), /* 18 COLOUR_TEAL */
+            FColor(116, 114, 56),  /* 19 COLOUR_MUD */
+            FColor(252, 242, 146), /* 20 COLOUR_L_YELLOW */
+            FColor(240, 38,  166), /* 21 COLOUR_MAGENTA */
+            FColor(54,  236, 212), /* 22 COLOUR_L_TEAL */
+            FColor(184, 168, 255), /* 23 COLOUR_L_VIOLET */
+            FColor(255, 132, 148), /* 24 COLOUR_L_PINK */
+            FColor(186, 180, 28),  /* 25 COLOUR_MUSTARD */
+            FColor(156, 188, 208), /* 26 COLOUR_BLUE_SLATE */
+            FColor(34,  174, 255), /* 27 COLOUR_DEEP_L_BLUE */
+            FColor(58,  60,  68),  /* 28 COLOUR_SHADE */
+        };
+        const int32 Clamped = FMath::Clamp(Attr, 0, 28);
+        return FLinearColor::FromSRGBColor(Table[Clamped]);
+    }
+
+    int32 InferAttrFromMonsterName(const FString& Lower)
+    {
+        if (Lower.Contains(TEXT("crimson")) || Lower.Contains(TEXT("fire")) || Lower.Contains(TEXT("red")) || Lower.Contains(TEXT("blood")) || Lower.Contains(TEXT("hell"))) return 4;
+        if (Lower.Contains(TEXT("blue")) || Lower.Contains(TEXT("water")) || Lower.Contains(TEXT("frost")) || Lower.Contains(TEXT("cold")) || Lower.Contains(TEXT("storm")) || Lower.Contains(TEXT("uruk"))) return 6;
+        if (Lower.Contains(TEXT("green")) || Lower.Contains(TEXT("forest")) || Lower.Contains(TEXT("acid")) || Lower.Contains(TEXT("poison")) || Lower.Contains(TEXT("venom"))) return 5;
+        if (Lower.Contains(TEXT("white")) || Lower.Contains(TEXT("snow")) || Lower.Contains(TEXT("ice")) || Lower.Contains(TEXT("silver")) || Lower.Contains(TEXT("clear")) || Lower.Contains(TEXT("ghost"))) return 1;
+        if (Lower.Contains(TEXT("black")) || Lower.Contains(TEXT("dark")) || Lower.Contains(TEXT("shadow")) || Lower.Contains(TEXT("night"))) return 8;
+        if (Lower.Contains(TEXT("gold")) || Lower.Contains(TEXT("yellow")) || Lower.Contains(TEXT("light")) || Lower.Contains(TEXT("sun"))) return 11;
+        if (Lower.Contains(TEXT("orange")) || Lower.Contains(TEXT("copper")) || Lower.Contains(TEXT("bronze")) || Lower.Contains(TEXT("amber"))) return 3;
+        if (Lower.Contains(TEXT("purple")) || Lower.Contains(TEXT("violet")) || Lower.Contains(TEXT("amethyst")) || Lower.Contains(TEXT("chaos")) || Lower.Contains(TEXT("nexus")) || Lower.Contains(TEXT("plasma")) || Lower.Contains(TEXT("witch")) || Lower.Contains(TEXT("necromancer"))) return 17;
+        if (Lower.Contains(TEXT("brown")) || Lower.Contains(TEXT("umber")) || Lower.Contains(TEXT("ochre")) || Lower.Contains(TEXT("clay")) || Lower.Contains(TEXT("earth")) || Lower.Contains(TEXT("wood"))) return 15;
+        if (Lower.Contains(TEXT("grey")) || Lower.Contains(TEXT("gray")) || Lower.Contains(TEXT("stone")) || Lower.Contains(TEXT("iron")) || Lower.Contains(TEXT("steel")) || Lower.Contains(TEXT("slate")) || Lower.Contains(TEXT("mithril"))) return 2;
+        return -1;
+    }
+
+    FVector ComputeVariantScaleMul(const FString& Lower, bool bUnique)
+    {
+        FVector Mul(1.0f, 1.0f, 1.0f);
+        if (Lower.Contains(TEXT("small ")) || Lower.Contains(TEXT("baby ")) ||
+            Lower.Contains(TEXT("little ")) || Lower.Contains(TEXT("scruffy ")) || Lower.Contains(TEXT("tiny ")))
+        {
+            Mul = FVector(0.76f, 0.76f, 0.74f);
+        }
+        else if (Lower.Contains(TEXT("young ")) || Lower.Contains(TEXT("novice ")) ||
+                 Lower.Contains(TEXT("apprentice")) || Lower.Contains(TEXT("acolyte")) ||
+                 Lower.Contains(TEXT("filthy ")) || Lower.Contains(TEXT("pitiful")))
+        {
+            Mul = FVector(0.88f, 0.88f, 0.88f);
+        }
+        else if (Lower.Contains(TEXT("ancient ")) || Lower.Contains(TEXT("great ")) ||
+                 Lower.Contains(TEXT("greater ")) || Lower.Contains(TEXT("elder ")) ||
+                 Lower.Contains(TEXT("grand master")) || Lower.Contains(TEXT("archlich")) || Lower.Contains(TEXT("wyrm")))
+        {
+            Mul = FVector(1.20f, 1.22f, 1.24f);
+        }
+        else if (Lower.Contains(TEXT("uruk")) || Lower.Contains(TEXT("captain")) ||
+                 Lower.Contains(TEXT("chieftain")) || Lower.Contains(TEXT("chief")) ||
+                 Lower.Contains(TEXT("king")) || Lower.Contains(TEXT("lord")) || Lower.Contains(TEXT("master ")))
+        {
+            Mul = FVector(1.12f, 1.15f, 1.12f);
+        }
+        else if (Lower.Contains(TEXT("large ")) || Lower.Contains(TEXT("mature ")) ||
+                 Lower.Contains(TEXT("cave ")) || Lower.Contains(TEXT("veteran")))
+        {
+            Mul = FVector(1.09f, 1.11f, 1.07f);
+        }
+        if (bUnique)
+        {
+            Mul *= 1.10f;
+        }
+        Mul.X = FMath::Clamp(Mul.X, 0.66f, 1.44f);
+        Mul.Y = FMath::Clamp(Mul.Y, 0.66f, 1.44f);
+        Mul.Z = FMath::Clamp(Mul.Z, 0.66f, 1.44f);
+        return Mul;
+    }
 }
 
 void AABFPCreatureActor::RefreshTickState()
 {
     const bool bHealthBarVisible = HealthBarBg && HealthBarBg->IsVisible();
     const bool bNeedIdleCustom = bUsingCustomVisual && bIdleAnimActive &&
-        (!bUsingSkeletalVisual || bFloatingSpecies);
+        (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss);
     const bool bNeedTick = !bUsingCustomVisual || bNeedIdleCustom || bInterpolating || bTurning || bDying ||
         DamageFlashSeconds > 0.0f || AttackLungeSeconds > 0.0f || bHealthBarVisible;
     SetActorTickEnabled(bNeedTick);
@@ -330,6 +425,9 @@ void AABFPCreatureActor::ApplyVisualEntry(const FABFPCreatureVisualEntry* Entry)
     ActiveDeathMontage = nullptr;
     ActiveHitSound = nullptr;
     ActiveDeathSound = nullptr;
+    VariantDynamicMaterials.Reset();
+    AppliedVariantId = INDEX_NONE;
+    AppliedVariantName.Reset();
 
     if (!Entry)
     {
@@ -459,8 +557,121 @@ void AABFPCreatureActor::UpdateEntityState(const FABFPEntity& Entity)
     CurrentHitPoints = Entity.HitPoints;
     MaxHitPoints = Entity.MaxHitPoints;
     SetCreatureAppearance(Entity.Name, Entity.KindId);
+    ApplyVariantMetadata(Entity.Name, Entity.VariantId, Entity.CategoryId);
     UpdateHealthBar();
     OnCreatureConfigured(Entity);
+}
+
+void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 VariantId, int32 CategoryId)
+{
+    if (AppliedVariantId == VariantId && AppliedVariantName == Name)
+    {
+        return;
+    }
+    AppliedVariantId = VariantId;
+    AppliedVariantName = Name;
+
+    const FString Lower = Name.ToLower();
+    int32 Attr = -1;
+    bIsUniqueBoss = false;
+    bAttrMulti = false;
+    bAttrClear = false;
+    bAttrFlicker = false;
+    bAttrInvisible = false;
+
+    if (VariantId != 0)
+    {
+        const int32 EncodedAttr = (VariantId & 0xFF);
+        if (EncodedAttr > 0)
+        {
+            Attr = EncodedAttr - 1;
+        }
+        bIsUniqueBoss = (VariantId & (1 << 8)) != 0;
+        bAttrMulti = (VariantId & (1 << 9)) != 0;
+        bAttrClear = (VariantId & (1 << 10)) != 0;
+        bAttrFlicker = (VariantId & (1 << 11)) != 0;
+        bAttrInvisible = (VariantId & (1 << 12)) != 0;
+    }
+    else
+    {
+        /* Legacy fallback when running against an older host binary before rebuild. */
+        Attr = InferAttrFromMonsterName(Lower);
+        bAttrMulti = Lower.Contains(TEXT("multi-hued")) || Lower.Contains(TEXT("shimmering"));
+        bAttrClear = Lower.Contains(TEXT("clear "));
+        bAttrInvisible = Lower.Contains(TEXT("invisible")) || Lower.Contains(TEXT("ghost")) || Lower.Contains(TEXT("phantom"));
+        bAttrFlicker = Lower.Contains(TEXT("chaos")) || Lower.Contains(TEXT("nexus")) || Lower.Contains(TEXT("illusionist"));
+    }
+
+    bVariantHasTint = (Attr >= 0) || bAttrMulti;
+    VariantTintColor = (Attr >= 0) ? AngbandColorFromAttr(Attr) : FLinearColor::White;
+    VariantScaleMul = ComputeVariantScaleMul(Lower, bIsUniqueBoss);
+
+    if (bIsUniqueBoss)
+    {
+        BaseRimColor = FLinearColor(1.0f, 0.78f, 0.22f, 1.0f);
+        BaseRimStrength = 0.56f;
+    }
+    else if (bAttrClear || bAttrInvisible)
+    {
+        BaseRimColor = FLinearColor(0.45f, 0.88f, 1.0f, 1.0f);
+        BaseRimStrength = 0.78f;
+    }
+    else if (bAttrFlicker)
+    {
+        BaseRimColor = VariantTintColor * 1.35f;
+        BaseRimStrength = 0.48f;
+    }
+    else
+    {
+        BaseRimColor = FLinearColor(
+            FMath::Clamp(VariantTintColor.R * 0.45f + 0.14f, 0.0f, 1.0f),
+            FMath::Clamp(VariantTintColor.G * 0.45f + 0.12f, 0.0f, 1.0f),
+            FMath::Clamp(VariantTintColor.B * 0.45f + 0.10f, 0.0f, 1.0f),
+            1.0f);
+        BaseRimStrength = 0.14f;
+    }
+
+    if (bUsingCustomVisual)
+    {
+        UMeshComponent* ActiveMesh = bUsingSkeletalVisual
+            ? static_cast<UMeshComponent*>(SkeletalMeshComp.Get())
+            : static_cast<UMeshComponent*>(CustomStaticMeshComp.Get());
+        if (ActiveMesh)
+        {
+            const FVector BaseScale = bUsingSkeletalVisual ? BaseSkeletalScale : BaseCustomScale;
+            ActiveMesh->SetRelativeScale3D(BaseScale * VariantScaleMul);
+
+            if (VariantDynamicMaterials.Num() == 0)
+            {
+                const int32 NumMats = ActiveMesh->GetNumMaterials();
+                for (int32 SlotIdx = 0; SlotIdx < NumMats; ++SlotIdx)
+                {
+                    if (UMaterialInstanceDynamic* DMI = ActiveMesh->CreateAndSetMaterialInstanceDynamic(SlotIdx))
+                    {
+                        VariantDynamicMaterials.Add(DMI);
+                    }
+                }
+            }
+
+            const float TintAmt = bVariantHasTint ? (bAttrClear ? 0.52f : 0.82f) : 0.0f;
+            for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
+            {
+                if (!DMI) continue;
+                DMI->SetVectorParameterValue(TEXT("VariantTint"), VariantTintColor);
+                DMI->SetScalarParameterValue(TEXT("TintStrength"), TintAmt);
+                DMI->SetVectorParameterValue(TEXT("RimColor"), BaseRimColor);
+                DMI->SetScalarParameterValue(TEXT("RimStrength"), BaseRimStrength);
+            }
+        }
+        RefreshContactShadowSize();
+    }
+    else if (bVariantHasTint && CreatureMaterial)
+    {
+        BaseColor = VariantTintColor;
+        CreatureMaterial->SetVectorParameterValue(TEXT("Color"), BaseColor);
+    }
+
+    RefreshTickState();
 }
 
 void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId)
@@ -775,19 +986,63 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             const FRotator ComposedRot = (RotDelta.Quaternion() * BaseSkeletalRotation.Quaternion()).Rotator();
             SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation + Offset);
             SkeletalMeshComp->SetRelativeRotation(ComposedRot);
-            SkeletalMeshComp->SetRelativeScale3D(BaseSkeletalScale * ScaleMul);
+            SkeletalMeshComp->SetRelativeScale3D(BaseSkeletalScale * VariantScaleMul * ScaleMul);
         }
         else if (CustomStaticMeshComp)
         {
             const FRotator ComposedRot = (RotDelta.Quaternion() * BaseCustomRotation.Quaternion()).Rotator();
             CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation + Offset);
             CustomStaticMeshComp->SetRelativeRotation(ComposedRot);
-            CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale * ScaleMul);
+            CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale * VariantScaleMul * ScaleMul);
         }
 
-        const bool bNeedIdleCustom = bIdleAnimActive && (!bUsingSkeletalVisual || bFloatingSpecies);
+        if (VariantDynamicMaterials.Num() > 0 &&
+            (bAttrMulti || bAttrFlicker || bIsUniqueBoss || HitAlpha > 0.001f || bCustomRimDirty))
+        {
+            FLinearColor DynTint = VariantTintColor;
+            FLinearColor DynRim = BaseRimColor;
+            float DynRimStr = BaseRimStrength;
+
+            if (bAttrMulti)
+            {
+                const uint8 HueByte = static_cast<uint8>(FMath::Fmod(Phase * 52.0f, 255.0f));
+                DynTint = FLinearColor::MakeFromHSV8(HueByte, 232, 245);
+                DynRim = DynTint * 1.25f;
+                DynRimStr = 0.42f;
+            }
+            else if (bAttrFlicker || bIsUniqueBoss)
+            {
+                const float Pulse = 0.75f + 0.35f * FMath::Sin(Phase * (bAttrFlicker ? 6.5f : 2.6f));
+                DynRimStr = BaseRimStrength * Pulse;
+            }
+
+            if (HitAlpha > 0.001f)
+            {
+                DynRim = FLinearColor(1.0f, 0.14f, 0.06f, 1.0f);
+                DynRimStr = FMath::Max(DynRimStr, 1.65f * HitAlpha);
+                bCustomRimDirty = true;
+            }
+            else
+            {
+                bCustomRimDirty = false;
+            }
+
+            for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
+            {
+                if (!DMI) continue;
+                if (bAttrMulti)
+                {
+                    DMI->SetVectorParameterValue(TEXT("VariantTint"), DynTint);
+                }
+                DMI->SetVectorParameterValue(TEXT("RimColor"), DynRim);
+                DMI->SetScalarParameterValue(TEXT("RimStrength"), DynRimStr);
+            }
+        }
+
+        const bool bNeedIdleCustom = bIdleAnimActive &&
+            (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss);
         if (!bNeedIdleCustom && DamageFlashSeconds <= 0.0f && AttackLungeSeconds <= 0.0f &&
-            !bInterpolating && !bTurning && !(HealthBarBg && HealthBarBg->IsVisible()))
+            !bCustomRimDirty && !bInterpolating && !bTurning && !(HealthBarBg && HealthBarBg->IsVisible()))
         {
             SetActorTickEnabled(false);
         }

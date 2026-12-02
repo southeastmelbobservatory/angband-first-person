@@ -595,6 +595,72 @@
   ],
   "creatures": [
     {
+      "id": "abfp_skeleton_archer",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_skeleton_archer.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_skeleton_archer",
+      "rigged": false,
+      "target_height_cm": 176,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.25,
+        0.5,
+        0.375,
+        0.75
+      ],
+      "hit_sound": "sfx_hit_bone",
+      "death_sound": "sfx_death_bone",
+      "keywords": [
+        "skeleton archer",
+        "skeletal archer",
+        "bone archer"
+      ]
+    },
+    {
+      "id": "abfp_lich",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_lich.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_lich",
+      "rigged": false,
+      "target_height_cm": 192,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.25,
+        0.5,
+        0.375,
+        0.75
+      ],
+      "hit_sound": "sfx_hit_bone",
+      "death_sound": "sfx_death_bone",
+      "keywords": [
+        "lich",
+        "demilich",
+        "archlich",
+        "necromancer",
+        "wraith",
+        "ringwraith",
+        "nazgul",
+        "nazg\u00fbl",
+        "witch-king",
+        "feagwath",
+        "kham\u00fbl",
+        "khamul",
+        "undead sorcerer",
+        "death knight",
+        "dreadlord"
+      ]
+    },
+    {
       "id": "kaykit_skeleton_warrior",
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Warrior.glb",
       "dest": "creatures/Skeleton_Warrior.glb",
@@ -619,6 +685,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.25,
+        0.5,
+        0.375,
+        0.75
       ]
     },
     {
@@ -628,24 +700,14 @@
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonMage",
       "rigged": false,
       "keywords": [
-        "wraith",
         "ghost",
-        "lich",
-        "necromancer",
         "spectre",
         "soul",
         "banshee",
         "revenant",
-        "draugr",
-        "nazg\u00fbl",
-        "nazgul",
-        "ringwraith",
-        "death knight",
-        "dreadmaster",
-        "dracolich",
-        "kham\u00fbl",
-        "khamul",
-        "witch-king"
+        "spirit",
+        "shadow",
+        "wight"
       ],
       "scale": [
         1.0,
@@ -662,6 +724,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.25,
+        0.5,
+        0.375,
+        0.75
       ]
     },
     {
@@ -690,6 +758,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.25,
+        0.5,
+        0.375,
+        0.75
       ]
     },
     {
@@ -702,8 +776,8 @@
         "vampire",
         "phantom",
         "shade",
-        "shadow",
-        "poltergeist"
+        "poltergeist",
+        "nightwalker"
       ],
       "scale": [
         1.0,
@@ -720,6 +794,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.25,
+        0.5,
+        0.375,
+        0.75
       ]
     },
     {
@@ -754,6 +834,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -779,6 +865,56 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "abfp_vortex",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_vortex.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_vortex",
+      "rigged": false,
+      "target_height_cm": 175,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "fallback_color": [
+        0.55,
+        0.78,
+        0.96
+      ],
+      "fallback_roughness": 0.25,
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_magic",
+      "death_sound": "sfx_death_magic",
+      "keywords": [
+        "vortex",
+        "shardstorm",
+        "will o' the wisp",
+        "wisp",
+        "invisible stalker",
+        "elemental",
+        "air spirit",
+        "water spirit",
+        "fire spirit",
+        "earth spirit",
+        "vargo",
+        "waldern",
+        "quaker",
+        "ariel"
       ]
     },
     {
@@ -790,7 +926,9 @@
       "keywords": [
         "eye",
         "eyeball",
-        "beholder"
+        "beholder",
+        "spectator",
+        "gauth"
       ],
       "scale": [
         1.0,
@@ -810,6 +948,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -837,6 +981,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -849,7 +999,8 @@
         "mold",
         "fungus",
         "lichen",
-        "spores"
+        "spores",
+        "moss"
       ],
       "scale": [
         1.0,
@@ -864,6 +1015,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -890,6 +1047,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -916,6 +1079,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -927,6 +1096,7 @@
       "keywords": [
         "worm mass",
         "worm",
+        "wereworm",
         "grub",
         "leech"
       ],
@@ -943,6 +1113,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -973,6 +1149,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -998,6 +1180,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1013,9 +1201,7 @@
         "icky",
         "blob",
         "amoeba",
-        "pudding",
-        "vortex",
-        "nruling"
+        "pudding"
       ],
       "scale": [
         1.0,
@@ -1030,6 +1216,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1056,6 +1248,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1076,7 +1274,8 @@
         "naga",
         "viper",
         "serpent",
-        "rattlesnake"
+        "rattlesnake",
+        "gorgon"
       ],
       "scale": [
         1.0,
@@ -1091,6 +1290,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1107,15 +1312,8 @@
         "bee",
         "fly",
         "dragon fly",
-        "mosquito",
-        "dragonfly",
-        "moth",
-        "insect",
-        "midge",
-        "stirge",
-        "locust",
-        "mantis",
-        "scorpion"
+        "firefly",
+        "mosquito"
       ],
       "scale": [
         0.95,
@@ -1141,6 +1339,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1175,6 +1379,12 @@
         0,
         0,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1209,6 +1419,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1241,6 +1457,12 @@
         0,
         90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1274,6 +1496,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1313,6 +1541,12 @@
         0,
         90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1352,6 +1586,12 @@
         0,
         90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1390,6 +1630,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1406,7 +1652,8 @@
         "tarantula",
         "widow",
         "spinner",
-        "weaver"
+        "weaver",
+        "scorpion"
       ],
       "scale": [
         1.0,
@@ -1421,6 +1668,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1431,6 +1684,7 @@
       "rigged": true,
       "keywords": [
         "bat",
+        "doombat",
         "bird",
         "harpy"
       ],
@@ -1452,6 +1706,12 @@
         0,
         90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1479,6 +1739,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1513,6 +1779,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1545,6 +1817,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1570,6 +1848,162 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "abfp_kobold_shaman",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_kobold_shaman.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_kobold_shaman",
+      "rigged": false,
+      "target_height_cm": 152,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "kobold shaman",
+        "orc shaman",
+        "ogre shaman",
+        "troll shaman",
+        "shaman"
+      ]
+    },
+    {
+      "id": "abfp_kobold_archer",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_kobold_archer.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_kobold_archer",
+      "rigged": false,
+      "target_height_cm": 146,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "kobold archer",
+        "orc archer",
+        "orc tracker",
+        "goblin archer"
+      ]
+    },
+    {
+      "id": "abfp_uruk_captain",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_uruk_captain.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_uruk_captain",
+      "rigged": false,
+      "target_height_cm": 194,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "uruk",
+        "black orc",
+        "orc captain",
+        "orc lord",
+        "shagrat",
+        "gorbag",
+        "bolg",
+        "azog",
+        "ugl\u00fak",
+        "ugluk",
+        "lugdush",
+        "golfimbul",
+        "mughash"
+      ]
+    },
+    {
+      "id": "abfp_kobold",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_kobold.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_kobold",
+      "rigged": false,
+      "target_height_cm": 122,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "kobold",
+        "goblin"
+      ]
+    },
+    {
+      "id": "abfp_yeek",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_yeek.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_yeek",
+      "rigged": false,
+      "target_height_cm": 112,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "yeek",
+        "boldor",
+        "orfax",
+        "sm\u00e9agol",
+        "smeagol",
+        "gollum"
       ]
     },
     {
@@ -1580,26 +2014,12 @@
       "rigged": true,
       "keywords": [
         "orc",
-        "goblin",
-        "kobold",
         "snaga",
-        "uruk",
-        "yeek",
-        "boldor",
-        "orfax",
-        "bolg",
-        "azog",
-        "ufthak",
-        "ulfast",
         "lagduf",
         "grishn\u00e1kh",
         "grishnakh",
-        "golfimbul",
-        "shagrat",
-        "gorbag",
-        "ugl\u00fak",
-        "ugluk",
-        "mauhur"
+        "ufthak",
+        "half-orc"
       ],
       "scale": [
         0.95,
@@ -1609,11 +2029,57 @@
       "hit_sound": "grunt_hurt",
       "death_sound": "grunt_death",
       "license": "CC0-1.0",
-      "target_height_cm": 182,
+      "target_height_cm": 172,
       "rotation_offset": [
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ]
+    },
+    {
+      "id": "abfp_greater_demon",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_greater_demon.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_greater_demon",
+      "rigged": false,
+      "target_height_cm": 252,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_roar",
+      "keywords": [
+        "balrog",
+        "pit fiend",
+        "gothmog",
+        "morgoth",
+        "vrock",
+        "hezrou",
+        "glabrezu",
+        "nalfeshnee",
+        "marilith",
+        "greater demon",
+        "demon lord",
+        "bloodthirster",
+        "cyberdemon",
+        "major demon",
+        "mephistopheles",
+        "sauron"
       ]
     },
     {
@@ -1623,30 +2089,16 @@
       "unreal_dest": "/Game/Assets/Creatures/Demon",
       "rigged": true,
       "keywords": [
-        "demon",
         "imp",
-        "devil",
-        "balrog",
         "lemure",
         "tengu",
         "quasit",
         "homunculus",
+        "manes",
         "bodak",
-        "vrock",
-        "hezrou",
-        "glabrezu",
-        "nalfeshnee",
-        "marilith",
-        "balor",
-        "fiend",
-        "succubus",
-        "incubus",
-        "mephit",
-        "gothmog",
-        "lungorthin",
-        "maia",
-        "ainu",
-        "valar"
+        "demon",
+        "devil",
+        "nruling"
       ],
       "scale": [
         1.05,
@@ -1656,11 +2108,117 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
-      "target_height_cm": 225,
+      "target_height_cm": 165,
       "rotation_offset": [
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ]
+    },
+    {
+      "id": "cc0_yeti",
+      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/yeti/rigged/yeti-rigged.glb",
+      "dest": "creatures/yeti_rigged.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Yeti",
+      "rigged": true,
+      "keywords": [
+        "yeti",
+        "sasquatch",
+        "frost giant",
+        "ice troll"
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 250,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "abfp_troll",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_troll.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_troll",
+      "rigged": false,
+      "target_height_cm": 224,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_roar",
+      "keywords": [
+        "troll",
+        "olog",
+        "etten",
+        "half-troll"
+      ]
+    },
+    {
+      "id": "abfp_giant",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_giant.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_giant",
+      "rigged": false,
+      "target_height_cm": 268,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_roar",
+      "keywords": [
+        "hill giant",
+        "stone giant",
+        "fire giant",
+        "frost giant",
+        "cloud giant",
+        "storm giant",
+        "lesser titan",
+        "greater titan",
+        "titan",
+        "cyclops",
+        "colossus",
+        "behemoth",
+        "cronus",
+        "atlas",
+        "giantess"
       ]
     },
     {
@@ -1670,16 +2228,8 @@
       "unreal_dest": "/Game/Assets/Creatures/Brute",
       "rigged": true,
       "keywords": [
-        "troll",
         "ogre",
-        "hill giant",
-        "stone giant",
-        "fire giant",
-        "cloud giant",
-        "storm giant",
-        "titan",
-        "ettin",
-        "cyclops"
+        "ettin"
       ],
       "scale": [
         1.25,
@@ -1689,11 +2239,17 @@
       "hit_sound": "brute_hurt",
       "death_sound": "brute_death",
       "license": "CC0-1.0",
-      "target_height_cm": 245,
+      "target_height_cm": 218,
       "rotation_offset": [
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0625,
+        0.0,
+        0.09375,
+        1.0
       ]
     },
     {
@@ -1720,6 +2276,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1746,6 +2308,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1757,14 +2325,13 @@
       "keywords": [
         "wolf",
         "hound",
+        "hellhound",
         "hyena",
         "canine",
         "carcharoth",
         "draugluin",
         "fang",
-        "grip",
-        "cerberus",
-        "zephyr"
+        "grip"
       ],
       "scale": [
         0.95,
@@ -1785,6 +2352,12 @@
         0,
         0,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1820,6 +2393,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1830,15 +2409,13 @@
       "rigged": true,
       "keywords": [
         "golem",
-        "elemental",
+        "colbran",
         "xorn",
+        "xaren",
         "hulk",
         "umber",
         "statue",
-        "colossus",
         "automaton",
-        "construct",
-        "spirit",
         "pukelman"
       ],
       "scale": [
@@ -1854,6 +2431,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1878,6 +2461,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1902,6 +2491,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1930,6 +2525,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -1965,33 +2566,12 @@
         0,
         -90,
         0
-      ]
-    },
-    {
-      "id": "cc0_yeti",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/yeti/rigged/yeti-rigged.glb",
-      "dest": "creatures/yeti_rigged.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Yeti",
-      "rigged": true,
-      "keywords": [
-        "yeti",
-        "sasquatch",
-        "frost giant",
-        "ice troll"
       ],
-      "scale": [
-        1.2,
-        1.2,
-        1.2
-      ],
-      "hit_sound": "brute_hurt",
-      "death_sound": "brute_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 250,
-      "rotation_offset": [
-        0,
-        -90,
-        0
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2002,6 +2582,7 @@
       "rigged": false,
       "keywords": [
         "hydra",
+        "kavlax",
         "basilisk",
         "chimera"
       ],
@@ -2018,6 +2599,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2032,7 +2619,8 @@
         "hippogriff",
         "manticore",
         "sphinx",
-        "chimaera"
+        "chimaera",
+        "gorgimaera"
       ],
       "scale": [
         1.1,
@@ -2047,6 +2635,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2060,7 +2654,10 @@
         "fire bird",
         "roc",
         "angel",
-        "seraph"
+        "seraph",
+        "maia",
+        "ainu",
+        "valar"
       ],
       "scale": [
         1.15,
@@ -2080,6 +2677,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2110,6 +2713,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2124,7 +2733,8 @@
         "octopus",
         "watcher",
         "tentacle",
-        "lurker"
+        "lurker",
+        "trapper"
       ],
       "scale": [
         1.2,
@@ -2139,6 +2749,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2156,8 +2772,7 @@
         "leopard",
         "lynx",
         "jaguar",
-        "puma",
-        "smilodon"
+        "displacer"
       ],
       "scale": [
         0.95,
@@ -2172,6 +2787,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2201,6 +2822,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2231,6 +2858,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2259,6 +2892,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2269,6 +2908,7 @@
       "rigged": false,
       "keywords": [
         "bear",
+        "beorn",
         "grizzly",
         "boar",
         "badger",
@@ -2294,6 +2934,12 @@
         0,
         90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
@@ -2309,7 +2955,8 @@
         "auroch",
         "bison",
         "goat",
-        "ram"
+        "ram",
+        "catoblepas"
       ],
       "scale": [
         1.1,
@@ -2330,96 +2977,106 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
       ]
     },
     {
-      "id": "kaykit_rogue_hooded",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue_Hooded.glb",
-      "dest": "creatures/Rogue_Hooded.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Unified/RogueHooded",
+      "id": "abfp_apprentice",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_apprentice.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_apprentice",
       "rigged": false,
+      "target_height_cm": 162,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
       "keywords": [
-        "thief",
-        "rogue",
-        "bandit",
-        "cutpurse",
+        "apprentice",
+        "acolyte",
+        "novice mage",
+        "novice priest",
+        "initiate"
+      ]
+    },
+    {
+      "id": "abfp_priest",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_priest.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_priest",
+      "rigged": false,
+      "target_height_cm": 174,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "priest",
+        "druid",
+        "mystic",
+        "monk",
+        "patriarch",
         "cultist",
-        "novice",
-        "street"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "grunt_hurt",
-      "death_sound": "grunt_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 175,
-      "character_texture": "creatures/rogue_texture.png",
-      "merge_kaykit_body": true,
-      "rotation_offset": [
-        0,
-        -90,
-        0
+        "cleric",
+        "hierophant"
       ]
     },
     {
-      "id": "kaykit_rogue",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb",
-      "dest": "creatures/Rogue.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Unified/Rogue",
+      "id": "abfp_sorcerer",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_sorcerer.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_sorcerer",
       "rigged": false,
-      "keywords": [
-        "archer",
-        "ranger",
-        "scruffy",
-        "beggar",
-        "urchin",
-        "peasant",
-        "citizen",
-        "drunk",
-        "idiot",
-        "wretch",
-        "leper",
-        "maggot",
-        "hobbit",
-        "elf",
-        "elven",
-        "christmas",
-        "merchant",
-        "agent",
-        "scout",
-        "tamer",
-        "ruffian",
-        "sm\u00e9agol",
-        "smeagol",
-        "easterling",
-        "haradrim",
-        "outlaw",
-        "brigand",
-        "pilgrim",
-        "bard",
-        "minstrel",
-        "m\u00eem",
-        "mim",
-        "umbar"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "grunt_hurt",
-      "death_sound": "grunt_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 170,
-      "character_texture": "creatures/rogue_texture.png",
-      "merge_kaykit_body": true,
+      "target_height_cm": 186,
       "rotation_offset": [
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_magic",
+      "keywords": [
+        "sorcerer",
+        "archmage",
+        "conjurer",
+        "thaumaturgist",
+        "demonologist",
+        "enchantress",
+        "magus",
+        "grand master",
+        "saruman of many"
       ]
     },
     {
@@ -2430,27 +3087,10 @@
       "rigged": false,
       "keywords": [
         "mage",
-        "priest",
-        "acolyte",
-        "sorcerer",
-        "town",
-        "apprentice",
         "witch",
-        "druid",
         "illusionist",
-        "warlock",
         "wizard",
-        "conjurer",
-        "enchanter",
-        "alchemist",
-        "mystic",
-        "shaman",
-        "hermit",
-        "sage",
-        "saruman",
-        "sauron",
-        "morgoth",
-        "mouth"
+        "warlock"
       ],
       "scale": [
         1.0,
@@ -2467,6 +3107,132 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ]
+    },
+    {
+      "id": "abfp_townsfolk",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_townsfolk.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_townsfolk",
+      "rigged": false,
+      "target_height_cm": 168,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "beggar",
+        "idiot",
+        "wretch",
+        "urchin",
+        "peasant",
+        "citizen",
+        "drunk",
+        "maggot",
+        "farmer",
+        "singing",
+        "filthy",
+        "pitiful",
+        "blubbering",
+        "scruffy",
+        "town",
+        "leper",
+        "aimless",
+        "hobbit",
+        "father christmas",
+        "bullroarer"
+      ]
+    },
+    {
+      "id": "abfp_archer",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_archer.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_archer",
+      "rigged": false,
+      "target_height_cm": 174,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "archer",
+        "ranger",
+        "hunter",
+        "marksman",
+        "sniper",
+        "crossbowman",
+        "haradrim",
+        "elf",
+        "elven",
+        "scout"
+      ]
+    },
+    {
+      "id": "abfp_soldier",
+      "source": "procedural",
+      "license": "CC0",
+      "dest": "creatures/abfp_soldier.glb",
+      "unreal_dest": "/Game/Assets/Creatures/abfp_soldier",
+      "rigged": false,
+      "target_height_cm": 176,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_grunt",
+      "keywords": [
+        "soldier",
+        "mercenary",
+        "veteran",
+        "gallant",
+        "guard",
+        "swordsman",
+        "footman",
+        "novice warrior",
+        "dwarf",
+        "dwarven",
+        "ironfist",
+        "blacklock",
+        "stiffbeard",
+        "stonefoot",
+        "m\u00eem",
+        "mim",
+        "easterling",
+        "umbar"
       ]
     },
     {
@@ -2478,23 +3244,20 @@
       "keywords": [
         "knight",
         "paladin",
-        "warrior",
-        "guard",
-        "soldier",
-        "mercenary",
-        "berserker",
-        "veteran",
-        "swordsman",
+        "champion",
+        "chaos warrior",
         "blackguard",
-        "numenorean",
-        "n\u00famen\u00f3rean",
-        "captain",
-        "commander",
-        "dwarf",
-        "dwarven",
-        "n\u00e1r",
-        "nar",
-        "gallant"
+        "dark elf lord",
+        "castamir",
+        "ulwarth",
+        "uldor",
+        "ulfang",
+        "gorlim",
+        "d\u00fanadan",
+        "dunadan",
+        "warrior",
+        "carn d\u00fbm",
+        "carn dum"
       ],
       "scale": [
         1.0,
@@ -2511,6 +3274,12 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
       ]
     },
     {
@@ -2522,12 +3291,12 @@
       "keywords": [
         "barbarian",
         "viking",
-        "champion",
+        "berserker",
         "gladiator",
-        "half-troll",
-        "half-orc",
         "chief",
-        "chieftain"
+        "chieftain",
+        "beorning",
+        "tamer"
       ],
       "scale": [
         1.05,
@@ -2544,6 +3313,93 @@
         0,
         -90,
         0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ]
+    },
+    {
+      "id": "kaykit_rogue_hooded",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue_Hooded.glb",
+      "dest": "creatures/Rogue_Hooded.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Unified/RogueHooded",
+      "rigged": false,
+      "keywords": [
+        "wormtongue",
+        "harowen",
+        "assassin",
+        "thief",
+        "cutpurse",
+        "spy",
+        "southron",
+        "novice",
+        "street",
+        "rogue",
+        "bandit",
+        "brigand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 175,
+      "character_texture": "creatures/rogue_texture.png",
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
+      ]
+    },
+    {
+      "id": "kaykit_rogue",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb",
+      "dest": "creatures/Rogue.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Unified/Rogue",
+      "rigged": false,
+      "keywords": [
+        "cutthroat",
+        "footpad",
+        "pickpocket",
+        "ruffian",
+        "mercenary",
+        "pirate",
+        "raider"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 170,
+      "character_texture": "creatures/rogue_texture.png",
+      "merge_kaykit_body": true,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.25,
+        0.375,
+        0.5
       ]
     }
   ],

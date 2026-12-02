@@ -24,6 +24,7 @@ host sends one newline-delimited JSON object on the same TCP connection:
 - turn, depth, initial, player: [x, y]
 - cells: arrays [x, y, terrain, visible, lit, occupied_monster, occupied_object]
 - entities: arrays [id, x, y, type, kind_id, category_id, variant_id, hp, max_hp, quantity]
+  - For monsters (`type == 2`): `category_id` carries `mon->race->d_char & 0xFF`, and `variant_id` packs `(d_attr + 1) & 0xFF` (official Angband color index + 1; 0 = unset), `bit 8` = `RF_UNIQUE`, `bit 9` = `RF_ATTR_MULTI`, `bit 10` = `RF_ATTR_CLEAR`, `bit 11` = `RF_ATTR_FLICKER`, `bit 12` = `RF_INVISIBLE`, and `bits 16..23` = native `level` (0..127).
 - events: arrays [type, turn, subject_id, target_id, from_x, from_y, to_x, to_y, value]
 
 Coordinates, flags, enum values, depth, turn, and hit points are numeric; 64-bit entity/event IDs are decimal strings to avoid JSON floating-point precision loss. The initial boolean distinguishes the first snapshot from post-turn updates. The arrays preserve the

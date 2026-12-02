@@ -798,9 +798,50 @@ def build_creature_pbr_master_material(raw_root: Path):
     mel.connect_material_expressions(vc_node, "", vc_lerp, "B")
     mel.connect_material_expressions(use_vc_param, "", vc_lerp, "Alpha")
 
+    # Runtime Angband d_attr luminance-preserving variant recolor (VariantTint / TintStrength)
+    var_tint_param = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -760, -520)
+    var_tint_param.set_editor_property("parameter_name", "VariantTint")
+    var_tint_param.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+
+    tint_str_param = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -760, -420)
+    tint_str_param.set_editor_property("parameter_name", "TintStrength")
+    tint_str_param.set_editor_property("default_value", 0.0)
+
+    final_base_col = vc_lerp
+    try:
+        lum_w = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, -460)
+        lum_w.set_editor_property("constant", unreal.LinearColor(0.299, 0.587, 0.114, 1.0))
+        lum_dot = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -200, -420)
+        mel.connect_material_expressions(vc_lerp, "", lum_dot, "A")
+        mel.connect_material_expressions(lum_w, "", lum_dot, "B")
+
+        lum_scale = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -80, -420)
+        lum_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -200, -340)
+        lum_k.set_editor_property("r", 1.42)
+        mel.connect_material_expressions(lum_dot, "", lum_scale, "A")
+        mel.connect_material_expressions(lum_k, "", lum_scale, "B")
+
+        lum_bias = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, 40, -420)
+        lum_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -80, -340)
+        lum_b.set_editor_property("r", 0.08)
+        mel.connect_material_expressions(lum_scale, "", lum_bias, "A")
+        mel.connect_material_expressions(lum_b, "", lum_bias, "B")
+
+        recol = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 160, -460)
+        mel.connect_material_expressions(var_tint_param, "", recol, "A")
+        mel.connect_material_expressions(lum_bias, "", recol, "B")
+
+        tint_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 280, -320)
+        mel.connect_material_expressions(vc_lerp, "", tint_lerp, "A")
+        mel.connect_material_expressions(recol, "", tint_lerp, "B")
+        mel.connect_material_expressions(tint_str_param, "", tint_lerp, "Alpha")
+        final_base_col = tint_lerp
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] CreaturePBRMaster VariantTint graph skipped: {exc}")
+
     if detail_node:
-        ao_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -60, -180)
-        mel.connect_material_expressions(vc_lerp, "", ao_mul, "A")
+        ao_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 400, -180)
+        mel.connect_material_expressions(final_base_col, "", ao_mul, "A")
         mel.connect_material_expressions(detail_node, "B", ao_mul, "B")
         mel.connect_material_property(ao_mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(detail_node, "B", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
@@ -811,7 +852,7 @@ def build_creature_pbr_master_material(raw_root: Path):
         mel.connect_material_expressions(detail_node, "G", rough_lerp, "Alpha")
         mel.connect_material_property(rough_lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
     else:
-        mel.connect_material_property(vc_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(final_base_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
         mel.connect_material_property(rough_max_param, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     if normal_tex:
@@ -842,6 +883,265 @@ def build_creature_pbr_master_material(raw_root: Path):
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_asset_path, only_if_is_dirty=False)
     return mat
+
+
+def build_creature_textured_master_material():
+    """Build ONE shared textured PBR Master Material (M_ABFP_CreatureTexturedMaster)
+    supporting selective UV-box luminance-preserving recoloring (TintUMin/VMin/UMax/VMax +
+    VariantTint + TintStrength) and Fresnel RimColor/RimStrength for boss/elemental auras."""
+    mat_folder = "/Game/Assets/Materials/Creatures"
+    if not unreal.EditorAssetLibrary.does_directory_exist(mat_folder):
+        unreal.EditorAssetLibrary.make_directory(mat_folder)
+
+    mat_name = "M_ABFP_CreatureTexturedMaster"
+    mat_asset_path = f"{mat_folder}/{mat_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_asset_path):
+        mat = unreal.EditorAssetLibrary.load_asset(mat_asset_path)
+    else:
+        factory = unreal.MaterialFactoryNew()
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            mat_name, mat_folder, unreal.Material, factory
+        )
+    if not isinstance(mat, unreal.Material):
+        return None
+
+    default_white = unreal.EditorAssetLibrary.load_asset("/Engine/EngineResources/WhiteSquareTexture")
+    mel = unreal.MaterialEditingLibrary
+    mel.delete_all_material_expressions(mat)
+    mat.set_editor_property("used_with_skeletal_mesh", True)
+
+    base_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -760, -240)
+    base_tex.set_editor_property("parameter_name", "BaseTexture")
+    if isinstance(default_white, unreal.Texture2D):
+        base_tex.texture = default_white
+
+    var_tint = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -760, -480)
+    var_tint.set_editor_property("parameter_name", "VariantTint")
+    var_tint.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+
+    tint_str = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -760, -340)
+    tint_str.set_editor_property("parameter_name", "TintStrength")
+    tint_str.set_editor_property("default_value", 0.0)
+
+    def make_scalar(name, val, x, y):
+        n = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
+        n.set_editor_property("parameter_name", name)
+        n.set_editor_property("default_value", float(val))
+        return n
+
+    u_min = make_scalar("TintUMin", 0.0, -1080, 100)
+    v_min = make_scalar("TintVMin", 0.0, -1080, 190)
+    u_max = make_scalar("TintUMax", 1.0, -1080, 280)
+    v_max = make_scalar("TintVMax", 1.0, -1080, 370)
+    rough_p = make_scalar("Roughness", 0.78, -320, 440)
+
+    rim_col = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -560, 560)
+    rim_col.set_editor_property("parameter_name", "RimColor")
+    rim_col.set_editor_property("default_value", unreal.LinearColor(0.26, 0.22, 0.18, 1.0))
+    rim_str = make_scalar("RimStrength", 0.08, -560, 720)
+
+    alpha_node = tint_str
+    try:
+        tc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1240, 200)
+        frac_tc = mel.create_material_expression(mat, unreal.MaterialExpressionFrac, -1100, 0)
+        connect_single_input(mel, tc, "", frac_tc)
+
+        u_ch = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -960, -20)
+        u_ch.set_editor_property("r", True)
+        u_ch.set_editor_property("g", False)
+        u_ch.set_editor_property("b", False)
+        u_ch.set_editor_property("a", False)
+        connect_single_input(mel, frac_tc, "", u_ch)
+
+        v_ch = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -960, 60)
+        v_ch.set_editor_property("r", False)
+        v_ch.set_editor_property("g", True)
+        v_ch.set_editor_property("b", False)
+        v_ch.set_editor_property("a", False)
+        connect_single_input(mel, frac_tc, "", v_ch)
+
+        sharp = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -860, 420)
+        sharp.set_editor_property("r", 200.0)
+
+        def step_ge(a_node, b_node, gx, gy):
+            sub = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, gx, gy)
+            mel.connect_material_expressions(a_node, "", sub, "A")
+            mel.connect_material_expressions(b_node, "", sub, "B")
+            mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, gx + 120, gy)
+            mel.connect_material_expressions(sub, "", mul, "A")
+            mel.connect_material_expressions(sharp, "", mul, "B")
+            sat = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, gx + 230, gy)
+            connect_single_input(mel, mul, "", sat)
+            return sat
+
+        ge_u = step_ge(u_ch, u_min, -800, 80)
+        le_u = step_ge(u_max, u_ch, -800, 160)
+        ge_v = step_ge(v_ch, v_min, -800, 240)
+        le_v = step_ge(v_max, v_ch, -800, 320)
+
+        in_u = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -440, 110)
+        mel.connect_material_expressions(ge_u, "", in_u, "A")
+        mel.connect_material_expressions(le_u, "", in_u, "B")
+
+        in_v = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -440, 260)
+        mel.connect_material_expressions(ge_v, "", in_v, "A")
+        mel.connect_material_expressions(le_v, "", in_v, "B")
+
+        in_box = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 180)
+        mel.connect_material_expressions(in_u, "", in_box, "A")
+        mel.connect_material_expressions(in_v, "", in_box, "B")
+
+        alpha_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -160, 120)
+        mel.connect_material_expressions(in_box, "", alpha_mul, "A")
+        mel.connect_material_expressions(tint_str, "", alpha_mul, "B")
+        alpha_node = alpha_mul
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] CreatureTexturedMaster UV mask fallback: {exc}")
+
+    lum_w = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -520, -340)
+    lum_w.set_editor_property("constant", unreal.LinearColor(0.299, 0.587, 0.114, 1.0))
+    lum_dot = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -360, -320)
+    mel.connect_material_expressions(base_tex, "", lum_dot, "A")
+    mel.connect_material_expressions(lum_w, "", lum_dot, "B")
+
+    lum_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, -240)
+    lum_k.set_editor_property("r", 1.42)
+    lum_sc = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -220, -320)
+    mel.connect_material_expressions(lum_dot, "", lum_sc, "A")
+    mel.connect_material_expressions(lum_k, "", lum_sc, "B")
+
+    lum_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -220, -240)
+    lum_b.set_editor_property("r", 0.06)
+    lum_add = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -90, -320)
+    mel.connect_material_expressions(lum_sc, "", lum_add, "A")
+    mel.connect_material_expressions(lum_b, "", lum_add, "B")
+
+    recol = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 40, -380)
+    mel.connect_material_expressions(var_tint, "", recol, "A")
+    mel.connect_material_expressions(lum_add, "", recol, "B")
+
+    final_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 190, -220)
+    mel.connect_material_expressions(base_tex, "", final_lerp, "A")
+    mel.connect_material_expressions(recol, "", final_lerp, "B")
+    mel.connect_material_expressions(alpha_node, "", final_lerp, "Alpha")
+
+    mel.connect_material_property(final_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(rough_p, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    try:
+        fresnel = mel.create_material_expression(mat, unreal.MaterialExpressionFresnel, -360, 560)
+        try:
+            fresnel.set_editor_property("exponent", 3.2)
+            fresnel.set_editor_property("base_reflect_fraction", 0.04)
+        except Exception:
+            pass
+        rim_m1 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, 560)
+        mel.connect_material_expressions(fresnel, "", rim_m1, "A")
+        mel.connect_material_expressions(rim_col, "", rim_m1, "B")
+        rim_m2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -20, 580)
+        mel.connect_material_expressions(rim_m1, "", rim_m2, "A")
+        mel.connect_material_expressions(rim_str, "", rim_m2, "B")
+        mel.connect_material_property(rim_m2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] CreatureTexturedMaster Fresnel rim skipped: {exc}")
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_asset_path, only_if_is_dirty=False)
+    return mat
+
+
+def extract_base_color_texture_from_mat(orig_mat):
+    """Extract the albedo Texture2D from an Interchange-imported Material or MaterialInstance."""
+    if not orig_mat:
+        return None
+    if isinstance(orig_mat, unreal.MaterialInstance):
+        for pname in ("BaseColorTexture", "Texture", "BaseTexture", "Albedo", "DiffuseTexture"):
+            try:
+                t = orig_mat.get_texture_parameter_value(pname)
+                if isinstance(t, unreal.Texture2D):
+                    return t
+            except Exception:
+                continue
+    try:
+        used = unreal.MaterialEditingLibrary.get_used_textures(orig_mat)
+        candidates = []
+        for t in used or []:
+            if not isinstance(t, unreal.Texture2D):
+                continue
+            nl = t.get_name().lower()
+            if any(bad in nl for bad in ("normal", "_nor", "_nrm", "rough", "_orm", "_arm", "metal", "_ao", "emissive")):
+                continue
+            candidates.append(t)
+        if candidates:
+            return candidates[0]
+    except Exception:
+        pass
+    return None
+
+
+def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_master):
+    """Assign lightweight MaterialInstanceConstants derived from M_ABFP_CreatureTexturedMaster
+    onto every textured slot of mesh_obj so runtime Angband d_attr selective tinting and
+    boss/elemental rim effects work uniformly across all textured GLB creatures."""
+    if not mesh_obj or not isinstance(textured_master, unreal.Material):
+        return 0
+    mat_folder = "/Game/Assets/Materials/Creatures"
+    if not unreal.EditorAssetLibrary.does_directory_exist(mat_folder):
+        unreal.EditorAssetLibrary.make_directory(mat_folder)
+
+    rect = entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
+    roughness = float(entry.get("fallback_roughness", 0.78))
+    mel = unreal.MaterialEditingLibrary
+    wrapped = 0
+
+    def _process_slots(prop_name):
+        nonlocal wrapped
+        slots = list(mesh_obj.get_editor_property(prop_name) or [])
+        changed = False
+        for idx, sm in enumerate(slots):
+            tex = extract_base_color_texture_from_mat(sm.material_interface)
+            if not tex:
+                continue
+            inst_name = f"MI_ABFP_CreatureTex_{entry['id']}_{idx}"
+            inst_path = f"{mat_folder}/{inst_name}"
+            if unreal.EditorAssetLibrary.does_asset_exist(inst_path):
+                mic = unreal.EditorAssetLibrary.load_asset(inst_path)
+            else:
+                mic = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+                    inst_name, mat_folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()
+                )
+            if not isinstance(mic, unreal.MaterialInstanceConstant):
+                continue
+            mel.set_material_instance_parent(mic, textured_master)
+            mel.set_material_instance_texture_parameter_value(mic, "BaseTexture", tex)
+            mel.set_material_instance_scalar_parameter_value(mic, "Roughness", roughness)
+            if idx == 0:
+                mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", float(rect[0]))
+                mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", float(rect[1]))
+                mel.set_material_instance_scalar_parameter_value(mic, "TintUMax", float(rect[2]))
+                mel.set_material_instance_scalar_parameter_value(mic, "TintVMax", float(rect[3]))
+            else:
+                mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", 0.0)
+                mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", 0.0)
+                mel.set_material_instance_scalar_parameter_value(mic, "TintUMax", 0.0)
+                mel.set_material_instance_scalar_parameter_value(mic, "TintVMax", 0.0)
+            try:
+                mel.update_material_instance(mic)
+            except Exception:
+                pass
+            unreal.EditorAssetLibrary.save_asset(inst_path, only_if_is_dirty=False)
+            sm.material_interface = mic
+            changed = True
+            wrapped += 1
+        if changed:
+            mesh_obj.set_editor_property(prop_name, slots)
+            unreal.EditorAssetLibrary.save_loaded_asset(mesh_obj)
+
+    if isinstance(mesh_obj, unreal.StaticMesh):
+        _process_slots("static_materials")
+    elif isinstance(mesh_obj, unreal.SkeletalMesh):
+        _process_slots("materials")
+    return wrapped
 
 
 def build_contact_shadow_material():
@@ -1687,8 +1987,20 @@ def main():
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed generating procedural creatures: {exc}")
 
+    var_gen_path = repo_root / "tools" / "generate-creature-variants.py"
+    if var_gen_path.is_file():
+        try:
+            spec = importlib.util.spec_from_file_location("abfp_gen_variants", str(var_gen_path))
+            vmod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(vmod)
+            n_var = vmod.generate_all(raw_root)
+            unreal.log(f"[ABFP] Generated {n_var} modular kitbashed creature variant GLBs.")
+        except Exception as exc:
+            unreal.log_warning(f"[ABFP] Failed generating creature variants: {exc}")
+
     merge_kaykit_fn = load_kaykit_merger(repo_root)
     creature_pbr_master = build_creature_pbr_master_material(raw_root)
+    creature_tex_master = build_creature_textured_master_material()
     contact_shadow_mat = build_contact_shadow_material()
     if contact_shadow_mat:
         try:
@@ -1759,6 +2071,8 @@ def main():
                     roughness=float(entry.get("fallback_roughness", 0.80)),
                     master_mat=creature_pbr_master,
                 )
+            elif creature_tex_master:
+                wrap_creature_mesh_with_variant_materials(skel_mesh or static_mesh, entry, creature_tex_master)
 
             cand_prio = default_candidates.get(entry["id"], 999)
             if cand_prio < default_creature_priority:

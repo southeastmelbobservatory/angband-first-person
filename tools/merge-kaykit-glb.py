@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Merge multi-part KayKit character GLBs (ArmLeft, ArmRight, Body, Head, LegLeft, LegRight, Cape/Cloak/Helmet)
-into a single unified static GLB with world transforms baked and embedded texture preserved.
+"""Merge multi-part KayKit character GLBs (ArmLeft, ArmRight, Body, Head, LegLeft, LegRight,
+Cape/Cloak/Helmet + signature combat gear) into a single unified posed static GLB with
+world transforms baked and embedded texture preserved.
 
-Prevents UE 5.8 Interchange from splitting KayKit characters into separate detached limb assets.
+Prevents UE 5.8 Interchange from splitting KayKit characters into separate detached limb
+assets, and lowers T-pose arms into combat-ready stances holding class-appropriate gear.
 Uses Python 3 standard library only (no external dependencies).
 """
 
@@ -30,6 +32,76 @@ SKIP_NODE_KEYWORDS = (
     "blade",
 )
 
+KAYKIT_SHOULDER_L = (0.24, 1.11, 0.0)
+KAYKIT_SHOULDER_R = (-0.24, 1.11, 0.0)
+KAYKIT_HAND_L = (0.883, 1.049, 0.0)
+KAYKIT_HAND_R = (-0.883, 1.049, 0.0)
+
+# Per-character signature combat pose + equipped submesh preset (all nodes native to the GLB
+# or borrowed from a companion KayKit GLB sharing the exact same 41-bone skeleton).
+# Format: stem_lower -> dict(
+#   r_pose=(drop_deg, fwd_deg), l_pose=(drop_deg, fwd_deg),
+#   r_gear=(companion_glb_or_None, node_name, grip_rot_xyz, offset_xyz),
+#   l_gear=(companion_glb_or_None, node_name, grip_rot_xyz, offset_xyz),
+#   skip_body_extra=(...)
+# )
+KAYKIT_PRESETS = {
+    "mage": dict(
+        r_pose=(38.0, 24.0), l_pose=(36.0, 32.0),
+        r_gear=(None, "2H_Staff", (-82.0, 0.0, -34.0), (0.0, 0.08, 0.16)),
+        l_gear=(None, "Spellbook_open", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+        skip_body_extra=("mage_cape",),
+    ),
+    "knight": dict(
+        r_pose=(38.0, 26.0), l_pose=(38.0, 34.0),
+        r_gear=(None, "2H_Sword", (-58.0, 0.0, -32.0), (0.0, 0.02, 0.08)),
+        l_gear=(None, "Spike_Shield", (74.0, 0.0, 0.0), (0.0, -0.04, 0.08)),
+        skip_body_extra=(),
+    ),
+    "rogue": dict(
+        r_pose=(40.0, 28.0), l_pose=(40.0, 28.0),
+        r_gear=(None, "Knife", (-46.0, 0.0, -28.0), (0.0, 0.0, 0.04)),
+        l_gear=(None, "Knife_Offhand", (-46.0, 0.0, 28.0), (0.0, 0.0, 0.04)),
+        skip_body_extra=(),
+    ),
+    "rogue_hooded": dict(
+        r_pose=(40.0, 30.0), l_pose=(40.0, 28.0),
+        r_gear=(None, "Knife", (-48.0, 0.0, -28.0), (0.0, 0.0, 0.04)),
+        l_gear=(None, "Knife_Offhand", (-48.0, 0.0, 28.0), (0.0, 0.0, 0.04)),
+        skip_body_extra=(),
+    ),
+    "barbarian": dict(
+        r_pose=(38.0, 26.0), l_pose=(40.0, 32.0),
+        r_gear=(None, "2H_Axe", (-56.0, 0.0, -32.0), (0.0, 0.02, 0.08)),
+        l_gear=(None, "Barbarian_Round_Shield", (74.0, 0.0, 0.0), (0.0, -0.04, 0.08)),
+        skip_body_extra=(),
+    ),
+    "skeleton_mage": dict(
+        r_pose=(38.0, 24.0), l_pose=(42.0, 24.0),
+        r_gear=("Mage.glb", "2H_Staff", (-82.0, 0.0, -34.0), (0.0, 0.08, 0.16)),
+        l_gear=None,
+        skip_body_extra=(),
+    ),
+    "skeleton_warrior": dict(
+        r_pose=(38.0, 26.0), l_pose=(38.0, 34.0),
+        r_gear=("Knight.glb", "1H_Sword", (-56.0, 0.0, -32.0), (0.0, 0.02, 0.06)),
+        l_gear=("Knight.glb", "Round_Shield", (74.0, 0.0, 0.0), (0.0, -0.04, 0.08)),
+        skip_body_extra=(),
+    ),
+    "skeleton_rogue": dict(
+        r_pose=(40.0, 28.0), l_pose=(40.0, 28.0),
+        r_gear=("Rogue.glb", "Knife", (-48.0, 0.0, -28.0), (0.0, 0.0, 0.04)),
+        l_gear=("Rogue.glb", "Knife_Offhand", (-48.0, 0.0, 28.0), (0.0, 0.0, 0.04)),
+        skip_body_extra=(),
+    ),
+    "skeleton_minion": dict(
+        r_pose=(40.0, 28.0), l_pose=(46.0, 18.0),
+        r_gear=("Barbarian.glb", "1H_Axe", (-54.0, 0.0, -32.0), (0.0, 0.02, 0.06)),
+        l_gear=None,
+        skip_body_extra=(),
+    ),
+}
+
 
 def mat4_identity():
     return [
@@ -41,7 +113,6 @@ def mat4_identity():
 
 
 def mat4_mul(a, b):
-    # Column-major 4x4 matrix multiplication (glTF convention)
     out = [0.0] * 16
     for col in range(4):
         for row in range(4):
@@ -52,6 +123,35 @@ def mat4_mul(a, b):
                 + a[3 * 4 + row] * b[col * 4 + 3]
             )
     return out
+
+
+def mat4_translate(tx, ty, tz):
+    m = mat4_identity()
+    m[12], m[13], m[14] = float(tx), float(ty), float(tz)
+    return m
+
+
+def mat4_rot_x(deg):
+    r = math.radians(deg)
+    c, s = math.cos(r), math.sin(r)
+    return [1.0, 0.0, 0.0, 0.0, 0.0, c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def mat4_rot_y(deg):
+    r = math.radians(deg)
+    c, s = math.cos(r), math.sin(r)
+    return [c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def mat4_rot_z(deg):
+    r = math.radians(deg)
+    c, s = math.cos(r), math.sin(r)
+    return [c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def mat4_pivot(pivot, rot_m):
+    px, py, pz = pivot
+    return mat4_mul(mat4_translate(px, py, pz), mat4_mul(rot_m, mat4_translate(-px, -py, -pz)))
 
 
 def mat4_from_trs(t, r, s):
@@ -118,10 +218,10 @@ def read_accessor(gltf, bin_data, acc_idx):
     return out
 
 
-def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
-    data = src_path.read_bytes()
+def _load_glb(path: Path):
+    data = path.read_bytes()
     if len(data) < 28 or data[:4] != b"glTF":
-        return False
+        return None, None, None
     json_len = struct.unpack_from("<I", data, 12)[0]
     gltf = json.loads(data[20 : 20 + json_len].decode("utf-8"))
     bin_off = 20 + json_len + 8
@@ -131,7 +231,6 @@ def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
     nodes = gltf.get("nodes", [])
     scenes = gltf.get("scenes", [])
     root_nodes = scenes[gltf.get("scene", 0)].get("nodes", []) if scenes else list(range(len(nodes)))
-
     world_mats = {}
 
     def walk(idx, parent_m):
@@ -142,68 +241,120 @@ def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
 
     for r in root_nodes:
         walk(r, mat4_identity())
+    return gltf, bin_data, world_mats
 
-    all_pos = []
-    all_nor = []
-    all_uv = []
-    all_idx = []
 
-    for idx, node in enumerate(nodes):
-        if "mesh" not in node:
-            continue
-        name_l = (node.get("name") or "").lower()
-        # Keep skinned body parts + worn head/cape/cloak/helmet; skip detached loose weapon props
-        if any(bad in name_l for bad in SKIP_NODE_KEYWORDS):
-            continue
-        m = world_mats.get(idx, mat4_identity())
-        mesh = gltf["meshes"][node["mesh"]]
-        for prim in mesh.get("primitives", []):
-            attrs = prim.get("attributes", {})
-            if "POSITION" not in attrs:
-                continue
-            pos = read_accessor(gltf, bin_data, attrs["POSITION"])
-            nor = read_accessor(gltf, bin_data, attrs["NORMAL"]) if "NORMAL" in attrs else [(0.0, 1.0, 0.0)] * len(pos)
-            uv = read_accessor(gltf, bin_data, attrs["TEXCOORD_0"]) if "TEXCOORD_0" in attrs else [(0.0, 0.0)] * len(pos)
-            if "indices" in prim:
-                indices = read_accessor(gltf, bin_data, prim["indices"])
-            else:
-                indices = list(range(len(pos)))
-
-            base_v = len(all_pos)
-            for p, n, t in zip(pos, nor, uv):
-                all_pos.append(transform_point(m, p[0], p[1], p[2]))
-                all_nor.append(transform_normal(m, n[0], n[1], n[2]))
-                all_uv.append((float(t[0]), float(t[1])))
-            for k in indices:
-                all_idx.append(base_v + int(k))
-
-    if not all_pos or not all_idx:
-        return False
-
-    # Re-ground bottom of merged mesh cleanly to Y = 0 (glTF Y-up) and center X/Z
-    xs = [p[0] for p in all_pos]
-    ys = [p[1] for p in all_pos]
-    zs = [p[2] for p in all_pos]
-    cx = 0.5 * (min(xs) + max(xs))
-    cz = 0.5 * (min(zs) + max(zs))
-    min_y = min(ys)
-    all_pos = [(p[0] - cx, p[1] - min_y, p[2] - cz) for p in all_pos]
-
-    pmin = [min(p[k] for p in all_pos) for k in range(3)]
-    pmax = [max(p[k] for p in all_pos) for k in range(3)]
-
-    # Extract embedded image (first PNG/JPEG) if present
-    img_bytes = None
-    img_mime = "image/png"
+def _extract_img(gltf, bin_data):
     if gltf.get("images"):
         im0 = gltf["images"][0]
         if "bufferView" in im0:
             ibv = gltf["bufferViews"][im0["bufferView"]]
             ioff = ibv.get("byteOffset", 0)
-            img_bytes = bin_data[ioff : ioff + ibv["byteLength"]]
-            img_mime = im0.get("mimeType", "image/png")
+            return bin_data[ioff : ioff + ibv["byteLength"]], im0.get("mimeType", "image/png")
+    return None, "image/png"
 
-    # Pack new single-buffer GLB
+
+def _append_node_mesh(gltf, bin_data, node, world_m, extra_m, bucket):
+    m = mat4_mul(extra_m, world_m) if extra_m is not None else world_m
+    mesh = gltf["meshes"][node["mesh"]]
+    for prim in mesh.get("primitives", []):
+        attrs = prim.get("attributes", {})
+        if "POSITION" not in attrs:
+            continue
+        pos = read_accessor(gltf, bin_data, attrs["POSITION"])
+        nor = read_accessor(gltf, bin_data, attrs["NORMAL"]) if "NORMAL" in attrs else [(0.0, 1.0, 0.0)] * len(pos)
+        uv = read_accessor(gltf, bin_data, attrs["TEXCOORD_0"]) if "TEXCOORD_0" in attrs else [(0.0, 0.0)] * len(pos)
+        indices = read_accessor(gltf, bin_data, prim["indices"]) if "indices" in prim else list(range(len(pos)))
+
+        base_v = len(bucket["pos"])
+        for p, n, t in zip(pos, nor, uv):
+            bucket["pos"].append(transform_point(m, p[0], p[1], p[2]))
+            bucket["nor"].append(transform_normal(m, n[0], n[1], n[2]))
+            bucket["uv"].append((float(t[0]), float(t[1])))
+        for k in indices:
+            bucket["idx"].append(base_v + int(k))
+
+
+def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
+    gltf, bin_data, world_mats = _load_glb(src_path)
+    if gltf is None:
+        return False
+
+    stem_l = src_path.stem.lower()
+    preset = KAYKIT_PRESETS.get(stem_l)
+    r_pose = preset["r_pose"] if preset else (42.0, 22.0)
+    l_pose = preset["l_pose"] if preset else (42.0, 22.0)
+    skip_extra = preset["skip_body_extra"] if preset else ()
+
+    m_arm_l = mat4_pivot(KAYKIT_SHOULDER_L, mat4_mul(mat4_rot_y(l_pose[1]), mat4_rot_z(-l_pose[0])))
+    m_arm_r = mat4_pivot(KAYKIT_SHOULDER_R, mat4_mul(mat4_rot_y(-r_pose[1]), mat4_rot_z(r_pose[0])))
+
+    img_bytes, img_mime = _extract_img(gltf, bin_data)
+    primary = {"pos": [], "nor": [], "uv": [], "idx": [], "img_bytes": img_bytes, "img_mime": img_mime, "name": f"{dst_path.stem}_Mat"}
+    buckets = [primary]
+
+    nodes = gltf.get("nodes", [])
+    for idx, node in enumerate(nodes):
+        if "mesh" not in node:
+            continue
+        name_l = (node.get("name") or "").lower()
+        if any(bad in name_l for bad in SKIP_NODE_KEYWORDS):
+            continue
+        if any(ex == name_l for ex in skip_extra):
+            continue
+        extra_m = None
+        if "armleft" in name_l:
+            extra_m = m_arm_l
+        elif "armright" in name_l:
+            extra_m = m_arm_r
+        _append_node_mesh(gltf, bin_data, node, world_mats.get(idx, mat4_identity()), extra_m, primary)
+
+    # Attach posed signature gear (either from this GLB or companion KayKit GLB)
+    if preset:
+        for side, gear_spec, arm_m, hand_pt in (
+            ("r", preset.get("r_gear"), m_arm_r, KAYKIT_HAND_R),
+            ("l", preset.get("l_gear"), m_arm_l, KAYKIT_HAND_L),
+        ):
+            if not gear_spec:
+                continue
+            comp_name, target_node, grip_xyz, off_xyz = gear_spec
+            gx, gy, gz = grip_xyz
+            grip_rot = mat4_mul(mat4_rot_z(gz), mat4_mul(mat4_rot_y(gy), mat4_rot_x(gx)))
+            extra_m = mat4_mul(arm_m, mat4_mul(mat4_translate(*off_xyz), mat4_pivot(hand_pt, grip_rot)))
+
+            if comp_name is None:
+                g_gltf, g_bin, g_world, dst_bucket = gltf, bin_data, world_mats, primary
+            else:
+                comp_path = src_path.parent / comp_name
+                if not comp_path.is_file():
+                    continue
+                g_gltf, g_bin, g_world = _load_glb(comp_path)
+                if g_gltf is None:
+                    continue
+                g_img, g_mime = _extract_img(g_gltf, g_bin)
+                dst_bucket = {"pos": [], "nor": [], "uv": [], "idx": [], "img_bytes": g_img, "img_mime": g_mime, "name": f"{dst_path.stem}_Gear_{side}_Mat"}
+                buckets.append(dst_bucket)
+
+            tn_l = target_node.lower()
+            for gidx, gnode in enumerate(g_gltf.get("nodes", [])):
+                if "mesh" in gnode and (gnode.get("name") or "").lower() == tn_l:
+                    _append_node_mesh(g_gltf, g_bin, gnode, g_world.get(gidx, mat4_identity()), extra_m, dst_bucket)
+                    break
+
+    buckets = [b for b in buckets if b["pos"] and b["idx"]]
+    if not buckets:
+        return False
+
+    # Re-ground bottom of merged mesh cleanly to Y = 0 and center X/Z
+    xs = [p[0] for b in buckets for p in b["pos"]]
+    ys = [p[1] for b in buckets for p in b["pos"]]
+    zs = [p[2] for b in buckets for p in b["pos"]]
+    cx = 0.5 * (min(xs) + max(xs))
+    cz = 0.5 * (min(zs) + max(zs))
+    min_y = min(ys)
+    for b in buckets:
+        b["pos"] = [(p[0] - cx, p[1] - min_y, p[2] - cz) for p in b["pos"]]
+
     buf = bytearray()
 
     def add_chunk(raw_bytes):
@@ -213,73 +364,67 @@ def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
         buf.extend(raw_bytes)
         return off, len(raw_bytes)
 
-    pos_raw = struct.pack(f"<{len(all_pos) * 3}f", *[v for p in all_pos for v in p])
-    nor_raw = struct.pack(f"<{len(all_nor) * 3}f", *[v for n in all_nor for v in n])
-    uv_raw = struct.pack(f"<{len(all_uv) * 2}f", *[v for t in all_uv for v in t])
-    use_u16 = len(all_pos) < 65535
-    idx_comp_type = 5123 if use_u16 else 5125
-    idx_raw = struct.pack(f"<{len(all_idx)}{'H' if use_u16 else 'I'}", *all_idx)
+    buffer_views, accessors, primitives, materials, images, textures = [], [], [], [], [], []
+    for mi, b in enumerate(buckets):
+        pos, nor, uv, idx_arr = b["pos"], b["nor"], b["uv"], b["idx"]
+        pmin = [min(p[k] for p in pos) for k in range(3)]
+        pmax = [max(p[k] for p in pos) for k in range(3)]
+        pos_off, pos_len = add_chunk(struct.pack(f"<{len(pos) * 3}f", *[v for p in pos for v in p]))
+        nor_off, nor_len = add_chunk(struct.pack(f"<{len(nor) * 3}f", *[v for n in nor for v in n]))
+        uv_off, uv_len = add_chunk(struct.pack(f"<{len(uv) * 2}f", *[v for t in uv for v in t]))
+        use_u16 = len(pos) < 65535
+        idx_ct = 5123 if use_u16 else 5125
+        idx_off, idx_len = add_chunk(struct.pack(f"<{len(idx_arr)}{'H' if use_u16 else 'I'}", *idx_arr))
 
-    pos_off, pos_len = add_chunk(pos_raw)
-    nor_off, nor_len = add_chunk(nor_raw)
-    uv_off, uv_len = add_chunk(uv_raw)
-    idx_off, idx_len = add_chunk(idx_raw)
+        bv0 = len(buffer_views)
+        buffer_views.extend([
+            {"buffer": 0, "byteOffset": pos_off, "byteLength": pos_len, "target": 34962},
+            {"buffer": 0, "byteOffset": nor_off, "byteLength": nor_len, "target": 34962},
+            {"buffer": 0, "byteOffset": uv_off, "byteLength": uv_len, "target": 34962},
+            {"buffer": 0, "byteOffset": idx_off, "byteLength": idx_len, "target": 34963},
+        ])
+        acc0 = len(accessors)
+        accessors.extend([
+            {"bufferView": bv0 + 0, "componentType": 5126, "count": len(pos), "type": "VEC3", "min": pmin, "max": pmax},
+            {"bufferView": bv0 + 1, "componentType": 5126, "count": len(nor), "type": "VEC3"},
+            {"bufferView": bv0 + 2, "componentType": 5126, "count": len(uv), "type": "VEC2"},
+            {"bufferView": bv0 + 3, "componentType": idx_ct, "count": len(idx_arr), "type": "SCALAR", "min": [0], "max": [max(idx_arr)]},
+        ])
+        pbr = {"baseColorFactor": [1.0, 1.0, 1.0, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.80}
+        if b.get("img_bytes"):
+            ioff, ilen = add_chunk(b["img_bytes"])
+            ibv = len(buffer_views)
+            buffer_views.append({"buffer": 0, "byteOffset": ioff, "byteLength": ilen})
+            ii = len(images)
+            images.append({"bufferView": ibv, "mimeType": b["img_mime"], "name": f"{dst_path.stem}_Tex{mi}"})
+            ti = len(textures)
+            textures.append({"source": ii})
+            pbr["baseColorTexture"] = {"index": ti, "texCoord": 0}
+        materials.append({"name": b["name"], "pbrMetallicRoughness": pbr})
+        primitives.append({
+            "attributes": {"POSITION": acc0 + 0, "NORMAL": acc0 + 1, "TEXCOORD_0": acc0 + 2},
+            "indices": acc0 + 3,
+            "material": mi,
+        })
 
-    buffer_views = [
-        {"buffer": 0, "byteOffset": pos_off, "byteLength": pos_len, "target": 34962},
-        {"buffer": 0, "byteOffset": nor_off, "byteLength": nor_len, "target": 34962},
-        {"buffer": 0, "byteOffset": uv_off, "byteLength": uv_len, "target": 34962},
-        {"buffer": 0, "byteOffset": idx_off, "byteLength": idx_len, "target": 34963},
-    ]
-    accessors = [
-        {"bufferView": 0, "componentType": 5126, "count": len(all_pos), "type": "VEC3", "min": pmin, "max": pmax},
-        {"bufferView": 1, "componentType": 5126, "count": len(all_nor), "type": "VEC3"},
-        {"bufferView": 2, "componentType": 5126, "count": len(all_uv), "type": "VEC2"},
-        {"bufferView": 3, "componentType": idx_comp_type, "count": len(all_idx), "type": "SCALAR", "min": [0], "max": [max(all_idx)]},
-    ]
+    while len(buf) % 4 != 0:
+        buf.append(0)
 
     out_gltf = {
         "asset": {"version": "2.0", "generator": "ABFP KayKit Unified Merger"},
         "scene": 0,
         "scenes": [{"name": "Scene", "nodes": [0]}],
         "nodes": [{"name": dst_path.stem, "mesh": 0}],
-        "meshes": [
-            {
-                "name": dst_path.stem,
-                "primitives": [
-                    {
-                        "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
-                        "indices": 3,
-                        "material": 0,
-                    }
-                ],
-            }
-        ],
-        "materials": [
-            {
-                "name": f"{dst_path.stem}_Mat",
-                "pbrMetallicRoughness": {
-                    "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
-                    "metallicFactor": 0.0,
-                    "roughnessFactor": 0.82,
-                },
-            }
-        ],
+        "meshes": [{"name": dst_path.stem, "primitives": primitives}],
+        "materials": materials,
         "bufferViews": buffer_views,
         "accessors": accessors,
-        "buffers": [],
+        "buffers": [{"byteLength": len(buf)}],
     }
-
-    if img_bytes:
-        img_off, img_len = add_chunk(img_bytes)
-        buffer_views.append({"buffer": 0, "byteOffset": img_off, "byteLength": img_len})
-        out_gltf["images"] = [{"bufferView": 4, "mimeType": img_mime, "name": f"{dst_path.stem}_Tex"}]
-        out_gltf["textures"] = [{"source": 0}]
-        out_gltf["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"] = {"index": 0, "texCoord": 0}
-
-    while len(buf) % 4 != 0:
-        buf.append(0)
-    out_gltf["buffers"] = [{"byteLength": len(buf)}]
+    if images:
+        out_gltf["images"] = images
+    if textures:
+        out_gltf["textures"] = textures
 
     jbytes = json.dumps(out_gltf, separators=(",", ":")).encode("utf-8")
     while len(jbytes) % 4 != 0:

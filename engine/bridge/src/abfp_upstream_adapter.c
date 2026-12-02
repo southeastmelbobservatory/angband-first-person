@@ -735,8 +735,26 @@ static void abfp_append_monster(struct monster *mon, int x, int y,
     entity->y = y;
     entity->type = ABFP_ENTITY_MONSTER;
     entity->kind_id = (int32_t)mon->race->ridx;
-    entity->category_id = 0;
-    entity->variant_id = 0;
+    entity->category_id = (int32_t)(mon->race->d_char & 0xFF);
+    /* Pack authoritative Angband visual metadata into variant_id:
+     *   bits  0..7 : d_attr + 1 (1..29 = official Angband color index; 0 = legacy unset)
+     *   bit   8    : RF_UNIQUE       (named boss)
+     *   bit   9    : RF_ATTR_MULTI   (animated multi-hued shimmer)
+     *   bit  10    : RF_ATTR_CLEAR   (translucent / glassy)
+     *   bit  11    : RF_ATTR_FLICKER (elemental / magic flicker)
+     *   bit  12    : RF_INVISIBLE    (ghostly / ethereal)
+     *   bits 16..23: mon->race->level (0..127 native dungeon depth)
+     */
+    {
+        int32_t vflags = ((int32_t)mon->race->d_attr + 1) & 0xFF;
+        if (rf_has(mon->race->flags, RF_UNIQUE))       vflags |= (1 << 8);
+        if (rf_has(mon->race->flags, RF_ATTR_MULTI))   vflags |= (1 << 9);
+        if (rf_has(mon->race->flags, RF_ATTR_CLEAR))   vflags |= (1 << 10);
+        if (rf_has(mon->race->flags, RF_ATTR_FLICKER)) vflags |= (1 << 11);
+        if (rf_has(mon->race->flags, RF_INVISIBLE))    vflags |= (1 << 12);
+        vflags |= (((int32_t)mon->race->level & 0x7F) << 16);
+        entity->variant_id = vflags;
+    }
     entity->hitpoints = mon->hp;
     entity->max_hitpoints = mon->maxhp;
     entity->quantity = 1;
