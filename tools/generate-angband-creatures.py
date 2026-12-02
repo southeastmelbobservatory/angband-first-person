@@ -1723,6 +1723,138 @@ def gen_ent(out_path: Path):
     mb.export_glb(out_path, tex, normal_scale=1.2)
 
 
+def gen_naga(out_path: Path):
+    """Sculpted Serpentine Naga Warrior: thick coiled scaly serpent lower body rising
+    into an upright humanoid torso with bronze shoulder armor, crested cobra hood,
+    glowing slit eyes, outstretched clawed arm, and raised curved ritual blade."""
+    tex = make_pbr_atlas_pngs([
+        ((0.20, 0.44, 0.24), (0.46, 0.68, 0.30), "scales", 0.30, 0.06, 3.6),  # 0: Scaled serpent tail & skin (tintable)
+        ((0.78, 0.70, 0.48), (0.50, 0.42, 0.26), "rings",  0.38, 0.0,  2.6),  # 1: Ribbed ventral belly plates
+        ((0.98, 0.74, 0.08), (0.14, 0.05, 0.02), "eye",    0.05, 0.0,  1.8),  # 2: Fierce golden slit eyes
+        ((0.78, 0.62, 0.26), (0.42, 0.46, 0.54), "chitin", 0.22, 0.82, 2.2),  # 3: Forged bronze bracers & steel blade
+    ])
+    mb = MeshBuilder(4)
+
+    # Thick muscular coiled serpent tail base resting on Y = 0
+    tail_pts, tail_rads = [], []
+    for i in range(24):
+        t = i / 23.0
+        ang = t * math.pi * 2.35 - 0.5
+        rad = 0.66 - t * 0.40
+        px = math.cos(ang) * rad
+        pz = math.sin(ang) * rad - 0.08
+        py = 0.11 + t * 0.22
+        tail_pts.append((px, py, pz))
+        tail_rads.append(0.055 + t * 0.145)
+    # Rise cleanly into upright lower waist & torso
+    tail_pts.extend([
+        (0.08, 0.46, -0.06),
+        (0.02, 0.78,  0.00),
+        (0.00, 1.12,  0.04),
+    ])
+    tail_rads.extend([(0.22, 0.19), (0.20, 0.17), (0.26, 0.20)])
+    mb.add_tube(tail_pts, tail_rads, band=0, radial_seg=16)
+
+    # Muscular upper chest, ribbed ventral chest plates & armored shoulder pauldrons
+    mb.add_ellipsoid((0.0, 1.24, 0.06), (0.31, 0.27, 0.22), band=0, seg_u=24, seg_v=18)
+    mb.add_ellipsoid((0.0, 1.16, 0.18), (0.21, 0.28, 0.12), band=1, seg_u=18, seg_v=14)
+    # Armored belt & bronze gorget
+    mb.add_ellipsoid((0.0, 0.88, 0.02), (0.24, 0.09, 0.22), band=3, seg_u=18, seg_v=10)
+    mb.add_ellipsoid((0.0, 1.48, 0.08), (0.22, 0.07, 0.18), band=3, seg_u=16, seg_v=10)
+
+    # Reptilian naga neck, flared cobra crest hood & head facing +Z
+    mb.add_tube([(0.0, 1.44, 0.06), (0.0, 1.66, 0.12)], [(0.13, 0.12), (0.12, 0.11)], band=0, radial_seg=12)
+    mb.add_ellipsoid((0.0, 1.72, 0.04), (0.32, 0.26, 0.075), band=0, seg_u=22, seg_v=14, rot_xyz=(-0.18, 0.0, 0.0))  # Hood
+    mb.add_ellipsoid((0.0, 1.76, 0.20), (0.16, 0.15, 0.21), band=0, seg_u=20, seg_v=14, rot_xyz=(0.12, 0.0, 0.0))   # Skull
+    mb.add_ellipsoid((0.0, 1.72, 0.36), (0.11, 0.09, 0.13), band=0, seg_u=16, seg_v=12)                             # Snout
+
+    for side in (-1.0, 1.0):
+        mb.add_ellipsoid((side * 0.10, 1.81, 0.32), (0.040, 0.038, 0.038), band=2, seg_u=12, seg_v=10, eye_front_uv=True)
+        # Bronze shoulder pauldron
+        mb.add_ellipsoid((side * 0.34, 1.40, 0.06), (0.15, 0.13, 0.15), band=3, seg_u=14, seg_v=10)
+
+    # Left arm reaching menacingly forward (+Z) with clawed hand
+    mb.add_tube([(0.34, 1.36, 0.06), (0.50, 1.14, 0.26), (0.38, 1.16, 0.56)], [0.095, 0.080, 0.062], band=0, radial_seg=10)
+    mb.add_ellipsoid((0.37, 1.16, 0.60), (0.070, 0.062, 0.078), band=3, seg_u=10, seg_v=8)  # Bracer/hand
+
+    # Right arm raised wielding a curved ritual scimitar blade!
+    mb.add_tube([(-0.34, 1.36, 0.06), (-0.54, 1.24, 0.22), (-0.46, 1.48, 0.48)], [0.095, 0.080, 0.064], band=0, radial_seg=10)
+    mb.add_ellipsoid((-0.46, 1.48, 0.50), (0.068, 0.068, 0.072), band=3, seg_u=10, seg_v=8)
+    # Hilt + curved gleaming scimitar blade sweeping upward & forward
+    mb.add_tube([(-0.46, 1.36, 0.48), (-0.46, 1.56, 0.52)], [0.028, 0.030], band=3, radial_seg=8)
+    mb.add_tube(
+        [(-0.46, 1.56, 0.52), (-0.44, 1.82, 0.64), (-0.38, 2.08, 0.78), (-0.32, 2.26, 0.72)],
+        [(0.020, 0.070), (0.018, 0.082), (0.014, 0.064), (0.005, 0.016)],
+        band=3, radial_seg=8,
+    )
+
+    mb.export_glb(out_path, tex, normal_scale=1.15)
+
+
+def gen_spirit(out_path: Path):
+    """Sculpted Hovering Elemental Spirit / Spectral Ghost: billowing hooded shroud tapering
+    into a swirling ectoplasmic tail, dark hollow cowl, blazing spectral eyes, outstretched
+    ethereal arms, and 3 orbiting glowing spirit wisps."""
+    tex = make_pbr_atlas_pngs([
+        ((0.46, 0.76, 0.94), (0.20, 0.42, 0.68), "mottle", 0.24, 0.08, 2.6),  # 0: Spectral shroud & wisps (tintable)
+        ((0.05, 0.06, 0.10), (0.14, 0.18, 0.28), "mottle", 0.68, 0.0,  2.0),  # 1: Deep hollow shadow inside hood
+        ((0.98, 0.92, 0.44), (0.42, 0.94, 1.00), "eye",    0.04, 0.0,  1.4),  # 2: Blazing spectral eyes & wisp cores
+    ])
+    mb = MeshBuilder(3)
+
+    # Swirling tapered spectral tail rising from hover height into billowing ghostly torso
+    body_pts = [
+        ( 0.06, 0.14, -0.26),
+        (-0.08, 0.38, -0.14),
+        ( 0.04, 0.68, -0.04),
+        ( 0.00, 1.04,  0.02),
+        ( 0.00, 1.38,  0.04),
+        ( 0.00, 1.62,  0.06),
+    ]
+    body_rads = [
+        (0.035, 0.035),
+        (0.14, 0.14),
+        (0.27, 0.24),
+        (0.36, 0.30),
+        (0.38, 0.28),
+        (0.24, 0.22),
+    ]
+    mb.add_tube(body_pts, body_rads, band=0, radial_seg=18)
+
+    # Billowing ragged cape tendrils trailing behind the lower shroud
+    for k, (ox, oz, len_y) in enumerate(((-0.28, -0.16, 0.52), (0.26, -0.18, 0.56), (0.0, -0.28, 0.46))):
+        mb.add_tube(
+            [(ox, 1.02, oz), (ox * 1.25, 0.64, oz - 0.12), (ox * 1.10, 0.64 - len_y * 0.65, oz - 0.26)],
+            [0.12, 0.075, 0.014], band=0, radial_seg=8,
+        )
+
+    # Deep pointed spectral hood & dark shadowy face void facing +Z
+    mb.add_ellipsoid((0.0, 1.72, 0.06), (0.26, 0.28, 0.28), band=0, seg_u=22, seg_v=16)
+    mb.add_tube([(0.0, 1.88, -0.04), (0.0, 2.02, -0.22), (0.0, 1.94, -0.40)], [0.16, 0.095, 0.020], band=0, radial_seg=10)
+    mb.add_ellipsoid((0.0, 1.70, 0.22), (0.18, 0.20, 0.12), band=1, seg_u=18, seg_v=12)  # Shadow face hollow
+
+    for side in (-1.0, 1.0):
+        # Piercing spectral eyes gleaming out of the hood
+        mb.add_ellipsoid((side * 0.078, 1.73, 0.31), (0.038, 0.034, 0.032), band=2, seg_u=12, seg_v=10, eye_front_uv=True)
+        # Draped ghostly sleeves reaching menacingly forward (+Z) with tapering spectral claws
+        mb.add_tube(
+            [(side * 0.30, 1.44, 0.04), (side * 0.46, 1.28, 0.28), (side * 0.34, 1.26, 0.64)],
+            [(0.12, 0.15), (0.11, 0.16), (0.065, 0.075)], band=0, radial_seg=10,
+        )
+        for fi in (-1, 0, 1):
+            mb.add_tube(
+                [(side * 0.34 + fi * 0.025, 1.26, 0.64), (side * 0.34 + fi * 0.045, 1.23 - abs(fi) * 0.02, 0.80)],
+                [0.020, 0.005], band=0, radial_seg=5,
+            )
+
+    # 3 orbiting luminous spirit wisps around the torso
+    for wx, wy, wz in ((-0.54, 1.56, 0.14), (0.56, 1.08, 0.20), (0.12, 1.98, 0.26)):
+        mb.add_ellipsoid((wx, wy, wz), (0.072, 0.072, 0.072), band=2, seg_u=12, seg_v=10)
+        mb.add_tube([(wx, wy, wz), (wx * 0.92, wy - 0.16, wz - 0.12)], [0.045, 0.008], band=0, radial_seg=6)
+
+    mb.export_glb(out_path, tex, normal_scale=1.05)
+
+
 GENERATORS = {
     "creatures/abfp_floating_eye.glb": gen_floating_eye,
     "creatures/abfp_mushroom_patch.glb": gen_mushroom_patch,
@@ -1745,6 +1877,8 @@ GENERATORS = {
     "creatures/abfp_ape.glb": gen_ape,
     "creatures/abfp_minotaur.glb": gen_minotaur,
     "creatures/abfp_ent.glb": gen_ent,
+    "creatures/abfp_naga.glb": gen_naga,
+    "creatures/abfp_spirit.glb": gen_spirit,
 }
 
 

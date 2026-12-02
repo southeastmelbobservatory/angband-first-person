@@ -272,8 +272,8 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
             }
             if (RimStrength > 0.01f)
             {
-                Dyn->SetVectorParameterValue(TEXT("EmissiveRimColor"), RimColor);
-                Dyn->SetScalarParameterValue(TEXT("EmissiveRimStrength"), RimStrength);
+                Dyn->SetVectorParameterValue(TEXT("RimColor"), RimColor);
+                Dyn->SetScalarParameterValue(TEXT("RimStrength"), RimStrength);
             }
         }
     }

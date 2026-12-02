@@ -717,19 +717,56 @@
       ]
     },
     {
+      "id": "abfp_spirit",
+      "source": "procedural",
+      "dest": "creatures/abfp_spirit.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Spirit",
+      "rigged": false,
+      "keywords": [
+        "spirit",
+        "soul",
+        "ghost",
+        "banshee",
+        "spectre",
+        "shadow",
+        "wisp",
+        "phantom",
+        "shade"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0,
+        0,
+        22
+      ],
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "hit_sound": "undead_hurt",
+      "death_sound": "undead_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 178,
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.333,
+        1.0
+      ]
+    },
+    {
       "id": "kaykit_skeleton_mage",
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Mage.glb",
       "dest": "creatures/Skeleton_Mage.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonMage",
       "rigged": false,
       "keywords": [
-        "ghost",
-        "spectre",
-        "soul",
-        "banshee",
         "revenant",
-        "spirit",
-        "shadow",
         "wight"
       ],
       "scale": [
@@ -797,8 +834,6 @@
       "rigged": false,
       "keywords": [
         "vampire",
-        "phantom",
-        "shade",
         "poltergeist",
         "nightwalker"
       ],
@@ -1280,6 +1315,39 @@
       ]
     },
     {
+      "id": "abfp_naga",
+      "source": "procedural",
+      "dest": "creatures/abfp_naga.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Naga",
+      "rigged": false,
+      "keywords": [
+        "naga",
+        "gorgon",
+        "medusa",
+        "lamia"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 192,
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ]
+    },
+    {
       "id": "abfp_cobra",
       "source": "procedural",
       "dest": "creatures/abfp_cobra.glb",
@@ -1294,11 +1362,9 @@
         "asp",
         "boa",
         "anaconda",
-        "naga",
         "viper",
         "serpent",
-        "rattlesnake",
-        "gorgon"
+        "rattlesnake"
       ],
       "scale": [
         1.0,

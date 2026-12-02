@@ -237,12 +237,14 @@ void AABFPCreatureActor::RefreshContactShadowSize()
 {
     if (!ContactShadowComp) return;
     float FootprintDiameter = 120.0f;
+    float MeshTopZ = 185.0f;
     if (bUsingSkeletalVisual && SkeletalMeshComp && SkeletalMeshComp->GetSkeletalMeshAsset())
     {
         const FBoxSphereBounds Bounds = SkeletalMeshComp->GetSkeletalMeshAsset()->GetBounds();
         const float SpanX = Bounds.BoxExtent.X * 2.0f * FMath::Abs(BaseSkeletalScale.X);
         const float SpanY = Bounds.BoxExtent.Y * 2.0f * FMath::Abs(BaseSkeletalScale.Y);
         FootprintDiameter = FMath::Max(SpanX, SpanY);
+        MeshTopZ = BaseSkeletalLocation.Z + (Bounds.Origin.Z + Bounds.BoxExtent.Z) * FMath::Abs(BaseSkeletalScale.Z);
     }
     else if (bUsingCustomVisual && CustomStaticMeshComp && CustomStaticMeshComp->GetStaticMesh())
     {
@@ -250,6 +252,13 @@ void AABFPCreatureActor::RefreshContactShadowSize()
         const float SpanX = Bounds.BoxExtent.X * 2.0f * FMath::Abs(BaseCustomScale.X);
         const float SpanY = Bounds.BoxExtent.Y * 2.0f * FMath::Abs(BaseCustomScale.Y);
         FootprintDiameter = FMath::Max(SpanX, SpanY);
+        MeshTopZ = BaseCustomLocation.Z + (Bounds.Origin.Z + Bounds.BoxExtent.Z) * FMath::Abs(BaseCustomScale.Z);
+    }
+
+    if (HealthBarRoot)
+    {
+        const float BarZ = FMath::Clamp(MeshTopZ * VariantScaleMul.Z + 22.0f, 76.0f, 268.0f);
+        HealthBarRoot->SetRelativeLocation(FVector(0.0f, 0.0f, BarZ));
     }
 
     /* Plane basic shape is 100x100cm; soft radial fade peaks near center, so ~1.25x footprint looks grounded. */
@@ -303,9 +312,7 @@ namespace
             /* Native +X forward in glTF -> already aligned with UE +X. */
             return FRotator::ZeroRotator;
         }
-        if (Key.StartsWith(TEXT("cc0_mouse")) || Key.StartsWith(TEXT("cc0_raven")) ||
-            Key.StartsWith(TEXT("cc0_eagle")) || Key.StartsWith(TEXT("cc0_vampire_bat")) ||
-            Key.StartsWith(TEXT("cc0_bear")))
+        if (Key.StartsWith(TEXT("cc0_eagle")) || Key.StartsWith(TEXT("cc0_bear")))
         {
             /* Native -Z forward in glTF -> UE -Y -> +90 deg Yaw faces UE +X. */
             return FRotator(0.0f, 90.0f, 0.0f);
@@ -412,8 +419,9 @@ namespace
 void AABFPCreatureActor::RefreshTickState()
 {
     const bool bHealthBarVisible = HealthBarBg && HealthBarBg->IsVisible();
-    const bool bNeedIdleCustom = bUsingCustomVisual && bIdleAnimActive &&
-        (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss);
+    const bool bHasStatusVisual = bStatusAsleep || bStatusAfraid || bStatusConfused || bStatusStunned || bStatusHeld;
+    const bool bNeedIdleCustom = bUsingCustomVisual && (bIdleAnimActive || bHasStatusVisual) &&
+        (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss || bHasStatusVisual);
     const bool bNeedTick = !bUsingCustomVisual || bNeedIdleCustom || bInterpolating || bTurning || bDying ||
         DamageFlashSeconds > 0.0f || AttackLungeSeconds > 0.0f || bHealthBarVisible;
     SetActorTickEnabled(bNeedTick);
@@ -578,6 +586,11 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
     bAttrClear = false;
     bAttrFlicker = false;
     bAttrInvisible = false;
+    bStatusAsleep = false;
+    bStatusAfraid = false;
+    bStatusConfused = false;
+    bStatusStunned = false;
+    bStatusHeld = false;
 
     if (VariantId != 0)
     {
@@ -591,6 +604,11 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
         bAttrClear = (VariantId & (1 << 10)) != 0;
         bAttrFlicker = (VariantId & (1 << 11)) != 0;
         bAttrInvisible = (VariantId & (1 << 12)) != 0;
+        bStatusAsleep = (VariantId & ABFPMonsterStatusFlags::Asleep) != 0;
+        bStatusAfraid = (VariantId & ABFPMonsterStatusFlags::Afraid) != 0;
+        bStatusConfused = (VariantId & ABFPMonsterStatusFlags::Confused) != 0;
+        bStatusStunned = (VariantId & ABFPMonsterStatusFlags::Stunned) != 0;
+        bStatusHeld = (VariantId & ABFPMonsterStatusFlags::Held) != 0;
     }
     else
     {
@@ -953,7 +971,20 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             ScaleMul = FVector(Squash, Squash, 1.0f / Squash);
         }
 
-        if (bIdleAnimActive)
+        /* Live monster status postures: asleep slouch, afraid tremble, confused dizzy sway, stunned stagger */
+        if (bStatusAsleep)
+        {
+            const float SlowBreath = FMath::Sin(Phase * 0.95f);
+            ScaleMul.Z *= (0.90f + SlowBreath * 0.018f);
+            ScaleMul.X *= 1.04f;
+            ScaleMul.Y *= 1.04f;
+            RotDelta.Pitch += 11.0f + SlowBreath * 1.8f;
+            if (bFloatingSpecies)
+            {
+                Offset.Z -= 18.0f + SlowBreath * 3.5f;
+            }
+        }
+        else if (bIdleAnimActive)
         {
             if (bFloatingSpecies)
             {
@@ -981,6 +1012,21 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             }
         }
 
+        if (bStatusConfused)
+        {
+            RotDelta.Roll += FMath::Sin(Phase * 4.2f) * 11.0f;
+            RotDelta.Yaw += FMath::Cos(Phase * 2.8f) * 9.0f;
+        }
+        else if (bStatusStunned)
+        {
+            RotDelta.Pitch += FMath::Sin(Phase * 3.1f) * 8.0f;
+            RotDelta.Roll += FMath::Cos(Phase * 2.4f) * 7.5f;
+        }
+        else if (bStatusAfraid)
+        {
+            RotDelta.Roll += FMath::Sin(Phase * 18.0f) * 3.6f;
+        }
+
         if (bUsingSkeletalVisual && SkeletalMeshComp)
         {
             const FRotator ComposedRot = (RotDelta.Quaternion() * BaseSkeletalRotation.Quaternion()).Rotator();
@@ -996,8 +1042,9 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale * VariantScaleMul * ScaleMul);
         }
 
+        const bool bHasStatusVisual = bStatusAsleep || bStatusAfraid || bStatusConfused || bStatusStunned || bStatusHeld;
         if (VariantDynamicMaterials.Num() > 0 &&
-            (bAttrMulti || bAttrFlicker || bIsUniqueBoss || HitAlpha > 0.001f || bCustomRimDirty))
+            (bAttrMulti || bAttrFlicker || bIsUniqueBoss || bHasStatusVisual || HitAlpha > 0.001f || bCustomRimDirty))
         {
             FLinearColor DynTint = VariantTintColor;
             FLinearColor DynRim = BaseRimColor;
@@ -1016,13 +1063,44 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
                 DynRimStr = BaseRimStrength * Pulse;
             }
 
+            if (bStatusHeld)
+            {
+                DynRim = FLinearColor(0.28f, 0.88f, 1.0f, 1.0f);
+                DynRimStr = FMath::Max(DynRimStr, 0.82f);
+                bCustomRimDirty = true;
+            }
+            else if (bStatusConfused)
+            {
+                DynRim = FLinearColor(0.84f, 0.32f, 1.0f, 1.0f);
+                DynRimStr = FMath::Max(DynRimStr, 0.68f);
+                bCustomRimDirty = true;
+            }
+            else if (bStatusStunned)
+            {
+                DynRim = FLinearColor(1.0f, 0.56f, 0.16f, 1.0f);
+                DynRimStr = FMath::Max(DynRimStr, 0.64f);
+                bCustomRimDirty = true;
+            }
+            else if (bStatusAfraid)
+            {
+                DynRim = FLinearColor(0.98f, 0.78f, 0.20f, 1.0f);
+                DynRimStr = FMath::Max(DynRimStr, 0.56f);
+                bCustomRimDirty = true;
+            }
+            else if (bStatusAsleep)
+            {
+                DynRim = FLinearColor(0.32f, 0.44f, 0.78f, 1.0f);
+                DynRimStr = 0.28f;
+                bCustomRimDirty = true;
+            }
+
             if (HitAlpha > 0.001f)
             {
                 DynRim = FLinearColor(1.0f, 0.14f, 0.06f, 1.0f);
                 DynRimStr = FMath::Max(DynRimStr, 1.65f * HitAlpha);
                 bCustomRimDirty = true;
             }
-            else
+            else if (!bHasStatusVisual)
             {
                 bCustomRimDirty = false;
             }
@@ -1039,8 +1117,8 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             }
         }
 
-        const bool bNeedIdleCustom = bIdleAnimActive &&
-            (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss);
+        const bool bNeedIdleCustom = (bIdleAnimActive || bHasStatusVisual) &&
+            (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss || bHasStatusVisual);
         if (!bNeedIdleCustom && DamageFlashSeconds <= 0.0f && AttackLungeSeconds <= 0.0f &&
             !bCustomRimDirty && !bInterpolating && !bTurning && !(HealthBarBg && HealthBarBg->IsVisible()))
         {

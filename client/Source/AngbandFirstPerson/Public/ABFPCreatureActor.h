@@ -137,6 +137,11 @@ private:
     bool bAttrClear = false;
     bool bAttrFlicker = false;
     bool bAttrInvisible = false;
+    bool bStatusAsleep = false;
+    bool bStatusAfraid = false;
+    bool bStatusConfused = false;
+    bool bStatusStunned = false;
+    bool bStatusHeld = false;
     bool bCustomRimDirty = false;
     int32 CurrentHitPoints = 0;
     int32 MaxHitPoints = 0;
