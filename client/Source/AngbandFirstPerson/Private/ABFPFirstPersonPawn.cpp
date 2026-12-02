@@ -99,12 +99,59 @@ void AABFPFirstPersonPawn::ConfigureFirstPersonViewModels()
 {
     if (!LoadedVisualCatalog) return;
 
-    if (HeldTorchFlameMesh && LoadedVisualCatalog->TorchFlameMaterial)
+    if (HeldTorchFlameMesh)
     {
-        HeldTorchFlameMesh->SetMaterial(0, LoadedVisualCatalog->TorchFlameMaterial);
+        if (LoadedVisualCatalog->TorchFlameMesh)
+        {
+            HeldTorchFlameMesh->SetStaticMesh(LoadedVisualCatalog->TorchFlameMesh);
+            HeldTorchFlameMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 39.5f));
+            HeldTorchFlameMesh->SetRelativeScale3D(FVector(0.11f, 0.11f, 0.145f));
+            bUsingSculptedTorchFlame = true;
+        }
+        if (LoadedVisualCatalog->TorchFlameMaterial)
+        {
+            HeldTorchFlameMesh->SetMaterial(0, LoadedVisualCatalog->TorchFlameMaterial);
+        }
     }
 
     UpdateEquippedViewModels(true);
+}
+
+void AABFPFirstPersonPawn::UpdateExploredLevelMap(bool bResetMap)
+{
+    if (bResetMap || ExploredMapDepth != CurrentSnapshot.DungeonDepth || CurrentSnapshot.Birth.bActive)
+    {
+        ExploredLevelMap.Reset();
+        ExploredMapDepth = CurrentSnapshot.DungeonDepth;
+    }
+    if (CurrentSnapshot.Birth.bActive) return;
+
+    const FABFPLevelMap& LM = CurrentSnapshot.LevelMap;
+    if (LM.Width > 0 && LM.Height > 0 && LM.Tiles.Num() == LM.Width * LM.Height)
+    {
+        ExploredLevelMap.Reset();
+        ExploredLevelMap.Reserve(LM.Tiles.Num() / 2);
+        for (int32 Y = 0; Y < LM.Height; ++Y)
+        {
+            const int32 RowOffset = Y * LM.Width;
+            for (int32 X = 0; X < LM.Width; ++X)
+            {
+                const EABFPTerrain T = static_cast<EABFPTerrain>(LM.Tiles[RowOffset + X]);
+                if (T != EABFPTerrain::Unknown)
+                {
+                    ExploredLevelMap.Add(FIntPoint(LM.MinX + X, LM.MinY + Y), T);
+                }
+            }
+        }
+    }
+
+    for (const FABFPCell& Cell : CurrentSnapshot.Cells)
+    {
+        if (Cell.Terrain != EABFPTerrain::Unknown)
+        {
+            ExploredLevelMap.Add(FIntPoint(Cell.X, Cell.Y), Cell.Terrain);
+        }
+    }
 }
 
 void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
@@ -429,6 +476,7 @@ void AABFPFirstPersonPawn::StartOfflineShowcase()
     if (bOfflineDemoInitialized || bHaveAuthoritativeState || bLiveMode) return;
     bOfflineDemoInitialized = true;
     BuildDemoSnapshot();
+    UpdateExploredLevelMap(true);
     UpdateEquippedViewModels(true);
     const float GridCellSize = Dungeon ? Dungeon->CellSize : 400.0f;
     SetActorLocation(FVector(CurrentSnapshot.PlayerX * GridCellSize,
@@ -442,6 +490,10 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     LanternElapsed += DeltaSeconds;
+    if (LanternElapsed > 6283.1853f)
+    {
+        LanternElapsed = FMath::Fmod(LanternElapsed, 6283.1853f);
+    }
     PlayerDamageFlashSeconds = FMath::Max(0.0f, PlayerDamageFlashSeconds - DeltaSeconds);
     AttackSwingSeconds = FMath::Max(0.0f, AttackSwingSeconds - DeltaSeconds);
     NewCharConfirmSeconds = FMath::Max(0.0f, NewCharConfirmSeconds - DeltaSeconds);
@@ -451,6 +503,10 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
     if (IsTypingCharacterName())
     {
         TickCharacterNameInput();
+    }
+    else if (IsLetterMenuActive())
+    {
+        TickMenuLetterInput();
     }
 
     /* Smoothly interpolate discrete 45-degree tank turns. */
@@ -624,6 +680,7 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             }
 
             if (Dungeon) Dungeon->ApplySnapshot(CurrentSnapshot);
+            UpdateExploredLevelMap(bFirstState || bLevelChanged || bExitedBirth);
 
             if (!CurrentSnapshot.Birth.bActive)
             {
@@ -634,6 +691,26 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                 {
                     SetActorLocation(TargetPawnLocation);
                     bInterpolatingMove = false;
+                    StepBobElapsed = 0.0f;
+                    AttackSwingSeconds = 0.0f;
+                    if (Camera)
+                    {
+                        Camera->SetRelativeLocation(FVector(0.0f, 0.0f, CameraBaseHeight));
+                    }
+                    if (ViewModelMount)
+                    {
+                        ViewModelMount->SetRelativeLocation(FVector(44.0f, 22.0f, -22.0f));
+                        ViewModelMount->SetRelativeRotation(FRotator::ZeroRotator);
+                    }
+                    if (LanternMount)
+                    {
+                        LanternMount->SetRelativeLocation(FVector(44.0f, -22.0f, -24.0f));
+                        LanternMount->SetRelativeRotation(FRotator::ZeroRotator);
+                    }
+                    if (bLevelChanged)
+                    {
+                        StopRunning();
+                    }
                 }
                 else if (FVector::DistSquared(GetActorLocation(), TargetPawnLocation) > 4.0f)
                 {
@@ -648,7 +725,7 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             bAwaitingServerTurn = false;
             AwaitingTurnSeconds = 0.0f;
             bHaveAuthoritativeState = true;
-            UpdateEquippedViewModels(bExitedBirth);
+            UpdateEquippedViewModels(bFirstState || bExitedBirth || bLevelChanged);
 
             if (bIsRunning)
             {
@@ -696,15 +773,18 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         const float FlamePulse = 1.0f + FMath::Sin(LanternElapsed * 17.0f) * 0.12f +
             FMath::Sin(LanternElapsed * 29.0f) * 0.08f;
         const float FlameStretch = 1.0f + FMath::Sin(LanternElapsed * 21.0f + 0.7f) * 0.16f;
+        const float BaseXY = bUsingSculptedTorchFlame ? 0.11f : 0.095f;
+        const float BaseZ = bUsingSculptedTorchFlame ? 0.145f : 0.155f;
         HeldTorchFlameMesh->SetRelativeScale3D(FVector(
-            0.095f * FlamePulse,
-            0.095f * FlamePulse,
-            0.155f * FlameStretch));
+            BaseXY * FlamePulse,
+            BaseXY * FlamePulse,
+            BaseZ * FlameStretch));
     }
 
     if (ViewModelMount)
     {
-        const float SwingAlpha = FMath::Sin((AttackSwingSeconds / 0.24f) * PI);
+        const float SwingFrac = FMath::Clamp(AttackSwingSeconds / 0.24f, 0.0f, 1.0f);
+        const float SwingAlpha = FMath::Sin(SwingFrac * PI);
         const float Sway = FMath::Sin(LanternElapsed * 2.0f) * 0.9f;
         const float WalkBob = bInterpolatingMove ? FMath::Sin(StepBobElapsed * 12.0f) * 1.8f : 0.0f;
         ViewModelMount->SetRelativeLocation(FVector(
@@ -803,12 +883,6 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     PlayerInputComponent->BindAction("QuickEat", IE_Pressed, this, &AABFPFirstPersonPawn::QuickEat);
     PlayerInputComponent->BindAction("RestTurn", IE_Pressed, this, &AABFPFirstPersonPawn::RestTurn);
     PlayerInputComponent->BindAction("MenuConfirm", IE_Pressed, this, &AABFPFirstPersonPawn::MenuConfirm);
-    PlayerInputComponent->BindAction("MenuUse", IE_Pressed, this, &AABFPFirstPersonPawn::MenuUseSelected);
-    PlayerInputComponent->BindAction("MenuWield", IE_Pressed, this, &AABFPFirstPersonPawn::MenuWieldSelected);
-    PlayerInputComponent->BindAction("MenuTakeOff", IE_Pressed, this, &AABFPFirstPersonPawn::MenuTakeOffSelected);
-    PlayerInputComponent->BindAction("MenuDrop", IE_Pressed, this, &AABFPFirstPersonPawn::MenuDropSelected);
-    PlayerInputComponent->BindAction("MenuRefill", IE_Pressed, this, &AABFPFirstPersonPawn::MenuRefillSelected);
-    PlayerInputComponent->BindAction("MenuThrow", IE_Pressed, this, &AABFPFirstPersonPawn::MenuThrowSelected);
     PlayerInputComponent->BindAction("MenuTab", IE_Pressed, this, &AABFPFirstPersonPawn::MenuTab);
     PlayerInputComponent->BindAction("MenuClose", IE_Pressed, this, &AABFPFirstPersonPawn::MenuClose);
     PlayerInputComponent->BindAction("QuickFire", IE_Pressed, this, &AABFPFirstPersonPawn::QuickFire);
@@ -954,6 +1028,169 @@ int32 AABFPFirstPersonPawn::GetActiveMenuItemCount() const
 bool AABFPFirstPersonPawn::IsTypingCharacterName() const
 {
     return ActiveMenu == EABFPMenuMode::CharacterCreation && BirthFocusColumn == 3;
+}
+
+bool AABFPFirstPersonPawn::IsLetterMenuActive() const
+{
+    return ActiveMenu == EABFPMenuMode::Inventory ||
+        ActiveMenu == EABFPMenuMode::Equipment ||
+        ActiveMenu == EABFPMenuMode::ShopBuy ||
+        ActiveMenu == EABFPMenuMode::ShopSell ||
+        ActiveMenu == EABFPMenuMode::Spellbook ||
+        ActiveMenu == EABFPMenuMode::SaveLoad;
+}
+
+void AABFPFirstPersonPawn::SelectMenuItemByLetter(TCHAR Letter)
+{
+    const TCHAR Target = FChar::ToLower(Letter);
+    if (Target < TEXT('a') || Target > TEXT('z')) return;
+
+    int32 MatchedRow = INDEX_NONE;
+    if (ActiveMenu == EABFPMenuMode::Inventory || ActiveMenu == EABFPMenuMode::ShopSell)
+    {
+        const TArray<int32> Pack = GetMenuInventoryIndices(false);
+        for (int32 Row = 0; Row < Pack.Num(); ++Row)
+        {
+            const FString& Label = CurrentSnapshot.Inventory[Pack[Row]].Label;
+            if (Label.Len() == 1 && FChar::ToLower(Label[0]) == Target)
+            {
+                MatchedRow = Row;
+                break;
+            }
+        }
+    }
+    else if (ActiveMenu == EABFPMenuMode::Equipment)
+    {
+        const TArray<int32> Gear = GetMenuInventoryIndices(true);
+        for (int32 Row = 0; Row < Gear.Num(); ++Row)
+        {
+            const FString& Label = CurrentSnapshot.Inventory[Gear[Row]].Label;
+            if (Label.Len() == 1 && FChar::ToLower(Label[0]) == Target)
+            {
+                MatchedRow = Row;
+                break;
+            }
+        }
+    }
+    else if (ActiveMenu == EABFPMenuMode::ShopBuy ||
+             ActiveMenu == EABFPMenuMode::Spellbook ||
+             ActiveMenu == EABFPMenuMode::SaveLoad)
+    {
+        const int32 Row = static_cast<int32>(Target - TEXT('a'));
+        if (Row >= 0 && Row < GetActiveMenuItemCount())
+        {
+            MatchedRow = Row;
+        }
+    }
+
+    if (MatchedRow != INDEX_NONE)
+    {
+        if (ActiveMenu == EABFPMenuMode::SaveLoad && DeleteSaveConfirmIndex != MatchedRow)
+        {
+            DeleteSaveConfirmIndex = INDEX_NONE;
+            DeleteSaveConfirmSeconds = 0.0f;
+        }
+        SelectedMenuIndex = MatchedRow;
+    }
+}
+
+void AABFPFirstPersonPawn::SelectMenuItemByDigit(TCHAR Digit)
+{
+    if (ActiveMenu != EABFPMenuMode::Inventory && ActiveMenu != EABFPMenuMode::ShopSell) return;
+    if (Digit < TEXT('0') || Digit > TEXT('9')) return;
+
+    const TArray<int32> Pack = GetMenuInventoryIndices(false);
+    const FString QuiverLabel = FString::Printf(TEXT("f%c"), Digit);
+    const FString PlainLabel = FString::Printf(TEXT("%c"), Digit);
+    for (int32 Row = 0; Row < Pack.Num(); ++Row)
+    {
+        const FString& Label = CurrentSnapshot.Inventory[Pack[Row]].Label;
+        if (Label.Equals(QuiverLabel, ESearchCase::IgnoreCase) ||
+            Label.Equals(PlainLabel, ESearchCase::IgnoreCase))
+        {
+            SelectedMenuIndex = Row;
+            break;
+        }
+    }
+}
+
+void AABFPFirstPersonPawn::TickMenuLetterInput()
+{
+    if (bSuppressMenuLetterInputThisTick)
+    {
+        bSuppressMenuLetterInputThisTick = false;
+        return;
+    }
+
+    APlayerController* PC = Cast<APlayerController>(GetController());
+    if (!PC) return;
+
+    const bool bCtrl = PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl);
+    const bool bAlt = PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt);
+    if (bCtrl || bAlt) return;
+
+    if (PC->WasInputKeyJustPressed(EKeys::Delete))
+    {
+        MenuDropSelected();
+        return;
+    }
+
+    const bool bShift = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+    if (bShift)
+    {
+        if (PC->WasInputKeyJustPressed(EKeys::U)) { MenuUseSelected(); return; }
+        if (PC->WasInputKeyJustPressed(EKeys::W)) { MenuWieldSelected(); return; }
+        if (PC->WasInputKeyJustPressed(EKeys::T)) { MenuTakeOffSelected(); return; }
+        if (PC->WasInputKeyJustPressed(EKeys::D)) { MenuDropSelected(); return; }
+        if (PC->WasInputKeyJustPressed(EKeys::L)) { MenuRefillSelected(); return; }
+        if (PC->WasInputKeyJustPressed(EKeys::K)) { MenuThrowSelected(); return; }
+        if (ActiveMenu == EABFPMenuMode::SaveLoad)
+        {
+            if (PC->WasInputKeyJustPressed(EKeys::S) || PC->WasInputKeyJustPressed(EKeys::P))
+            {
+                ExecuteQuickSave();
+                return;
+            }
+            if (PC->WasInputKeyJustPressed(EKeys::N))
+            {
+                ExecuteNewCharacter();
+                return;
+            }
+        }
+        return;
+    }
+
+    static const TPair<FKey, TCHAR> LetterKeys[] = {
+        {EKeys::A, TEXT('a')}, {EKeys::B, TEXT('b')}, {EKeys::C, TEXT('c')}, {EKeys::D, TEXT('d')},
+        {EKeys::E, TEXT('e')}, {EKeys::F, TEXT('f')}, {EKeys::G, TEXT('g')}, {EKeys::H, TEXT('h')},
+        {EKeys::I, TEXT('i')}, {EKeys::J, TEXT('j')}, {EKeys::K, TEXT('k')}, {EKeys::L, TEXT('l')},
+        {EKeys::M, TEXT('m')}, {EKeys::N, TEXT('n')}, {EKeys::O, TEXT('o')}, {EKeys::P, TEXT('p')},
+        {EKeys::Q, TEXT('q')}, {EKeys::R, TEXT('r')}, {EKeys::S, TEXT('s')}, {EKeys::T, TEXT('t')},
+        {EKeys::U, TEXT('u')}, {EKeys::V, TEXT('v')}, {EKeys::W, TEXT('w')}, {EKeys::X, TEXT('x')},
+        {EKeys::Y, TEXT('y')}, {EKeys::Z, TEXT('z')}
+    };
+    for (const auto& Pair : LetterKeys)
+    {
+        if (PC->WasInputKeyJustPressed(Pair.Key))
+        {
+            SelectMenuItemByLetter(Pair.Value);
+            return;
+        }
+    }
+
+    static const TPair<FKey, TCHAR> DigitKeys[] = {
+        {EKeys::Zero, TEXT('0')}, {EKeys::One, TEXT('1')}, {EKeys::Two, TEXT('2')}, {EKeys::Three, TEXT('3')},
+        {EKeys::Four, TEXT('4')}, {EKeys::Five, TEXT('5')}, {EKeys::Six, TEXT('6')}, {EKeys::Seven, TEXT('7')},
+        {EKeys::Eight, TEXT('8')}, {EKeys::Nine, TEXT('9')}
+    };
+    for (const auto& Pair : DigitKeys)
+    {
+        if (PC->WasInputKeyJustPressed(Pair.Key))
+        {
+            SelectMenuItemByDigit(Pair.Value);
+            return;
+        }
+    }
 }
 
 void AABFPFirstPersonPawn::TickCharacterNameInput()
@@ -1431,44 +1668,40 @@ void AABFPFirstPersonPawn::ToggleRun()
 
 void AABFPFirstPersonPawn::ToggleHelp()
 {
-    if (IsTypingCharacterName()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
     bShowHelpOverlay = !bShowHelpOverlay;
 }
 
 void AABFPFirstPersonPawn::ToggleMinimap()
 {
-    if (IsTypingCharacterName()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
     bExpandedMinimap = !bExpandedMinimap;
 }
 
 void AABFPFirstPersonPawn::ToggleInventory()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
-    ActiveMenu = (ActiveMenu == EABFPMenuMode::Inventory) ? EABFPMenuMode::None : EABFPMenuMode::Inventory;
+    ActiveMenu = EABFPMenuMode::Inventory;
     SelectedMenuIndex = 0;
+    bSuppressMenuLetterInputThisTick = true;
     ClampSelectedMenuIndex();
 }
 
 void AABFPFirstPersonPawn::ToggleEquipment()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
-    ActiveMenu = (ActiveMenu == EABFPMenuMode::Equipment) ? EABFPMenuMode::None : EABFPMenuMode::Equipment;
+    ActiveMenu = EABFPMenuMode::Equipment;
     SelectedMenuIndex = 0;
+    bSuppressMenuLetterInputThisTick = true;
     ClampSelectedMenuIndex();
 }
 
 void AABFPFirstPersonPawn::ToggleShop()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
-    if (ActiveMenu == EABFPMenuMode::ShopBuy || ActiveMenu == EABFPMenuMode::ShopSell)
-    {
-        ActiveMenu = EABFPMenuMode::None;
-        SelectedMenuIndex = 0;
-        return;
-    }
     if (!CurrentSnapshot.Shop.bActive)
     {
         AddStatusMessage(TEXT("Stand in a town shop entrance to trade."));
@@ -1476,26 +1709,17 @@ void AABFPFirstPersonPawn::ToggleShop()
     }
     ActiveMenu = EABFPMenuMode::ShopBuy;
     SelectedMenuIndex = 0;
+    bSuppressMenuLetterInputThisTick = true;
     ClampSelectedMenuIndex();
 }
 
 void AABFPFirstPersonPawn::ToggleSpells()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive) return;
-    if (ActiveMenu == EABFPMenuMode::SaveLoad)
-    {
-        QuickSave();
-        return;
-    }
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
-    if (ActiveMenu == EABFPMenuMode::Spellbook)
-    {
-        ActiveMenu = EABFPMenuMode::None;
-        SelectedMenuIndex = 0;
-        return;
-    }
     ActiveMenu = EABFPMenuMode::Spellbook;
     SelectedMenuIndex = 0;
+    bSuppressMenuLetterInputThisTick = true;
     ClampSelectedMenuIndex();
 }
 
@@ -1532,11 +1756,6 @@ void AABFPFirstPersonPawn::QuickFire()
 
 void AABFPFirstPersonPawn::QuickCast()
 {
-    if (ActiveMenu == EABFPMenuMode::Spellbook)
-    {
-        MenuConfirm();
-        return;
-    }
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (CurrentSnapshot.bPlayerDead) return;
     if (bIsRunning) StopRunning();
@@ -1579,7 +1798,12 @@ void AABFPFirstPersonPawn::QuickCast()
 
 void AABFPFirstPersonPawn::NewCharacter()
 {
-    if (IsTypingCharacterName()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
+    ExecuteNewCharacter();
+}
+
+void AABFPFirstPersonPawn::ExecuteNewCharacter()
+{
     if (ActiveMenu == EABFPMenuMode::CharacterCreation) return;
     if (CurrentSnapshot.Birth.bActive)
     {
@@ -1594,7 +1818,9 @@ void AABFPFirstPersonPawn::NewCharacter()
     if (!CurrentSnapshot.bPlayerDead && NewCharConfirmSeconds <= 0.0f)
     {
         NewCharConfirmSeconds = 4.0f;
-        AddStatusMessage(TEXT("Press [N] again within 4s to save & create a brand-new character."));
+        AddStatusMessage(ActiveMenu == EABFPMenuMode::SaveLoad
+            ? TEXT("Press [Shift+N] again within 4s to save & create a brand-new character.")
+            : TEXT("Press [N] again within 4s to save & create a brand-new character."));
         return;
     }
 
@@ -1620,7 +1846,12 @@ void AABFPFirstPersonPawn::NewCharacter()
 
 void AABFPFirstPersonPawn::QuickSave()
 {
-    if (IsTypingCharacterName()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
+    ExecuteQuickSave();
+}
+
+void AABFPFirstPersonPawn::ExecuteQuickSave()
+{
     if (CurrentSnapshot.Birth.bActive || CurrentSnapshot.bPlayerDead)
     {
         AddStatusMessage(TEXT("Create or load a living character before saving."));
@@ -1666,21 +1897,12 @@ void AABFPFirstPersonPawn::QuickSave()
 
 void AABFPFirstPersonPawn::ToggleSaves()
 {
-    if (IsTypingCharacterName()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
-
-    if (ActiveMenu == EABFPMenuMode::SaveLoad)
-    {
-        ActiveMenu = CurrentSnapshot.Birth.bActive
-            ? EABFPMenuMode::CharacterCreation : EABFPMenuMode::None;
-        SelectedMenuIndex = 0;
-        DeleteSaveConfirmSeconds = 0.0f;
-        DeleteSaveConfirmIndex = INDEX_NONE;
-        return;
-    }
 
     ActiveMenu = EABFPMenuMode::SaveLoad;
     SelectedMenuIndex = 0;
+    bSuppressMenuLetterInputThisTick = true;
     DeleteSaveConfirmSeconds = 0.0f;
     DeleteSaveConfirmIndex = INDEX_NONE;
     ClampSelectedMenuIndex();
@@ -1728,6 +1950,10 @@ void AABFPFirstPersonPawn::MenuClose()
         ActiveMenu = EABFPMenuMode::None;
         SelectedMenuIndex = 0;
     }
+    else if (bExpandedMinimap)
+    {
+        bExpandedMinimap = false;
+    }
     else if (bIsRunning)
     {
         StopRunning();
@@ -1767,6 +1993,7 @@ void AABFPFirstPersonPawn::MenuTab()
         ActiveMenu = EABFPMenuMode::ShopBuy;
     }
     SelectedMenuIndex = 0;
+    bSuppressMenuLetterInputThisTick = true;
     ClampSelectedMenuIndex();
 }
 
@@ -1836,7 +2063,7 @@ void AABFPFirstPersonPawn::MenuConfirm()
         if (Save.bIsDead)
         {
             AddStatusMessage(FString::Printf(
-                TEXT("Cannot load fallen hero '%s'. Press [D] twice to delete it or select a living save."),
+                TEXT("Cannot load fallen hero '%s'. Press [Del] or [Shift+D] twice to delete it or select a living save."),
                 *Save.Name));
             return;
         }
@@ -2103,7 +2330,7 @@ void AABFPFirstPersonPawn::MenuDropSelected()
             DeleteSaveConfirmIndex = SelectedMenuIndex;
             DeleteSaveConfirmSeconds = 3.5f;
             AddStatusMessage(FString::Printf(
-                TEXT("Press [D] again within 3.5s to permanently delete save '%s'."), *Save.Name));
+                TEXT("Press [Del] or [Shift+D] again within 3.5s to permanently delete save '%s'."), *Save.Name));
             return;
         }
         const FString TargetName = Save.Name;
@@ -2292,18 +2519,14 @@ void AABFPFirstPersonPawn::RestTurn()
 
 void AABFPFirstPersonPawn::InteractForward()
 {
-    if (IsTypingCharacterName()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
     if (ActiveMenu == EABFPMenuMode::CharacterCreation)
     {
         BirthFocusColumn = 4;
         MenuConfirm();
         return;
     }
-    if (ActiveMenu != EABFPMenuMode::None)
-    {
-        MenuConfirm();
-        return;
-    }
+    if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
 
     if (CurrentSnapshot.Shop.bActive)
@@ -2357,6 +2580,7 @@ void AABFPFirstPersonPawn::GoUp()
     {
         --CurrentSnapshot.DungeonDepth;
         ++CurrentSnapshot.Turn;
+        UpdateExploredLevelMap(true);
         if (Dungeon) Dungeon->ApplySnapshot(CurrentSnapshot);
     }
 }
@@ -2374,6 +2598,7 @@ void AABFPFirstPersonPawn::GoDown()
 
     ++CurrentSnapshot.DungeonDepth;
     ++CurrentSnapshot.Turn;
+    UpdateExploredLevelMap(true);
     if (Dungeon) Dungeon->ApplySnapshot(CurrentSnapshot);
 }
 
@@ -2418,6 +2643,160 @@ const FABFPEntity* AABFPFirstPersonPawn::FindEntityAt(int32 X, int32 Y, EABFPEnt
         });
 }
 
+float AABFPFirstPersonPawn::YawForGridDelta(int32 DX, int32 DY)
+{
+    return FRotator::NormalizeAxis(
+        FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(DY), static_cast<float>(DX))));
+}
+
+bool AABFPFirstPersonPawn::IsSolidWallForRun(EABFPTerrain Terrain)
+{
+    return Terrain == EABFPTerrain::Wall ||
+        Terrain == EABFPTerrain::Vein ||
+        Terrain == EABFPTerrain::Rubble ||
+        Terrain == EABFPTerrain::Unknown;
+}
+
+bool AABFPFirstPersonPawn::IsBreakFeatureForRun(EABFPTerrain Terrain)
+{
+    return Terrain == EABFPTerrain::Door ||
+        Terrain == EABFPTerrain::DoorOpen ||
+        Terrain == EABFPTerrain::DoorBroken ||
+        Terrain == EABFPTerrain::Shop ||
+        Terrain == EABFPTerrain::StairsUp ||
+        Terrain == EABFPTerrain::StairsDown;
+}
+
+void AABFPFirstPersonPawn::GetFlankDeltas(const FIntPoint& Dir, FIntPoint& OutLeft, FIntPoint& OutRight)
+{
+    static const FIntPoint Compass8[8] = {
+        FIntPoint(0, -1),  /* N  */
+        FIntPoint(1, -1),  /* NE */
+        FIntPoint(1, 0),   /* E  */
+        FIntPoint(1, 1),   /* SE */
+        FIntPoint(0, 1),   /* S  */
+        FIntPoint(-1, 1),  /* SW */
+        FIntPoint(-1, 0),  /* W  */
+        FIntPoint(-1, -1)  /* NW */
+    };
+    int32 Idx = 0;
+    for (int32 i = 0; i < 8; ++i)
+    {
+        if (Compass8[i] == Dir)
+        {
+            Idx = i;
+            break;
+        }
+    }
+    if ((Idx % 2) == 0)
+    {
+        OutLeft = Compass8[(Idx + 6) % 8];
+        OutRight = Compass8[(Idx + 2) % 8];
+    }
+    else
+    {
+        OutLeft = Compass8[(Idx + 7) % 8];
+        OutRight = Compass8[(Idx + 1) % 8];
+    }
+}
+
+EABFPTerrain AABFPFirstPersonPawn::GetKnownTerrainAt(int32 X, int32 Y) const
+{
+    if (const FABFPCell* Cell = FindCellAt(X, Y))
+    {
+        if (Cell->Terrain != EABFPTerrain::Unknown)
+        {
+            return Cell->Terrain;
+        }
+    }
+    if (const EABFPTerrain* Remembered = ExploredLevelMap.Find(FIntPoint(X, Y)))
+    {
+        return *Remembered;
+    }
+    return EABFPTerrain::Unknown;
+}
+
+bool AABFPFirstPersonPawn::IsKnownWalkableForRun(int32 X, int32 Y) const
+{
+    if (GetKnownTerrainAt(X, Y) != EABFPTerrain::Floor) return false;
+    if (FindEntityAt(X, Y, EABFPEntityType::Monster) != nullptr) return false;
+    if (const FABFPCell* Cell = FindCellAt(X, Y))
+    {
+        if (Cell->bOccupiedByMonster) return false;
+    }
+    return true;
+}
+
+bool AABFPFirstPersonPawn::FindTunnelTurnDirection(int32& OutDX, int32& OutDY, FString& OutStopReason) const
+{
+    if (!bRunLeftWall || !bRunRightWall)
+    {
+        OutStopReason = TEXT("Run stopped at wall.");
+        return false;
+    }
+
+    FIntPoint CandA, CandB;
+    if (RunDirection.X == 0 || RunDirection.Y == 0)
+    {
+        GetFlankDeltas(RunDirection, CandA, CandB);
+    }
+    else
+    {
+        CandA = FIntPoint(RunDirection.X, 0);
+        CandB = FIntPoint(0, RunDirection.Y);
+    }
+
+    const FIntPoint Candidates[2] = { CandA, CandB };
+    TArray<FIntPoint> Walkable;
+    for (const FIntPoint& Cand : Candidates)
+    {
+        const int32 CX = CurrentSnapshot.PlayerX + Cand.X;
+        const int32 CY = CurrentSnapshot.PlayerY + Cand.Y;
+        const EABFPTerrain T = GetKnownTerrainAt(CX, CY);
+        if (T == EABFPTerrain::Unknown)
+        {
+            OutStopReason = TEXT("Run stopped at unexplored turn.");
+            return false;
+        }
+        if (IsBreakFeatureForRun(T) || T == EABFPTerrain::Trap)
+        {
+            OutStopReason = TEXT("Run stopped at doorway.");
+            return false;
+        }
+        if (T == EABFPTerrain::Floor)
+        {
+            if (FindEntityAt(CX, CY, EABFPEntityType::Monster) != nullptr)
+            {
+                OutStopReason = TEXT("Run stopped: creature around corner!");
+                return false;
+            }
+            if (const FABFPCell* Cell = FindCellAt(CX, CY))
+            {
+                if (Cell->bOccupiedByMonster)
+                {
+                    OutStopReason = TEXT("Run stopped: creature around corner!");
+                    return false;
+                }
+            }
+            Walkable.Add(Cand);
+        }
+    }
+
+    if (Walkable.Num() == 1)
+    {
+        OutDX = Walkable[0].X;
+        OutDY = Walkable[0].Y;
+        return true;
+    }
+    if (Walkable.Num() >= 2)
+    {
+        OutStopReason = TEXT("Run stopped at tunnel junction.");
+        return false;
+    }
+    OutStopReason = TEXT("Run stopped at dead end.");
+    return false;
+}
+
 void AABFPFirstPersonPawn::CaptureRunBaseline()
 {
     RunLastPlayerGrid = FIntPoint(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY);
@@ -2425,7 +2804,7 @@ void AABFPFirstPersonPawn::CaptureRunBaseline()
     RunVisibleMonsters.Reset();
     for (const FABFPEntity& Entity : CurrentSnapshot.Entities)
     {
-        if (Entity.Type == EABFPEntityType::Monster)
+        if (Entity.Type == EABFPEntityType::Monster && Entity.HitPoints > 0)
         {
             RunVisibleMonsters.Add(Entity.Id, FIntPoint(Entity.X, Entity.Y));
         }
@@ -2434,12 +2813,20 @@ void AABFPFirstPersonPawn::CaptureRunBaseline()
 
 void AABFPFirstPersonPawn::StopRunning(const FString& Reason)
 {
-    if (!bIsRunning) return;
+    const bool bWasActive = bIsRunning || bRunModeEnabled;
     bIsRunning = false;
+    bRunModeEnabled = false;
     RunDirection = FIntPoint::ZeroValue;
     RunStepsTaken = 0;
+    bRunLeftWall = false;
+    bRunRightWall = false;
+    bRunRunningBackward = false;
     RunVisibleMonsters.Reset();
-    if (!Reason.IsEmpty())
+    if (!bInterpolatingMove)
+    {
+        StepBobElapsed = 0.0f;
+    }
+    if (bWasActive && !Reason.IsEmpty())
     {
         AddStatusMessage(Reason);
     }
@@ -2450,32 +2837,34 @@ bool AABFPFirstPersonPawn::CheckPreStepRunObstacle(int32 NextX, int32 NextY, FSt
     if (const FABFPEntity* Mon = FindEntityAt(NextX, NextY, EABFPEntityType::Monster))
     {
         OutReason = FString::Printf(TEXT("Run stopped: %s in path."),
-            Mon->Name.IsEmpty() ? TEXT("monster") : *Mon->Name);
+            Mon->Name.IsEmpty() ? TEXT("creature") : *Mon->Name);
         return false;
     }
 
     const FABFPCell* NextCell = FindCellAt(NextX, NextY);
-    if (!NextCell)
+    if (NextCell && NextCell->bOccupiedByMonster)
     {
-        OutReason = TEXT("Run stopped at unknown terrain.");
-        return false;
-    }
-    if (NextCell->bOccupiedByMonster)
-    {
-        OutReason = TEXT("Run stopped: monster in path.");
+        OutReason = TEXT("Run stopped: creature in path.");
         return false;
     }
 
-    switch (NextCell->Terrain)
+    const EABFPTerrain NextTerrain = GetKnownTerrainAt(NextX, NextY);
+    switch (NextTerrain)
     {
     case EABFPTerrain::Wall:
     case EABFPTerrain::Vein:
     case EABFPTerrain::Rubble:
-    case EABFPTerrain::Unknown:
         OutReason = TEXT("Run stopped at wall.");
+        return false;
+    case EABFPTerrain::Unknown:
+        OutReason = TEXT("Run stopped at unexplored terrain.");
         return false;
     case EABFPTerrain::Door:
         OutReason = TEXT("Run stopped at closed door.");
+        return false;
+    case EABFPTerrain::DoorOpen:
+    case EABFPTerrain::DoorBroken:
+        OutReason = TEXT("Run stopped at doorway.");
         return false;
     case EABFPTerrain::Trap:
         OutReason = TEXT("Run stopped before trap!");
@@ -2524,19 +2913,21 @@ void AABFPFirstPersonPawn::EvaluatePostStepRunStop(const TArray<FABFPEvent>& Ste
 
     for (const FABFPEntity& Entity : CurrentSnapshot.Entities)
     {
-        if (Entity.Type != EABFPEntityType::Monster) continue;
-        const FIntPoint CurPos(Entity.X, Entity.Y);
-        const FIntPoint* PrevPos = RunVisibleMonsters.Find(Entity.Id);
-        if (!PrevPos)
+        if (Entity.Type != EABFPEntityType::Monster || Entity.HitPoints <= 0) continue;
+        const FString MonName = Entity.Name.IsEmpty() ? TEXT("a creature") : Entity.Name;
+        if (CurrentSnapshot.DungeonDepth > 0)
         {
-            StopRunning(FString::Printf(TEXT("Run stopped: spotted %s!"),
-                Entity.Name.IsEmpty() ? TEXT("a monster") : *Entity.Name));
+            StopRunning(FString::Printf(TEXT("Run stopped: spotted %s!"), *MonName));
             return;
         }
-        if (*PrevPos != CurPos)
+        const FIntPoint CurPos(Entity.X, Entity.Y);
+        const FIntPoint* PrevPos = RunVisibleMonsters.Find(Entity.Id);
+        const int32 Dist = FMath::Max(
+            FMath::Abs(Entity.X - CurrentSnapshot.PlayerX),
+            FMath::Abs(Entity.Y - CurrentSnapshot.PlayerY));
+        if (!PrevPos || *PrevPos != CurPos || Dist <= 2)
         {
-            StopRunning(FString::Printf(TEXT("Run stopped: %s moved!"),
-                Entity.Name.IsEmpty() ? TEXT("monster") : *Entity.Name));
+            StopRunning(FString::Printf(TEXT("Run stopped: %s nearby!"), *MonName));
             return;
         }
     }
@@ -2545,7 +2936,7 @@ void AABFPFirstPersonPawn::EvaluatePostStepRunStop(const TArray<FABFPEvent>& Ste
     {
         if (Ev.Type == EABFPEventType::EntityMoved && Ev.SubjectId != 1)
         {
-            StopRunning(TEXT("Run stopped: a monster moved!"));
+            StopRunning(TEXT("Run stopped: a creature moved!"));
             return;
         }
     }
@@ -2557,16 +2948,24 @@ void AABFPFirstPersonPawn::EvaluatePostStepRunStop(const TArray<FABFPEvent>& Ste
     {
         const FString ItemName = (UnderfootItem && !UnderfootItem->Name.IsEmpty())
             ? UnderfootItem->Name : TEXT("an item");
-        StopRunning(FString::Printf(TEXT("Run stopped: %s in path."), *ItemName));
+        StopRunning(FString::Printf(TEXT("Run stopped: %s on floor."), *ItemName));
         return;
     }
 
-    if (UnderfootCell &&
-        (UnderfootCell->Terrain == EABFPTerrain::StairsUp ||
-         UnderfootCell->Terrain == EABFPTerrain::StairsDown))
+    if (UnderfootCell)
     {
-        StopRunning(TEXT("Run stopped at stairs."));
-        return;
+        if (UnderfootCell->Terrain == EABFPTerrain::StairsUp ||
+            UnderfootCell->Terrain == EABFPTerrain::StairsDown)
+        {
+            StopRunning(TEXT("Run stopped at stairs."));
+            return;
+        }
+        if (UnderfootCell->Terrain == EABFPTerrain::DoorOpen ||
+            UnderfootCell->Terrain == EABFPTerrain::DoorBroken)
+        {
+            StopRunning(TEXT("Run stopped at doorway."));
+            return;
+        }
     }
 
     if (RunStepsTaken >= 100)
@@ -2575,35 +2974,141 @@ void AABFPFirstPersonPawn::EvaluatePostStepRunStop(const TArray<FABFPEvent>& Ste
         return;
     }
 
+    const int32 PX = CurrentSnapshot.PlayerX;
+    const int32 PY = CurrentSnapshot.PlayerY;
+    FIntPoint LeftDelta, RightDelta;
+    GetFlankDeltas(RunDirection, LeftDelta, RightDelta);
+
+    const EABFPTerrain LeftT = GetKnownTerrainAt(PX + LeftDelta.X, PY + LeftDelta.Y);
+    const EABFPTerrain RightT = GetKnownTerrainAt(PX + RightDelta.X, PY + RightDelta.Y);
+    const EABFPTerrain AheadT = GetKnownTerrainAt(PX + RunDirection.X, PY + RunDirection.Y);
+
+    if (IsBreakFeatureForRun(LeftT) || IsBreakFeatureForRun(RightT))
+    {
+        StopRunning(TEXT("Run stopped at doorway / wall break."));
+        return;
+    }
+
+    if (AheadT == EABFPTerrain::Wall || AheadT == EABFPTerrain::Vein || AheadT == EABFPTerrain::Rubble)
+    {
+        int32 NewDX = 0, NewDY = 0;
+        FString TurnStopReason;
+        if (FindTunnelTurnDirection(NewDX, NewDY, TurnStopReason))
+        {
+            RunDirection = FIntPoint(NewDX, NewDY);
+            const FIntPoint CamDir = bRunRunningBackward
+                ? FIntPoint(-NewDX, -NewDY)
+                : FIntPoint(NewDX, NewDY);
+            TargetControlYaw = YawForGridDelta(CamDir.X, CamDir.Y);
+            bRunLeftWall = true;
+            bRunRightWall = true;
+            CaptureRunBaseline();
+            return;
+        }
+        StopRunning(TurnStopReason);
+        return;
+    }
+
     FString NextReason;
-    if (!CheckPreStepRunObstacle(
-        CurrentSnapshot.PlayerX + RunDirection.X,
-        CurrentSnapshot.PlayerY + RunDirection.Y,
-        NextReason))
+    if (!CheckPreStepRunObstacle(PX + RunDirection.X, PY + RunDirection.Y, NextReason))
     {
         StopRunning(NextReason);
         return;
     }
 
+    const bool bLeftNowWall = IsSolidWallForRun(LeftT);
+    const bool bRightNowWall = IsSolidWallForRun(RightT);
+    if ((bRunLeftWall && !bLeftNowWall) || (bRunRightWall && !bRightNowWall))
+    {
+        StopRunning(TEXT("Run stopped at entryway / wall break."));
+        return;
+    }
+    if (!bRunLeftWall && !bRunRightWall && bLeftNowWall && bRightNowWall)
+    {
+        StopRunning(TEXT("Run stopped at entryway."));
+        return;
+    }
+
+    bRunLeftWall = bLeftNowWall;
+    bRunRightWall = bRightNowWall;
     CaptureRunBaseline();
 }
 
 void AABFPFirstPersonPawn::StartRun(int32 DX, int32 DY)
 {
-    const int32 NextX = CurrentSnapshot.PlayerX + DX;
-    const int32 NextY = CurrentSnapshot.PlayerY + DY;
+    const int32 PX = CurrentSnapshot.PlayerX;
+    const int32 PY = CurrentSnapshot.PlayerY;
+    const FIntPoint Facing = GetFacingGridDelta();
+    const bool bBackward = (Facing.X * DX + Facing.Y * DY) < 0;
+
+    /* In the dungeon, never start a run past a visible creature; melee bump if directly ahead. */
+    if (CurrentSnapshot.DungeonDepth > 0)
+    {
+        if (FindEntityAt(PX + DX, PY + DY, EABFPEntityType::Monster) != nullptr)
+        {
+            bRunModeEnabled = false;
+            if (bLiveMode) SendSimpleCommand(DirectionCommandName(TEXT("MOVE"), DX, DY));
+            else TryDemoStep(DX, DY);
+            return;
+        }
+        for (const FABFPEntity& Entity : CurrentSnapshot.Entities)
+        {
+            if (Entity.Type == EABFPEntityType::Monster && Entity.HitPoints > 0)
+            {
+                const FString MonName = Entity.Name.IsEmpty() ? TEXT("a creature") : Entity.Name;
+                StopRunning(FString::Printf(TEXT("Run stopped: %s in sight!"), *MonName));
+                return;
+            }
+        }
+    }
+
+    /* If facing directly into a known tunnel L-bend wall, turn down the known tunnel automatically. */
+    const EABFPTerrain InitialAheadT = GetKnownTerrainAt(PX + DX, PY + DY);
+    bool bStartedOnCornerBend = false;
+    if ((InitialAheadT == EABFPTerrain::Wall || InitialAheadT == EABFPTerrain::Vein ||
+         InitialAheadT == EABFPTerrain::Rubble) && (DX == 0 || DY == 0))
+    {
+        FIntPoint LeftDelta, RightDelta;
+        GetFlankDeltas(FIntPoint(DX, DY), LeftDelta, RightDelta);
+        const EABFPTerrain LeftT = GetKnownTerrainAt(PX + LeftDelta.X, PY + LeftDelta.Y);
+        const EABFPTerrain RightT = GetKnownTerrainAt(PX + RightDelta.X, PY + RightDelta.Y);
+        const EABFPTerrain BackT = GetKnownTerrainAt(PX - DX, PY - DY);
+        if (BackT == EABFPTerrain::Floor)
+        {
+            const bool bLeftOpen = (LeftT == EABFPTerrain::Floor);
+            const bool bRightOpen = (RightT == EABFPTerrain::Floor);
+            const bool bLeftSolid = (LeftT == EABFPTerrain::Wall || LeftT == EABFPTerrain::Vein || LeftT == EABFPTerrain::Rubble);
+            const bool bRightSolid = (RightT == EABFPTerrain::Wall || RightT == EABFPTerrain::Vein || RightT == EABFPTerrain::Rubble);
+            if (bLeftOpen && bRightSolid)
+            {
+                DX = LeftDelta.X;
+                DY = LeftDelta.Y;
+                bStartedOnCornerBend = true;
+            }
+            else if (bRightOpen && bLeftSolid)
+            {
+                DX = RightDelta.X;
+                DY = RightDelta.Y;
+                bStartedOnCornerBend = true;
+            }
+        }
+    }
+
+    const int32 NextX = PX + DX;
+    const int32 NextY = PY + DY;
     FString BlockedReason;
     if (!CheckPreStepRunObstacle(NextX, NextY, BlockedReason))
     {
-        const FABFPCell* NextCell = FindCellAt(NextX, NextY);
-        if (NextCell && NextCell->Terrain == EABFPTerrain::Trap)
+        const EABFPTerrain NextTerrain = GetKnownTerrainAt(NextX, NextY);
+        bRunModeEnabled = false;
+        if (NextTerrain == EABFPTerrain::Trap)
         {
-            AddStatusMessage(TEXT("Trap directly ahead! Press [F] to disarm or toggle Run off to step onto it."));
+            AddStatusMessage(TEXT("Trap directly ahead! Press [F] to disarm or step carefully."));
             return;
         }
 
-        /* Standing right next to a door, monster, shop, or wall: fall back to a normal
-         * single step so attacking monsters / opening doors / entering shops still works. */
+        /* Standing right next to a door, monster, shop, or dead-end wall: fall back to a
+         * single step and disengage Run mode so combat/doors/shops remain effortless. */
         if (bLiveMode)
         {
             SendSimpleCommand(DirectionCommandName(TEXT("MOVE"), DX, DY));
@@ -2615,9 +3120,30 @@ void AABFPFirstPersonPawn::StartRun(int32 DX, int32 DY)
         return;
     }
 
+    if (bStartedOnCornerBend)
+    {
+        const FIntPoint CamDir = bBackward ? FIntPoint(-DX, -DY) : FIntPoint(DX, DY);
+        TargetControlYaw = YawForGridDelta(CamDir.X, CamDir.Y);
+    }
+
     bIsRunning = true;
     RunDirection = FIntPoint(DX, DY);
     RunStepsTaken = 0;
+    bRunRunningBackward = bBackward;
+
+    if (bStartedOnCornerBend)
+    {
+        bRunLeftWall = true;
+        bRunRightWall = true;
+    }
+    else
+    {
+        FIntPoint LeftDelta, RightDelta;
+        GetFlankDeltas(RunDirection, LeftDelta, RightDelta);
+        bRunLeftWall = IsSolidWallForRun(GetKnownTerrainAt(PX + LeftDelta.X, PY + LeftDelta.Y));
+        bRunRightWall = IsSolidWallForRun(GetKnownTerrainAt(PX + RightDelta.X, PY + RightDelta.Y));
+    }
+
     CaptureRunBaseline();
     ExecuteRunStep();
 }
@@ -2870,6 +3396,7 @@ void AABFPFirstPersonPawn::TryDemoInteract(int32 DX, int32 DY)
         Target->Terrain = EABFPTerrain::DoorOpen;
         ++CurrentSnapshot.Turn;
         AddStatusMessage(TEXT("You open the door."));
+        UpdateExploredLevelMap(false);
         if (Dungeon) Dungeon->ApplySnapshot(CurrentSnapshot);
     }
     else if (Target->Terrain == EABFPTerrain::DoorOpen)
@@ -2877,6 +3404,7 @@ void AABFPFirstPersonPawn::TryDemoInteract(int32 DX, int32 DY)
         Target->Terrain = EABFPTerrain::Door;
         ++CurrentSnapshot.Turn;
         AddStatusMessage(TEXT("You close the door."));
+        UpdateExploredLevelMap(false);
         if (Dungeon) Dungeon->ApplySnapshot(CurrentSnapshot);
     }
     else if (Target->Terrain == EABFPTerrain::Trap)
@@ -2884,6 +3412,7 @@ void AABFPFirstPersonPawn::TryDemoInteract(int32 DX, int32 DY)
         Target->Terrain = EABFPTerrain::Floor;
         ++CurrentSnapshot.Turn;
         AddStatusMessage(TEXT("You disarm the trap."));
+        UpdateExploredLevelMap(false);
         if (Dungeon) Dungeon->ApplySnapshot(CurrentSnapshot);
     }
 }
@@ -2916,6 +3445,7 @@ void AABFPFirstPersonPawn::TryDemoStep(int32 DX, int32 DY)
     CurrentSnapshot.PlayerY = TargetY;
     ++CurrentSnapshot.Turn;
 
+    UpdateExploredLevelMap(false);
     if (Dungeon) Dungeon->ApplySnapshot(CurrentSnapshot);
     const float GridCellSize = Dungeon ? Dungeon->CellSize : 400.0f;
     TargetPawnLocation = FVector(TargetX * GridCellSize, TargetY * GridCellSize, 0.0f);

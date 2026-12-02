@@ -58,6 +58,8 @@ static abfp_shop_state snapshot_shop;
 static struct object *snapshot_shop_ptrs[ABFP_MAX_SHOP_ITEMS];
 static abfp_spell_entry snapshot_spells[ABFP_MAX_SPELLS];
 static uint32_t snapshot_spell_count;
+static uint8_t snapshot_level_map_tiles[ABFP_MAX_LEVEL_MAP_WIDTH * ABFP_MAX_LEVEL_MAP_HEIGHT];
+static abfp_level_map snapshot_level_map;
 static bool pending_bolt_active;
 static struct loc pending_bolt_from;
 static struct loc pending_bolt_to;
@@ -242,6 +244,7 @@ void abfp_upstream_remove_handlers(void)
     snapshot_inventory_count = 0;
     snapshot_spell_count = 0;
     memset(&snapshot_shop, 0, sizeof(snapshot_shop));
+    memset(&snapshot_level_map, 0, sizeof(snapshot_level_map));
     previous_depth = 0;
     pending_move = false;
     pending_attack = false;
@@ -958,6 +961,58 @@ void abfp_upstream_monster_died(const struct monster *mon)
     abfp_bridge_emit(&event);
 }
 
+static const abfp_level_map *abfp_refresh_level_map(void)
+{
+    int max_w, max_h, x, y;
+    int min_x = 0, min_y = 0, max_x = -1, max_y = -1;
+    int map_w, map_h;
+
+    memset(&snapshot_level_map, 0, sizeof(snapshot_level_map));
+    if (!cave || cave->width <= 0 || cave->height <= 0) return NULL;
+
+    max_w = cave->width < ABFP_MAX_LEVEL_MAP_WIDTH ? cave->width : ABFP_MAX_LEVEL_MAP_WIDTH;
+    max_h = cave->height < ABFP_MAX_LEVEL_MAP_HEIGHT ? cave->height : ABFP_MAX_LEVEL_MAP_HEIGHT;
+
+    for (y = 0; y < max_h; ++y) {
+        for (x = 0; x < max_w; ++x) {
+            abfp_terrain_type t = abfp_terrain_at(loc(x, y));
+            if (t == ABFP_TERRAIN_UNKNOWN) continue;
+            if (max_x < 0) {
+                min_x = max_x = x;
+                min_y = max_y = y;
+            } else {
+                if (x < min_x) min_x = x;
+                if (x > max_x) max_x = x;
+                if (y < min_y) min_y = y;
+                if (y > max_y) max_y = y;
+            }
+        }
+    }
+
+    if (max_x < 0) return NULL;
+
+    map_w = max_x - min_x + 1;
+    map_h = max_y - min_y + 1;
+    if (map_w <= 0 || map_h <= 0 ||
+        (size_t)map_w * (size_t)map_h > sizeof(snapshot_level_map_tiles)) {
+        return NULL;
+    }
+
+    for (y = 0; y < map_h; ++y) {
+        for (x = 0; x < map_w; ++x) {
+            snapshot_level_map_tiles[y * map_w + x] =
+                (uint8_t)abfp_terrain_at(loc(min_x + x, min_y + y));
+        }
+    }
+
+    snapshot_level_map.min_x = min_x;
+    snapshot_level_map.min_y = min_y;
+    snapshot_level_map.width = map_w;
+    snapshot_level_map.height = map_h;
+    snapshot_level_map.tiles = snapshot_level_map_tiles;
+    return &snapshot_level_map;
+}
+
 bool abfp_upstream_refresh_snapshot(void)
 {
     abfp_snapshot next = {0};
@@ -1043,6 +1098,7 @@ bool abfp_upstream_refresh_snapshot(void)
     next.spells = snapshot_spells;
     next.spell_count = snapshot_spell_count;
     next.birth = NULL;
+    next.level_map = abfp_refresh_level_map();
 
     if (snapshot_history_valid && next.dungeon_depth == previous_depth) {
         uint32_t i, j;

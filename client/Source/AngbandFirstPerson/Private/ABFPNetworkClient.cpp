@@ -573,6 +573,55 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
         }
     }
 
+    const TArray<TSharedPtr<FJsonValue>>* LevelMapArr = nullptr;
+    if (Root->TryGetArrayField(TEXT("level_map"), LevelMapArr) && LevelMapArr && LevelMapArr->Num() >= 5)
+    {
+        const int32 MinX = ReadInt((*LevelMapArr)[0]);
+        const int32 MinY = ReadInt((*LevelMapArr)[1]);
+        const int32 MapW = ReadInt((*LevelMapArr)[2]);
+        const int32 MapH = ReadInt((*LevelMapArr)[3]);
+        if (MapW > 0 && MapH > 0 && MapW <= 512 && MapH <= 256 &&
+            (*LevelMapArr)[4].IsValid() && (*LevelMapArr)[4]->Type == EJson::String)
+        {
+            const FString Rle = (*LevelMapArr)[4]->AsString();
+            const int32 ExpectedCount = MapW * MapH;
+            TArray<uint8> Decoded;
+            Decoded.Reserve(ExpectedCount);
+            int32 RunCount = 0;
+            for (const TCHAR Ch : Rle)
+            {
+                if (Ch >= TEXT('0') && Ch <= TEXT('9'))
+                {
+                    RunCount = FMath::Min(ExpectedCount, RunCount * 10 + static_cast<int32>(Ch - TEXT('0')));
+                }
+                else if (Ch >= TEXT('a') && Ch <= TEXT('z'))
+                {
+                    const int32 Count = (RunCount > 0) ? RunCount : 1;
+                    RunCount = 0;
+                    const int32 TerrainVal = static_cast<int32>(Ch - TEXT('a'));
+                    const uint8 ClampedTerrain = (TerrainVal >= 0 && TerrainVal <= static_cast<int32>(EABFPTerrain::Vein))
+                        ? static_cast<uint8>(TerrainVal)
+                        : static_cast<uint8>(EABFPTerrain::Wall);
+                    const int32 Remaining = ExpectedCount - Decoded.Num();
+                    const int32 ToEmit = FMath::Min(Count, Remaining);
+                    for (int32 k = 0; k < ToEmit; ++k)
+                    {
+                        Decoded.Add(ClampedTerrain);
+                    }
+                    if (Decoded.Num() >= ExpectedCount) break;
+                }
+            }
+            if (Decoded.Num() == ExpectedCount)
+            {
+                Snapshot.LevelMap.MinX = MinX;
+                Snapshot.LevelMap.MinY = MinY;
+                Snapshot.LevelMap.Width = MapW;
+                Snapshot.LevelMap.Height = MapH;
+                Snapshot.LevelMap.Tiles = MoveTemp(Decoded);
+            }
+        }
+    }
+
     OutSnapshot = MoveTemp(Snapshot);
     return true;
 }

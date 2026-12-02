@@ -51,6 +51,8 @@ public:
     UFUNCTION(BlueprintPure, Category="Angband|State")
     bool IsMinimapExpanded() const { return bExpandedMinimap; }
 
+    const TMap<FIntPoint, EABFPTerrain>& GetExploredLevelMap() const { return ExploredLevelMap; }
+
     UFUNCTION(BlueprintPure, Category="Angband|State")
     EABFPMenuMode GetActiveMenu() const { return ActiveMenu; }
 
@@ -184,6 +186,12 @@ private:
     FString BuildAimSuffix() const;
     bool IsTypingCharacterName() const;
     void TickCharacterNameInput();
+    bool IsLetterMenuActive() const;
+    void TickMenuLetterInput();
+    void SelectMenuItemByLetter(TCHAR Letter);
+    void SelectMenuItemByDigit(TCHAR Digit);
+    void ExecuteQuickSave();
+    void ExecuteNewCharacter();
     void OpenDemoCharacterCreation();
     void RecalcDemoBirthStats();
     void MoveMenuSelection(int32 Delta);
@@ -192,12 +200,16 @@ private:
     void ConfigureFirstPersonViewModels();
     void ApplyViewModelVariant(UStaticMeshComponent* MeshComp, const struct FABFPMeshVariant& Variant);
     void UpdateEquippedViewModels(bool bForceRefresh = false);
+    void UpdateExploredLevelMap(bool bResetMap);
 
     void SendSimpleCommand(const FString& Command);
     void MoveRelative(FVector2D LocalDirection);
     void StartRun(int32 DX, int32 DY);
     void StopRunning(const FString& Reason = FString());
     void CaptureRunBaseline();
+    EABFPTerrain GetKnownTerrainAt(int32 X, int32 Y) const;
+    bool IsKnownWalkableForRun(int32 X, int32 Y) const;
+    bool FindTunnelTurnDirection(int32& OutDX, int32& OutDY, FString& OutStopReason) const;
     bool CheckPreStepRunObstacle(int32 NextX, int32 NextY, FString& OutReason) const;
     void EvaluatePostStepRunStop(const TArray<FABFPEvent>& StepEvents, bool bLevelChanged);
     void ExecuteRunStep();
@@ -210,6 +222,10 @@ private:
     void AddStatusMessage(const FString& Text);
     void AppendMessages(const TArray<FABFPMessage>& NewMessages);
     static FString DirectionCommandName(const TCHAR* Prefix, int32 DX, int32 DY);
+    static float YawForGridDelta(int32 DX, int32 DY);
+    static bool IsSolidWallForRun(EABFPTerrain Terrain);
+    static bool IsBreakFeatureForRun(EABFPTerrain Terrain);
+    static void GetFlankDeltas(const FIntPoint& Dir, FIntPoint& OutLeft, FIntPoint& OutRight);
 
     UPROPERTY(Transient) TObjectPtr<UABFPVisualCatalog> LoadedVisualCatalog;
     UPROPERTY() TObjectPtr<AABFPDungeonActor> Dungeon;
@@ -230,7 +246,14 @@ private:
     int32 RunStepsTaken = 0;
     FIntPoint RunLastPlayerGrid = FIntPoint::ZeroValue;
     int32 RunLastPlayerHP = 0;
+    bool bRunLeftWall = false;
+    bool bRunRightWall = false;
+    bool bRunRunningBackward = false;
     TMap<int64, FIntPoint> RunVisibleMonsters;
+    TMap<FIntPoint, EABFPTerrain> ExploredLevelMap;
+    int32 ExploredMapDepth = INDEX_NONE;
+    bool bSuppressMenuLetterInputThisTick = false;
+    bool bUsingSculptedTorchFlame = false;
     bool bLiveMode = false;
     bool bOfflineDemoInitialized = false;
     bool bAwaitingServerTurn = false;

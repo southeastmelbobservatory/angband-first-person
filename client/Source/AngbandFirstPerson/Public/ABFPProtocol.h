@@ -236,6 +236,18 @@ struct FABFPSaveEntry
 };
 
 USTRUCT(BlueprintType)
+struct FABFPLevelMap
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MinX = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MinY = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Width = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Height = 0;
+    TArray<uint8> Tiles;
+};
+
+USTRUCT(BlueprintType)
 struct FABFPSnapshot
 {
     GENERATED_BODY()
@@ -272,4 +284,5 @@ struct FABFPSnapshot
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPSpellEntry> Spells;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FABFPBirthState Birth;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPSaveEntry> Saves;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) FABFPLevelMap LevelMap;
 };

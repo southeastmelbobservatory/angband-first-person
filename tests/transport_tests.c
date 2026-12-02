@@ -93,6 +93,11 @@ static void test_loopback_round_trip(void)
     abfp_inventory_item inv_item = {0};
     abfp_shop_state shop = {0};
     abfp_save_entry save_entry = {0};
+    uint8_t map_tiles[6] = {
+        ABFP_TERRAIN_WALL, ABFP_TERRAIN_WALL, ABFP_TERRAIN_WALL,
+        ABFP_TERRAIN_FLOOR, ABFP_TERRAIN_DOOR, ABFP_TERRAIN_STAIRS_DOWN
+    };
+    abfp_level_map level_map = { 10, 5, 3, 2, map_tiles };
     abfp_snapshot snapshot = {0};
     abfp_command_type command = ABFP_COMMAND_WAIT;
     char response[8192];
@@ -153,6 +158,7 @@ static void test_loopback_round_trip(void)
     snapshot.shop = &shop;
     snapshot.saves = &save_entry;
     snapshot.save_count = 1;
+    snapshot.level_map = &level_map;
 
     assert(abfp_transport_start(port));
 
@@ -182,6 +188,7 @@ static void test_loopback_round_trip(void)
     assert(strstr(response, "\"inventory\":[[0,\"a\",0,") != NULL);
     assert(strstr(response, "\"shop\":{\"is_home\":false,\"name\":\"General Store\",\"owner\":\"Bilbo\"") != NULL);
     assert(strstr(response, "\"saves\":[[\"Aragorn\",\"Aragorn, L4 Half-Orc Paladin, at DL1\",1,0]]") != NULL);
+    assert(strstr(response, "\"level_map\":[10,5,3,2,\"3cbdf\"]") != NULL);
     assert(strstr(response, "\"initial\":true") != NULL);
 
     assert(send(fd, "INVALID\nWAIT\n", 13, 0) == 13);

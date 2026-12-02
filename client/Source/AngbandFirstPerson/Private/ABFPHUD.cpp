@@ -56,17 +56,31 @@ void AABFPHUD::DrawHUD()
         return;
     }
 
+    const bool bFullLevelMapOpen = !Snapshot.Birth.bActive &&
+        Pawn->IsMinimapExpanded() &&
+        Pawn->GetActiveMenu() == EABFPMenuMode::None;
+
     if (!Snapshot.Birth.bActive)
     {
         DrawStatusOverlay(Pawn, Snapshot);
         DrawVitalsPanel(Pawn, Snapshot);
-        DrawMinimap(Pawn, Snapshot);
+        if (!bFullLevelMapOpen)
+        {
+            DrawMinimap(Pawn, Snapshot);
+        }
     }
     DrawMessageLog(Pawn);
     if (Pawn->GetActiveMenu() == EABFPMenuMode::None)
     {
-        DrawTargetAndPrompt(Pawn, Snapshot);
+        if (!bFullLevelMapOpen)
+        {
+            DrawTargetAndPrompt(Pawn, Snapshot);
+        }
         DrawControlsHelp(Pawn);
+        if (bFullLevelMapOpen)
+        {
+            DrawMinimap(Pawn, Snapshot);
+        }
     }
     else
     {
@@ -299,101 +313,252 @@ void AABFPHUD::DrawMessageLog(const AABFPFirstPersonPawn* Pawn)
 
 void AABFPHUD::DrawMinimap(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
 {
-    if (Snapshot.Cells.Num() == 0) return;
+    const TMap<FIntPoint, EABFPTerrain>& ExploredMap = Pawn->GetExploredLevelMap();
+    if (Snapshot.Cells.Num() == 0 && ExploredMap.Num() == 0) return;
 
     UFont* SmallFont = GEngine->GetSmallFont();
-    const bool bExpanded = Pawn->IsMinimapExpanded();
-    const int32 Radius = bExpanded ? 18 : 10;
-    const int32 GridSide = Radius * 2 + 1;
-    const float TilePx = bExpanded ? 9.0f : 8.0f;
-    const float MapSize = GridSide * TilePx;
-    const float Pad = 10.0f;
-    const float HeaderH = 18.0f;
-    const float OriginX = Canvas->ClipX - MapSize - Pad * 2.0f - 20.0f;
-    const float OriginY = 20.0f;
+    UFont* MedFont = GEngine->GetMediumFont();
+    const bool bExpanded = Pawn->IsMinimapExpanded() && Pawn->GetActiveMenu() == EABFPMenuMode::None;
 
-    DrawRect(FLinearColor(0.03f, 0.035f, 0.05f, 0.84f), OriginX, OriginY, MapSize + Pad * 2.0f, MapSize + Pad * 2.0f + HeaderH);
-    DrawRect(FLinearColor(0.55f, 0.43f, 0.22f, 0.70f), OriginX, OriginY, MapSize + Pad * 2.0f, 2.0f);
-    DrawText(bExpanded ? TEXT("MAP  ([M] shrink)") : TEXT("MAP  ([M] expand)"),
-        FLinearColor(0.90f, 0.82f, 0.56f), OriginX + Pad, OriginY + 5.0f, SmallFont, 0.80f);
-
-    const float BaseX = OriginX + Pad;
-    const float BaseY = OriginY + Pad + HeaderH;
-
-    for (const FABFPCell& Cell : Snapshot.Cells)
+    auto GetTerrainColor = [](EABFPTerrain Terrain, bool bVisible, bool bLit) -> FLinearColor
     {
-        if (Cell.Terrain == EABFPTerrain::Unknown) continue;
-        const int32 RelX = Cell.X - Snapshot.PlayerX + Radius;
-        const int32 RelY = Cell.Y - Snapshot.PlayerY + Radius;
-        if (RelX < 0 || RelX >= GridSide || RelY < 0 || RelY >= GridSide) continue;
-
-        FLinearColor Color(0.18f, 0.20f, 0.24f, 0.85f);
-        switch (Cell.Terrain)
+        switch (Terrain)
         {
         case EABFPTerrain::Wall:
-            Color = Cell.bVisible ? FLinearColor(0.42f, 0.44f, 0.48f) : FLinearColor(0.20f, 0.22f, 0.26f);
-            break;
+            return bVisible ? FLinearColor(0.46f, 0.48f, 0.54f) : FLinearColor(0.24f, 0.27f, 0.33f);
         case EABFPTerrain::Vein:
-            Color = Cell.bVisible ? FLinearColor(0.75f, 0.58f, 0.24f) : FLinearColor(0.32f, 0.26f, 0.14f);
-            break;
+            return bVisible ? FLinearColor(0.80f, 0.62f, 0.26f) : FLinearColor(0.42f, 0.34f, 0.16f);
         case EABFPTerrain::Floor:
-            Color = Cell.bVisible ? (Cell.bLit ? FLinearColor(0.18f, 0.19f, 0.20f) : FLinearColor(0.11f, 0.12f, 0.14f))
-                : FLinearColor(0.06f, 0.07f, 0.09f);
-            break;
+            return bVisible
+                ? (bLit ? FLinearColor(0.20f, 0.21f, 0.23f) : FLinearColor(0.13f, 0.14f, 0.17f))
+                : FLinearColor(0.085f, 0.095f, 0.125f);
         case EABFPTerrain::Door:
-            Color = FLinearColor(0.72f, 0.42f, 0.14f);
-            break;
+            return bVisible ? FLinearColor(0.84f, 0.48f, 0.16f) : FLinearColor(0.58f, 0.34f, 0.12f);
         case EABFPTerrain::DoorOpen:
         case EABFPTerrain::DoorBroken:
-            Color = FLinearColor(0.46f, 0.32f, 0.16f);
-            break;
+            return bVisible ? FLinearColor(0.56f, 0.38f, 0.18f) : FLinearColor(0.36f, 0.26f, 0.14f);
         case EABFPTerrain::StairsUp:
-            Color = FLinearColor(0.85f, 0.85f, 0.95f);
-            break;
+            return FLinearColor(0.94f, 0.94f, 1.0f);
         case EABFPTerrain::StairsDown:
-            Color = FLinearColor(0.30f, 0.68f, 0.95f);
-            break;
+            return FLinearColor(0.24f, 0.78f, 1.0f);
         case EABFPTerrain::Rubble:
-            Color = FLinearColor(0.45f, 0.38f, 0.30f);
-            break;
+            return bVisible ? FLinearColor(0.50f, 0.42f, 0.34f) : FLinearColor(0.30f, 0.26f, 0.22f);
         case EABFPTerrain::Shop:
-            Color = FLinearColor(0.95f, 0.64f, 0.18f);
-            break;
+            return FLinearColor(0.98f, 0.68f, 0.18f);
         case EABFPTerrain::Trap:
-            Color = FLinearColor(0.92f, 0.22f, 0.18f);
-            break;
+            return FLinearColor(0.96f, 0.22f, 0.18f);
         default:
-            break;
+            return FLinearColor(0.18f, 0.20f, 0.24f);
         }
-        DrawRect(Color, BaseX + RelX * TilePx, BaseY + RelY * TilePx, TilePx - 1.0f, TilePx - 1.0f);
+    };
+
+    if (!bExpanded)
+    {
+        const int32 Radius = 10;
+        const int32 GridSide = Radius * 2 + 1;
+        const float TilePx = 8.0f;
+        const float MapSize = GridSide * TilePx;
+        const float Pad = 10.0f;
+        const float HeaderH = 18.0f;
+        const float OriginX = Canvas->ClipX - MapSize - Pad * 2.0f - 20.0f;
+        const float OriginY = 20.0f;
+
+        DrawRect(FLinearColor(0.03f, 0.035f, 0.05f, 0.84f), OriginX, OriginY, MapSize + Pad * 2.0f, MapSize + Pad * 2.0f + HeaderH);
+        DrawRect(FLinearColor(0.55f, 0.43f, 0.22f, 0.70f), OriginX, OriginY, MapSize + Pad * 2.0f, 2.0f);
+        DrawText(TEXT("MAP  ([M] full level)"),
+            FLinearColor(0.90f, 0.82f, 0.56f), OriginX + Pad, OriginY + 5.0f, SmallFont, 0.80f);
+
+        const float BaseX = OriginX + Pad;
+        const float BaseY = OriginY + Pad + HeaderH;
+
+        for (const FABFPCell& Cell : Snapshot.Cells)
+        {
+            if (Cell.Terrain == EABFPTerrain::Unknown) continue;
+            const int32 RelX = Cell.X - Snapshot.PlayerX + Radius;
+            const int32 RelY = Cell.Y - Snapshot.PlayerY + Radius;
+            if (RelX < 0 || RelX >= GridSide || RelY < 0 || RelY >= GridSide) continue;
+
+            const FLinearColor Color = GetTerrainColor(Cell.Terrain, Cell.bVisible, Cell.bLit);
+            DrawRect(Color, BaseX + RelX * TilePx, BaseY + RelY * TilePx, TilePx - 1.0f, TilePx - 1.0f);
+        }
+
+        const int64 LockedId = Pawn->GetLockedTargetId();
+        for (const FABFPEntity& Entity : Snapshot.Entities)
+        {
+            const int32 RelX = Entity.X - Snapshot.PlayerX + Radius;
+            const int32 RelY = Entity.Y - Snapshot.PlayerY + Radius;
+            if (RelX < 0 || RelX >= GridSide || RelY < 0 || RelY >= GridSide) continue;
+            FLinearColor DotColor = (Entity.Type == EABFPEntityType::Monster)
+                ? FLinearColor(0.95f, 0.20f, 0.16f)
+                : FLinearColor(0.98f, 0.84f, 0.22f);
+            if (Entity.Type == EABFPEntityType::Monster && Entity.Id == LockedId)
+            {
+                DotColor = FLinearColor(1.0f, 0.92f, 0.22f);
+            }
+            DrawRect(DotColor, BaseX + RelX * TilePx + 1.5f, BaseY + RelY * TilePx + 1.5f, TilePx - 3.0f, TilePx - 3.0f);
+        }
+
+        const float PlayerCenterX = BaseX + Radius * TilePx + TilePx * 0.5f;
+        const float PlayerCenterY = BaseY + Radius * TilePx + TilePx * 0.5f;
+        const FIntPoint Facing = Pawn->GetFacingGridDelta();
+        DrawLine(PlayerCenterX, PlayerCenterY,
+            PlayerCenterX + Facing.X * TilePx * 1.6f,
+            PlayerCenterY + Facing.Y * TilePx * 1.6f,
+            FLinearColor(0.32f, 0.96f, 0.58f), 2.0f);
+        DrawRect(FLinearColor(0.32f, 0.96f, 0.58f),
+            BaseX + Radius * TilePx + 1.0f, BaseY + Radius * TilePx + 1.0f, TilePx - 2.0f, TilePx - 2.0f);
+        return;
+    }
+
+    /* Full-level discovered map overlay */
+    DrawRect(FLinearColor(0.01f, 0.012f, 0.02f, 0.50f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+
+    TMap<FIntPoint, const FABFPCell*> LiveCells;
+    LiveCells.Reserve(Snapshot.Cells.Num());
+    for (const FABFPCell& Cell : Snapshot.Cells)
+    {
+        LiveCells.Add(FIntPoint(Cell.X, Cell.Y), &Cell);
+    }
+
+    int32 MinX = Snapshot.PlayerX;
+    int32 MaxX = Snapshot.PlayerX;
+    int32 MinY = Snapshot.PlayerY;
+    int32 MaxY = Snapshot.PlayerY;
+    int32 DiscoveredCount = 0;
+
+    if (ExploredMap.Num() > 0)
+    {
+        for (const TPair<FIntPoint, EABFPTerrain>& Pair : ExploredMap)
+        {
+            if (Pair.Value == EABFPTerrain::Unknown) continue;
+            MinX = FMath::Min(MinX, Pair.Key.X);
+            MaxX = FMath::Max(MaxX, Pair.Key.X);
+            MinY = FMath::Min(MinY, Pair.Key.Y);
+            MaxY = FMath::Max(MaxY, Pair.Key.Y);
+            ++DiscoveredCount;
+        }
+    }
+    else
+    {
+        for (const FABFPCell& Cell : Snapshot.Cells)
+        {
+            if (Cell.Terrain == EABFPTerrain::Unknown) continue;
+            MinX = FMath::Min(MinX, Cell.X);
+            MaxX = FMath::Max(MaxX, Cell.X);
+            MinY = FMath::Min(MinY, Cell.Y);
+            MaxY = FMath::Max(MaxY, Cell.Y);
+            ++DiscoveredCount;
+        }
+    }
+
+    const int32 MarginTiles = 1;
+    const int32 GridW = FMath::Max(1, (MaxX - MinX + 1) + MarginTiles * 2);
+    const int32 GridH = FMath::Max(1, (MaxY - MinY + 1) + MarginTiles * 2);
+
+    const float Pad = 14.0f;
+    const float HeaderH = 26.0f;
+    const float LegendH = 22.0f;
+    const float MaxPanelW = FMath::Clamp(Canvas->ClipX - 72.0f, 420.0f, 1280.0f);
+    const float MaxPanelH = FMath::Clamp(Canvas->ClipY - 196.0f, 220.0f, 700.0f);
+    const float AvailW = MaxPanelW - Pad * 2.0f;
+    const float AvailH = MaxPanelH - Pad * 2.0f - HeaderH - LegendH;
+
+    const float FitTilePx = FMath::Min(AvailW / static_cast<float>(GridW), AvailH / static_cast<float>(GridH));
+    const float TilePx = FMath::Clamp(FitTilePx, 2.5f, 12.0f);
+    const float MapW = GridW * TilePx;
+    const float MapH = GridH * TilePx;
+
+    const float PanelW = FMath::Max(520.0f, MapW + Pad * 2.0f);
+    const float PanelH = FMath::Max(200.0f, MapH + Pad * 2.0f + HeaderH + LegendH);
+    const float OriginX = (Canvas->ClipX - PanelW) * 0.5f;
+    const float OriginY = FMath::Max(20.0f, (Canvas->ClipY - PanelH) * 0.42f);
+
+    DrawRect(FLinearColor(0.032f, 0.038f, 0.056f, 0.94f), OriginX, OriginY, PanelW, PanelH);
+    DrawRect(FLinearColor(0.72f, 0.56f, 0.24f, 0.90f), OriginX, OriginY, PanelW, 3.0f);
+    DrawRect(FLinearColor(0.32f, 0.26f, 0.14f, 0.70f), OriginX, OriginY + PanelH - 2.0f, PanelW, 2.0f);
+
+    const FString DepthTitle = (Snapshot.DungeonDepth == 0)
+        ? TEXT("Town")
+        : FString::Printf(TEXT("Depth %d (%dft)"), Snapshot.DungeonDepth, Snapshot.DungeonDepth * 50);
+    const FString HeaderText = FString::Printf(
+        TEXT("LEVEL MAP  —  %s  (%d tiles discovered)"), *DepthTitle, DiscoveredCount);
+    DrawText(HeaderText, FLinearColor(0.98f, 0.86f, 0.48f), OriginX + Pad, OriginY + 7.0f, MedFont, 0.86f);
+    DrawText(TEXT("[M / Esc] Close"), FLinearColor(0.78f, 0.82f, 0.88f),
+        OriginX + PanelW - 116.0f, OriginY + 9.0f, SmallFont, 0.86f);
+    DrawRect(FLinearColor(0.28f, 0.25f, 0.18f, 0.60f), OriginX + Pad, OriginY + HeaderH + 2.0f, PanelW - Pad * 2.0f, 1.0f);
+
+    const float BaseX = OriginX + (PanelW - MapW) * 0.5f;
+    const float BaseY = OriginY + HeaderH + Pad + (PanelH - HeaderH - LegendH - Pad * 2.0f - MapH) * 0.5f;
+    const float Gap = (TilePx >= 5.5f) ? 1.0f : 0.0f;
+    const float DrawTileSize = FMath::Max(1.5f, TilePx - Gap);
+
+    auto DrawDiscoveredCell = [&](int32 CellX, int32 CellY, EABFPTerrain Terrain)
+    {
+        if (Terrain == EABFPTerrain::Unknown) return;
+        const FABFPCell* const* LivePtr = LiveCells.Find(FIntPoint(CellX, CellY));
+        const bool bVisible = LivePtr && *LivePtr && (*LivePtr)->bVisible;
+        const bool bLit = LivePtr && *LivePtr && (*LivePtr)->bLit;
+        const FLinearColor Color = GetTerrainColor(Terrain, bVisible, bLit);
+        const float PX = BaseX + (CellX - MinX + MarginTiles) * TilePx;
+        const float PY = BaseY + (CellY - MinY + MarginTiles) * TilePx;
+        DrawRect(Color, PX, PY, DrawTileSize, DrawTileSize);
+    };
+
+    if (ExploredMap.Num() > 0)
+    {
+        for (const TPair<FIntPoint, EABFPTerrain>& Pair : ExploredMap)
+        {
+            DrawDiscoveredCell(Pair.Key.X, Pair.Key.Y, Pair.Value);
+        }
+    }
+    else
+    {
+        for (const FABFPCell& Cell : Snapshot.Cells)
+        {
+            DrawDiscoveredCell(Cell.X, Cell.Y, Cell.Terrain);
+        }
     }
 
     const int64 LockedId = Pawn->GetLockedTargetId();
+    const float EntityInset = FMath::Min(1.5f, TilePx * 0.18f);
+    const float EntitySize = FMath::Max(3.0f, TilePx - EntityInset * 2.0f);
     for (const FABFPEntity& Entity : Snapshot.Entities)
     {
-        const int32 RelX = Entity.X - Snapshot.PlayerX + Radius;
-        const int32 RelY = Entity.Y - Snapshot.PlayerY + Radius;
-        if (RelX < 0 || RelX >= GridSide || RelY < 0 || RelY >= GridSide) continue;
+        if (Entity.X < MinX - MarginTiles || Entity.X > MaxX + MarginTiles ||
+            Entity.Y < MinY - MarginTiles || Entity.Y > MaxY + MarginTiles) continue;
         FLinearColor DotColor = (Entity.Type == EABFPEntityType::Monster)
-            ? FLinearColor(0.95f, 0.20f, 0.16f)
-            : FLinearColor(0.98f, 0.84f, 0.22f);
+            ? FLinearColor(0.98f, 0.22f, 0.18f)
+            : FLinearColor(0.98f, 0.86f, 0.24f);
         if (Entity.Type == EABFPEntityType::Monster && Entity.Id == LockedId)
         {
-            DotColor = FLinearColor(1.0f, 0.92f, 0.22f);
+            DotColor = FLinearColor(1.0f, 0.94f, 0.26f);
         }
-        DrawRect(DotColor, BaseX + RelX * TilePx + 1.5f, BaseY + RelY * TilePx + 1.5f, TilePx - 3.0f, TilePx - 3.0f);
+        const float EX = BaseX + (Entity.X - MinX + MarginTiles) * TilePx + (TilePx - EntitySize) * 0.5f;
+        const float EY = BaseY + (Entity.Y - MinY + MarginTiles) * TilePx + (TilePx - EntitySize) * 0.5f;
+        DrawRect(DotColor, EX, EY, EntitySize, EntitySize);
     }
 
-    /* Player dot + facing vector arrow */
-    const float PlayerCenterX = BaseX + Radius * TilePx + TilePx * 0.5f;
-    const float PlayerCenterY = BaseY + Radius * TilePx + TilePx * 0.5f;
+    /* Prominent player position + facing vector arrow */
+    const float PlayerTileX = BaseX + (Snapshot.PlayerX - MinX + MarginTiles) * TilePx;
+    const float PlayerTileY = BaseY + (Snapshot.PlayerY - MinY + MarginTiles) * TilePx;
+    const float PlayerCenterX = PlayerTileX + TilePx * 0.5f;
+    const float PlayerCenterY = PlayerTileY + TilePx * 0.5f;
+    const float PlayerMarkerSize = FMath::Max(5.0f, TilePx);
+    const float ArrowLen = FMath::Max(10.0f, TilePx * 2.0f);
     const FIntPoint Facing = Pawn->GetFacingGridDelta();
     DrawLine(PlayerCenterX, PlayerCenterY,
-        PlayerCenterX + Facing.X * TilePx * 1.6f,
-        PlayerCenterY + Facing.Y * TilePx * 1.6f,
-        FLinearColor(0.32f, 0.96f, 0.58f), 2.0f);
-    DrawRect(FLinearColor(0.32f, 0.96f, 0.58f),
-        BaseX + Radius * TilePx + 1.0f, BaseY + Radius * TilePx + 1.0f, TilePx - 2.0f, TilePx - 2.0f);
+        PlayerCenterX + Facing.X * ArrowLen,
+        PlayerCenterY + Facing.Y * ArrowLen,
+        FLinearColor(0.32f, 0.98f, 0.58f), 2.2f);
+    DrawRect(FLinearColor(0.32f, 0.98f, 0.58f),
+        PlayerCenterX - PlayerMarkerSize * 0.5f,
+        PlayerCenterY - PlayerMarkerSize * 0.5f,
+        PlayerMarkerSize, PlayerMarkerSize);
+
+    const float LegendY = OriginY + PanelH - LegendH;
+    DrawRect(FLinearColor(0.28f, 0.25f, 0.18f, 0.60f), OriginX + Pad, LegendY - 2.0f, PanelW - Pad * 2.0f, 1.0f);
+    DrawText(TEXT("Green: You   Cyan: Stairs Down   White: Stairs Up   Orange: Doors/Shops   Red: Creatures   Gold: Items"),
+        FLinearColor(0.78f, 0.80f, 0.84f), OriginX + Pad, LegendY + 4.0f, SmallFont, 0.80f);
 }
 
 void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
@@ -636,7 +801,7 @@ void AABFPHUD::DrawSpellbookMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSn
     }
 
     DrawRect(FLinearColor(0.24f, 0.34f, 0.52f, 0.65f), X + 12.0f, Y + PanelH - FooterH, PanelW - 24.0f, 1.0f);
-    DrawText(TEXT("[Up/Down] Select   [Enter/U] Cast or Study   [V] Quick-Cast   [S/Bksp] Close"),
+    DrawText(TEXT("[a-z / Up/Dn] Select   [Enter] Cast or Study   [Esc / Bksp] Close"),
         FLinearColor(0.82f, 0.88f, 0.98f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.85f);
 }
 
@@ -908,7 +1073,7 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
         const FString DepthStr = Snapshot.DungeonDepth == 0
             ? TEXT("Town")
             : FString::Printf(TEXT("Depth %d (%dft)"), Snapshot.DungeonDepth, Snapshot.DungeonDepth * 50);
-        Subtitle = FString::Printf(TEXT("Current: %s (Lv %d %s %s, %s)   |   [P / S] Quick Save Now"),
+        Subtitle = FString::Printf(TEXT("Current: %s (Lv %d %s %s, %s)   |   [Shift+S] Quick Save Now"),
             *Snapshot.PlayerName, Snapshot.PlayerLevel, *Snapshot.PlayerRaceName,
             *Snapshot.PlayerClassName, *DepthStr);
     }
@@ -951,10 +1116,12 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
             const FLinearColor NameColor = Entry.bIsDead
                 ? (bSel ? FLinearColor(0.86f, 0.56f, 0.52f) : FLinearColor(0.56f, 0.44f, 0.44f))
                 : (bSel ? FLinearColor(1.0f, 0.95f, 0.76f) : FLinearColor(0.88f, 0.88f, 0.85f));
+            const TCHAR Letter = static_cast<TCHAR>('a' + (Row % 26));
             const FString DescText = Entry.Description.IsEmpty() ? Entry.Name : Entry.Description;
-            const FString LineText = DescText.StartsWith(Entry.Name, ESearchCase::IgnoreCase)
+            const FString BaseLine = DescText.StartsWith(Entry.Name, ESearchCase::IgnoreCase)
                 ? DescText
                 : FString::Printf(TEXT("%s - %s"), *Entry.Name, *DescText);
+            const FString LineText = FString::Printf(TEXT("%c) %s"), Letter, *BaseLine);
             DrawText(LineText, NameColor, X + 18.0f, RowY + 5.0f, SmallFont, 0.92f);
 
             const FString Tag = Entry.bIsCurrent ? TEXT("[ACTIVE]")
@@ -966,7 +1133,7 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
     }
 
     DrawRect(FLinearColor(0.30f, 0.26f, 0.16f, 0.65f), X + 12.0f, Y + PanelH - FooterH, PanelW - 24.0f, 1.0f);
-    DrawText(TEXT("[Up/Dn] Select   [Enter] Load Hero   [P / S] Quick Save   [D x2] Delete   [N] New Hero   [O / Esc] Close"),
+    DrawText(TEXT("[a-z] Select   [Enter] Load   [Shift+S] Save   [Del / Sh+D x2] Delete   [Shift+N] New   [Esc] Close"),
         FLinearColor(0.88f, 0.80f, 0.56f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.84f);
 }
 
@@ -1012,8 +1179,8 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
     if (Mode == EABFPMenuMode::Inventory)
     {
         Title = TEXT("BACKPACK & QUIVER");
-        Subtitle = FString::Printf(TEXT("Gold: %d gp   |   [Tab] Equipment   |   [S] Spellbook"), Snapshot.PlayerGold);
-        Footer = TEXT("[Up/Dn] Sel  [Enter/U] Use/Fire  [W] Wield  [K] Throw  [L] Fuel  [D] Drop  [I/Bksp] Close");
+        Subtitle = FString::Printf(TEXT("Gold: %d gp   |   [a-z] Quick Select   |   [Tab] Equipment"), Snapshot.PlayerGold);
+        Footer = TEXT("[a-z] Sel  [Enter] Use/Wield  [Sh+W] Wield  [Sh+K] Throw  [Sh+L] Fuel  [Del/Sh+D] Drop  [Esc] Close");
     }
     else if (Mode == EABFPMenuMode::Equipment)
     {
@@ -1021,7 +1188,7 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
         Subtitle = FString::Printf(TEXT("Lv %d   AC %d   HP %d/%d   EXP %d   |   [Tab] Switch to Backpack"),
             Snapshot.PlayerLevel, Snapshot.PlayerArmorClass,
             Snapshot.PlayerHitPoints, Snapshot.PlayerMaxHitPoints, Snapshot.PlayerExp);
-        Footer = TEXT("[Up/Down] Select   [Enter/T] Take Off   [D] Drop   [Tab] Backpack   [C/Bksp] Close");
+        Footer = TEXT("[a-z / Up/Dn] Select   [Enter] Take Off   [Del / Shift+D] Drop   [Tab] Backpack   [Esc / Bksp] Close");
     }
     else if (Mode == EABFPMenuMode::ShopBuy)
     {
@@ -1035,8 +1202,8 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
             : FString::Printf(TEXT("Proprietor: %s   |   Your Gold: %d gp   |   [Tab] %s"),
                 *Snapshot.Shop.Owner, Snapshot.PlayerGold, Snapshot.Shop.bIsHome ? TEXT("Stash") : TEXT("Sell"));
         Footer = Snapshot.Shop.bIsHome
-            ? TEXT("[Up/Down] Select   [Enter] Retrieve 1   [Tab] Stash from Pack   [B/Bksp] Leave")
-            : TEXT("[Up/Down] Select   [Enter] Buy 1   [Tab] Sell from Pack   [B/Bksp] Leave");
+            ? TEXT("[a-z / Up/Dn] Select   [Enter] Retrieve 1   [Tab] Stash from Pack   [Esc / Bksp] Leave")
+            : TEXT("[a-z / Up/Dn] Select   [Enter] Buy 1   [Tab] Sell from Pack   [Esc / Bksp] Leave");
     }
     else if (Mode == EABFPMenuMode::ShopSell)
     {
@@ -1047,8 +1214,8 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
         Subtitle = FString::Printf(TEXT("Your Gold: %d gp   |   [Tab] Switch to %s"),
             Snapshot.PlayerGold, Snapshot.Shop.bIsHome ? TEXT("Retrieve") : TEXT("Buy"));
         Footer = Snapshot.Shop.bIsHome
-            ? TEXT("[Up/Down] Select   [Enter] Stash 1   [Tab] Retrieve from Home   [B/Bksp] Leave")
-            : TEXT("[Up/Down] Select   [Enter] Sell 1   [Tab] Buy Goods   [B/Bksp] Leave");
+            ? TEXT("[a-z / Up/Dn] Select   [Enter] Stash 1   [Tab] Retrieve from Home   [Esc / Bksp] Leave")
+            : TEXT("[a-z / Up/Dn] Select   [Enter] Sell 1   [Tab] Buy Goods   [Esc / Bksp] Leave");
     }
 
     DrawText(Title, FLinearColor(0.98f, 0.85f, 0.46f), X + 16.0f, Y + 12.0f, MedFont, 1.0f);
@@ -1223,7 +1390,7 @@ void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
         TEXT("I / C          Inventory / Equipment"),
         TEXT("B              Open Town Shop"),
         TEXT("Q / X / R      Quaff / Eat / Rest"),
-        TEXT("M / N          Minimap / New hero"),
+        TEXT("M / N          Full Map / New hero"),
         TEXT("P / O          Quick Save / Save & Load"),
         TEXT("Space          Wait 1 turn"),
         TEXT("PgUp / PgDn    Ascend / Descend stairs")

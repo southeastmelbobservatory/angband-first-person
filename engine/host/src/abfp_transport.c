@@ -408,6 +408,12 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
         (snapshot->inventory_count && !snapshot->inventory) ||
         (snapshot->spell_count && !snapshot->spells) ||
         (snapshot->save_count && !snapshot->saves) ||
+        (snapshot->level_map &&
+            (snapshot->level_map->width < 0 || snapshot->level_map->height < 0 ||
+             snapshot->level_map->width > ABFP_MAX_LEVEL_MAP_WIDTH ||
+             snapshot->level_map->height > ABFP_MAX_LEVEL_MAP_HEIGHT ||
+             (snapshot->level_map->width > 0 && snapshot->level_map->height > 0 &&
+              !snapshot->level_map->tiles))) ||
         (event_count && !events) || event_count > 4096) return false;
     capacity = 2048 + (size_t)snapshot->cell_count * 96 +
         (size_t)snapshot->entity_count * 512 +
@@ -417,6 +423,9 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
         (size_t)snapshot->save_count * 384 +
         (snapshot->shop && snapshot->shop->active ? (1024 + (size_t)snapshot->shop->item_count * 512) : 64) +
         (snapshot->birth && snapshot->birth->active ? 6144 : 64) +
+        (snapshot->level_map && snapshot->level_map->width > 0 && snapshot->level_map->height > 0
+            ? (128 + (size_t)snapshot->level_map->width * (size_t)snapshot->level_map->height * 2)
+            : 32) +
         event_count * 192;
     buffer = (char *)malloc(capacity);
     if (!buffer) return false;
@@ -591,7 +600,32 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
             !append_json(&cursor, &remaining, ",%u,%u]",
                 (unsigned)sv->is_current, (unsigned)sv->is_dead)) goto done;
     }
-    if (!append_json(&cursor, &remaining, "]}\n")) goto done;
+    if (snapshot->level_map && snapshot->level_map->width > 0 &&
+        snapshot->level_map->height > 0 && snapshot->level_map->tiles) {
+        const abfp_level_map *lm = snapshot->level_map;
+        size_t total = (size_t)lm->width * (size_t)lm->height;
+        size_t pos = 0;
+        if (!append_json(&cursor, &remaining, "],\"level_map\":[%d,%d,%d,%d,\"",
+                lm->min_x, lm->min_y, lm->width, lm->height)) goto done;
+        while (pos < total) {
+            uint8_t val = lm->tiles[pos];
+            char code = (val <= (uint8_t)ABFP_TERRAIN_VEIN) ? (char)('a' + val) : 'c';
+            size_t run = 1;
+            while (pos + run < total && lm->tiles[pos + run] == val) ++run;
+            if (run >= 3) {
+                if (!append_json(&cursor, &remaining, "%zu%c", run, code)) goto done;
+            } else {
+                size_t k;
+                for (k = 0; k < run; ++k) {
+                    if (!append_json(&cursor, &remaining, "%c", (int)code)) goto done;
+                }
+            }
+            pos += run;
+        }
+        if (!append_json(&cursor, &remaining, "\"]}\n")) goto done;
+    } else {
+        if (!append_json(&cursor, &remaining, "],\"level_map\":null}\n")) goto done;
+    }
 
     pthread_mutex_lock(&send_mutex);
     pthread_mutex_lock(&mutex);

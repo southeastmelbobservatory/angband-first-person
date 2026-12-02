@@ -28,6 +28,8 @@ typedef enum abfp_terrain_type {
 #define ABFP_MAX_CLASSES 16
 #define ABFP_MAX_SAVES 24
 #define ABFP_NUM_STATS 5
+#define ABFP_MAX_LEVEL_MAP_WIDTH 256
+#define ABFP_MAX_LEVEL_MAP_HEIGHT 128
 
 /* Item capability bitflags exported on abfp_inventory_item.flags */
 #define ABFP_ITEM_FLAG_USABLE     0x001u
@@ -174,6 +176,12 @@ typedef struct abfp_save_entry {
     uint8_t is_dead;
 } abfp_save_entry;
 
+typedef struct abfp_level_map {
+    int32_t min_x, min_y;
+    int32_t width, height;
+    const uint8_t *tiles;
+} abfp_level_map;
+
 typedef struct abfp_snapshot {
     uint64_t turn;
     int32_t dungeon_depth;
@@ -193,6 +201,7 @@ typedef struct abfp_snapshot {
     const abfp_birth_state* birth;
     const abfp_save_entry* saves;
     uint32_t save_count;
+    const abfp_level_map* level_map;
 } abfp_snapshot;
 
 #ifdef __cplusplus
