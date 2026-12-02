@@ -92,6 +92,9 @@ public:
     UFUNCTION(BlueprintCallable, Category="Angband|Presentation")
     void PlayPlayerAttackSwing();
 
+    void PlayPlayerSpellCast();
+    void PlayPlayerRangedShot();
+
     TArray<int32> GetMenuInventoryIndices(bool bEquippedOnly) const;
 
 protected:
@@ -239,6 +242,13 @@ private:
     float StepBobElapsed = 0.0f;
     float LanternElapsed = 0.0f;
     float AttackSwingSeconds = 0.0f;
+    float AttackSwingDuration = 0.24f;
+    uint8 ActiveSwingStyle = 0; /* 0=Slash, 1=Thrust, 2=Cleave, 3=Recoil, 4=SpellCast */
+    float SpellCastFlashSeconds = 0.0f;
+    float CameraTrauma = 0.0f;
+    float CameraKickPitch = 0.0f;
+    float CameraKickRoll = 0.0f;
+    float CurrentFieldOfView = 90.0f;
     bool bInterpolatingMove = false;
     bool bRunModeEnabled = false;
     bool bIsRunning = false;

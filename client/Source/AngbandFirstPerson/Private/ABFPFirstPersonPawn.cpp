@@ -31,12 +31,13 @@ AABFPFirstPersonPawn::AABFPFirstPersonPawn()
 
     Lantern = CreateDefaultSubobject<UPointLightComponent>(TEXT("Lantern"));
     Lantern->SetupAttachment(Camera);
-    Lantern->SetRelativeLocation(FVector(34.0f, -20.0f, -10.0f));
+    Lantern->SetRelativeLocation(FVector(52.0f, -18.0f, 8.0f));
     Lantern->SetUseInverseSquaredFalloff(false);
     Lantern->SetLightFalloffExponent(1.65f);
-    Lantern->SetIntensity(7.5f);
+    Lantern->SetIntensity(6.8f);
     Lantern->SetAttenuationRadius(2600.0f);
-    Lantern->SetSourceRadius(16.0f);
+    Lantern->SetSourceRadius(22.0f);
+    Lantern->SpecularScale = 0.44f;
     Lantern->SetLightColor(FLinearColor(1.0f, 0.80f, 0.56f));
     Lantern->SetCastShadows(false);
 
@@ -209,12 +210,35 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
     /* 1. Right-hand melee weapon (or equipped bow/crossbow/sling when unarmed) viewmodel */
     FString WeaponKey = TEXT("NONE");
     const FABFPMeshVariant* WeaponVariant = nullptr;
+    FABFPMeshVariant SynthesizedWeaponVariant;
     if (EquippedWeapon)
     {
         const FString Lower = EquippedWeapon->Name.ToLower();
         auto PickOrFallback = [this](const FABFPMeshVariant& Preferred) -> const FABFPMeshVariant*
         {
             return Preferred.IsValid() ? &Preferred : &LoadedVisualCatalog->FirstPersonWeapon;
+        };
+
+        auto TryCatalogItemViewModel = [this, &SynthesizedWeaponVariant](const TCHAR* LookupName,
+            const FVector& LocOffset, const FRotator& RotOffset, const FVector& ScaleVal) -> const FABFPMeshVariant*
+        {
+            FABFPEntity Probe;
+            Probe.Type = EABFPEntityType::Object;
+            Probe.CategoryId = 7; /* TV_HAFTED */
+            Probe.Name = LookupName;
+            if (const FABFPItemVisualEntry* Entry = LoadedVisualCatalog->FindItemVisual(Probe))
+            {
+                if (Entry->StaticMesh)
+                {
+                    SynthesizedWeaponVariant.Mesh = Entry->StaticMesh;
+                    SynthesizedWeaponVariant.MaterialOverride = Entry->MaterialOverride;
+                    SynthesizedWeaponVariant.LocationOffset = LocOffset;
+                    SynthesizedWeaponVariant.RotationOffset = RotOffset;
+                    SynthesizedWeaponVariant.Scale = ScaleVal;
+                    return &SynthesizedWeaponVariant;
+                }
+            }
+            return nullptr;
         };
 
         if (EquippedWeapon->CategoryId == 6 ||
@@ -233,10 +257,23 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
             WeaponKey = TEXT("AXE");
             WeaponVariant = PickOrFallback(LoadedVisualCatalog->FirstPersonAxe);
         }
+        else if (Lower.Contains(TEXT("whip")))
+        {
+            WeaponKey = TEXT("WHIP");
+            WeaponVariant = TryCatalogItemViewModel(TEXT("whip"),
+                FVector(6.0f, 3.0f, -6.0f), FRotator(-18.0f, -12.0f, 6.0f), FVector(0.42f));
+            if (!WeaponVariant) WeaponVariant = PickOrFallback(LoadedVisualCatalog->FirstPersonMace);
+        }
+        else if (Lower.Contains(TEXT("flail")) || Lower.Contains(TEXT("morningstar")) || Lower.Contains(TEXT("morning star")))
+        {
+            WeaponKey = TEXT("FLAIL");
+            WeaponVariant = TryCatalogItemViewModel(TEXT("flail"),
+                FVector(6.0f, 3.0f, -6.0f), FRotator(-14.0f, -10.0f, 8.0f), FVector(0.42f));
+            if (!WeaponVariant) WeaponVariant = PickOrFallback(LoadedVisualCatalog->FirstPersonMace);
+        }
         else if (EquippedWeapon->CategoryId == 7 ||
-            Lower.Contains(TEXT("mace")) || Lower.Contains(TEXT("hammer")) || Lower.Contains(TEXT("flail")) ||
-            Lower.Contains(TEXT("morningstar")) || Lower.Contains(TEXT("morning star")) ||
-            Lower.Contains(TEXT("club")) || Lower.Contains(TEXT("whip")) || Lower.Contains(TEXT("maul")) ||
+            Lower.Contains(TEXT("mace")) || Lower.Contains(TEXT("hammer")) ||
+            Lower.Contains(TEXT("club")) || Lower.Contains(TEXT("maul")) ||
             Lower.Contains(TEXT("lucerne")) || Lower.Contains(TEXT("moondust")))
         {
             WeaponKey = TEXT("MACE");
@@ -496,6 +533,10 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
     }
     PlayerDamageFlashSeconds = FMath::Max(0.0f, PlayerDamageFlashSeconds - DeltaSeconds);
     AttackSwingSeconds = FMath::Max(0.0f, AttackSwingSeconds - DeltaSeconds);
+    SpellCastFlashSeconds = FMath::Max(0.0f, SpellCastFlashSeconds - DeltaSeconds);
+    CameraTrauma = FMath::Max(0.0f, CameraTrauma - DeltaSeconds * 3.4f);
+    CameraKickPitch = FMath::FInterpTo(CameraKickPitch, 0.0f, DeltaSeconds, 14.0f);
+    CameraKickRoll = FMath::FInterpTo(CameraKickRoll, 0.0f, DeltaSeconds, 14.0f);
     NewCharConfirmSeconds = FMath::Max(0.0f, NewCharConfirmSeconds - DeltaSeconds);
     DeleteSaveConfirmSeconds = FMath::Max(0.0f, DeleteSaveConfirmSeconds - DeltaSeconds);
     if (DeleteSaveConfirmSeconds <= 0.0f) DeleteSaveConfirmIndex = INDEX_NONE;
@@ -620,16 +661,27 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                 if (Event.Type == EABFPEventType::Damage && Event.TargetId == 1)
                 {
                     PlayerDamageFlashSeconds = 0.35f;
+                    CameraTrauma = FMath::Clamp(CameraTrauma + 0.85f, 0.0f, 1.0f);
+                    CameraKickPitch = -2.8f;
+                    CameraKickRoll = ((Event.Turn & 1) == 0 ? 1.0f : -1.0f) * 3.4f;
                     OnPlayerDamaged(Event.Value);
                     if (LoadedVisualCatalog && LoadedVisualCatalog->PlayerHitSound)
                     {
                         UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->PlayerHitSound);
                     }
                 }
-                else if ((Event.Type == EABFPEventType::Attack || Event.Type == EABFPEventType::Spell) &&
-                    Event.SubjectId == 1)
+                else if (Event.Type == EABFPEventType::Spell && Event.SubjectId == 1)
+                {
+                    PlayPlayerSpellCast();
+                }
+                else if (Event.Type == EABFPEventType::Attack && Event.SubjectId == 1)
                 {
                     PlayPlayerAttackSwing();
+                    CameraTrauma = FMath::Max(CameraTrauma, 0.22f);
+                }
+                else if (Event.Type == EABFPEventType::Death && Event.TargetId != 1)
+                {
+                    CameraTrauma = FMath::Max(CameraTrauma, 0.34f);
                 }
             }
 
@@ -734,26 +786,46 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         }
     }
 
+    const bool bPlayerBlind = (CurrentSnapshot.PlayerStatusFlags & ABFPPlayerStatusFlags::Blind) != 0;
+    const bool bPlayerConfused = (CurrentSnapshot.PlayerStatusFlags & (ABFPPlayerStatusFlags::Confused | ABFPPlayerStatusFlags::Image)) != 0;
+    const bool bPlayerFast = (CurrentSnapshot.PlayerStatusFlags & ABFPPlayerStatusFlags::Fast) != 0;
+
     if (Lantern)
     {
         LanternFlickerAccum += DeltaSeconds;
-        const FLinearColor DesiredColor = (PlayerDamageFlashSeconds > 0.0f)
-            ? FLinearColor(1.0f, 0.08f, 0.04f)
-            : ActiveLightColor;
+        FLinearColor DesiredColor = ActiveLightColor;
+        if (PlayerDamageFlashSeconds > 0.0f)
+        {
+            DesiredColor = FLinearColor(1.0f, 0.08f, 0.04f);
+        }
+        else if (SpellCastFlashSeconds > 0.0f)
+        {
+            const float Blend = FMath::Clamp(SpellCastFlashSeconds / 0.30f, 0.0f, 1.0f);
+            DesiredColor = FLinearColor::LerpUsingHSV(ActiveLightColor, FLinearColor(0.36f, 0.78f, 1.0f), Blend * 0.85f);
+        }
         if (!DesiredColor.Equals(LastAppliedLanternColor, 0.004f))
         {
             Lantern->SetLightColor(DesiredColor);
             LastAppliedLanternColor = DesiredColor;
         }
-        if (FMath::Abs(ActiveLightRadius - LastAppliedLanternRadius) > 1.0f)
+        const float EffectiveRadius = bPlayerBlind ? 540.0f : ActiveLightRadius;
+        if (FMath::Abs(EffectiveRadius - LastAppliedLanternRadius) > 1.0f)
         {
-            Lantern->SetAttenuationRadius(ActiveLightRadius);
-            LastAppliedLanternRadius = ActiveLightRadius;
+            Lantern->SetAttenuationRadius(EffectiveRadius);
+            LastAppliedLanternRadius = EffectiveRadius;
         }
-        if (LanternFlickerAccum >= 0.066f || LastAppliedLanternIntensity < 0.0f)
+        if (LanternFlickerAccum >= 0.066f || LastAppliedLanternIntensity < 0.0f || SpellCastFlashSeconds > 0.0f)
         {
             LanternFlickerAccum = 0.0f;
-            const float BaseLanternIntensity = (CurrentSnapshot.DungeonDepth == 0) ? 0.35f : ActiveLightIntensity;
+            float BaseLanternIntensity = (CurrentSnapshot.DungeonDepth == 0) ? 0.35f : ActiveLightIntensity;
+            if (bPlayerBlind)
+            {
+                BaseLanternIntensity *= 0.14f;
+            }
+            if (SpellCastFlashSeconds > 0.0f)
+            {
+                BaseLanternIntensity += (SpellCastFlashSeconds / 0.30f) * 4.2f;
+            }
             const float Flicker = (ActiveLightFlickerAmp > 0.0001f)
                 ? (1.0f +
                     FMath::Sin(LanternElapsed * 7.2f) * ActiveLightFlickerAmp +
@@ -783,15 +855,52 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
 
     if (ViewModelMount)
     {
-        const float SwingFrac = FMath::Clamp(AttackSwingSeconds / 0.24f, 0.0f, 1.0f);
+        const float Dur = FMath::Max(0.12f, AttackSwingDuration);
+        const float SwingFrac = FMath::Clamp(AttackSwingSeconds / Dur, 0.0f, 1.0f);
         const float SwingAlpha = FMath::Sin(SwingFrac * PI);
-        const float Sway = FMath::Sin(LanternElapsed * 2.0f) * 0.9f;
-        const float WalkBob = bInterpolatingMove ? FMath::Sin(StepBobElapsed * 12.0f) * 1.8f : 0.0f;
-        ViewModelMount->SetRelativeLocation(FVector(
-            44.0f + SwingAlpha * 18.0f,
-            22.0f - SwingAlpha * 12.0f,
-            -22.0f + Sway + WalkBob - SwingAlpha * 8.0f));
-        ViewModelMount->SetRelativeRotation(FRotator(-SwingAlpha * 32.0f, -SwingAlpha * 20.0f, SwingAlpha * 8.0f));
+        const float Sway = FMath::Sin(LanternElapsed * 2.0f) * 0.85f;
+        const float WalkBob = bInterpolatingMove ? FMath::Sin(StepBobElapsed * (bPlayerFast ? 15.0f : 12.0f)) * 1.8f : 0.0f;
+
+        FVector Offset(44.0f, 22.0f, -22.0f + Sway + WalkBob);
+        FRotator Rot = FRotator::ZeroRotator;
+
+        if (SwingAlpha > 0.001f)
+        {
+            if (ActiveSwingStyle == 1)
+            {
+                /* Fast forward piercing thrust (Dagger / Spear) */
+                Offset += FVector(SwingAlpha * 28.0f, -SwingAlpha * 7.0f, SwingAlpha * 2.0f);
+                Rot = FRotator(-SwingAlpha * 12.0f, -SwingAlpha * 8.0f, SwingAlpha * 22.0f);
+            }
+            else if (ActiveSwingStyle == 2)
+            {
+                /* Heavy overhead diagonal cleave (Axe / Mace / Flail / Whip / Pickaxe) */
+                const float Windup = FMath::Sin(SwingFrac * PI * 2.0f) * (1.0f - SwingFrac);
+                Offset += FVector(SwingAlpha * 16.0f, -SwingAlpha * 16.0f, Windup * 10.0f - SwingAlpha * 14.0f);
+                Rot = FRotator(-SwingAlpha * 48.0f + Windup * 18.0f, -SwingAlpha * 24.0f, SwingAlpha * 16.0f);
+            }
+            else if (ActiveSwingStyle == 3)
+            {
+                /* Crisp ranged bow/crossbow/sling release kickback */
+                Offset += FVector(-SwingAlpha * 11.0f, 0.0f, SwingAlpha * 4.0f);
+                Rot = FRotator(SwingAlpha * 14.0f, 0.0f, -SwingAlpha * 5.0f);
+            }
+            else if (ActiveSwingStyle == 4)
+            {
+                /* Arcane cast right-hand sweep */
+                Offset += FVector(SwingAlpha * 14.0f, -SwingAlpha * 6.0f, SwingAlpha * 8.0f);
+                Rot = FRotator(SwingAlpha * 16.0f, -SwingAlpha * 18.0f, -SwingAlpha * 14.0f);
+            }
+            else
+            {
+                /* Classic diagonal sword slash */
+                Offset += FVector(SwingAlpha * 19.0f, -SwingAlpha * 14.0f, -SwingAlpha * 8.0f);
+                Rot = FRotator(-SwingAlpha * 34.0f, -SwingAlpha * 22.0f, SwingAlpha * 10.0f);
+            }
+        }
+
+        ViewModelMount->SetRelativeLocation(Offset);
+        ViewModelMount->SetRelativeRotation(Rot);
     }
 
     if (LanternMount)
@@ -799,8 +908,28 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         const float SwayZ = FMath::Sin(LanternElapsed * 1.7f + 1.1f) * 0.9f;
         const float SwayRoll = FMath::Sin(LanternElapsed * 1.4f) * 2.2f;
         const float WalkBob = bInterpolatingMove ? FMath::Sin(StepBobElapsed * 12.0f + PI) * 1.6f : 0.0f;
-        LanternMount->SetRelativeLocation(FVector(44.0f, -22.0f, -24.0f + SwayZ + WalkBob));
-        LanternMount->SetRelativeRotation(FRotator(0.0f, 0.0f, SwayRoll));
+        const float CastAlpha = FMath::Sin(FMath::Clamp(SpellCastFlashSeconds / 0.30f, 0.0f, 1.0f) * PI);
+        LanternMount->SetRelativeLocation(FVector(
+            44.0f + CastAlpha * 14.0f,
+            -22.0f + CastAlpha * 6.0f,
+            -24.0f + SwayZ + WalkBob + CastAlpha * 10.0f));
+        LanternMount->SetRelativeRotation(FRotator(CastAlpha * 18.0f, CastAlpha * 10.0f, SwayRoll));
+    }
+
+    if (Camera)
+    {
+        const float ShakeSq = CameraTrauma * CameraTrauma;
+        const float ShakePitch = CameraKickPitch + FMath::Sin(LanternElapsed * 47.0f) * ShakeSq * 1.6f;
+        const float ShakeRoll = CameraKickRoll + FMath::Cos(LanternElapsed * 53.0f) * ShakeSq * 2.2f
+            + (bPlayerConfused ? FMath::Sin(LanternElapsed * 2.1f) * 1.6f : 0.0f);
+        Camera->SetRelativeRotation(FRotator(ShakePitch, 0.0f, ShakeRoll));
+
+        const float TargetFov = bPlayerFast ? 94.0f : 90.0f;
+        if (!FMath::IsNearlyEqual(CurrentFieldOfView, TargetFov, 0.05f))
+        {
+            CurrentFieldOfView = FMath::FInterpTo(CurrentFieldOfView, TargetFov, DeltaSeconds, 6.0f);
+            Camera->SetFieldOfView(CurrentFieldOfView);
+        }
     }
 
     if (bIsRunning && !bAwaitingServerTurn)
@@ -961,7 +1090,57 @@ FString AABFPFirstPersonPawn::DirectionCommandName(const TCHAR* Prefix, int32 DX
 
 void AABFPFirstPersonPawn::PlayPlayerAttackSwing()
 {
-    AttackSwingSeconds = 0.24f;
+    if (LastEquippedWeaponKey == TEXT("DAGGER") || LastEquippedWeaponKey == TEXT("SPEAR"))
+    {
+        ActiveSwingStyle = 1;
+        AttackSwingDuration = 0.20f;
+    }
+    else if (LastEquippedWeaponKey == TEXT("AXE") || LastEquippedWeaponKey == TEXT("MACE") ||
+             LastEquippedWeaponKey == TEXT("FLAIL") || LastEquippedWeaponKey == TEXT("WHIP") ||
+             LastEquippedWeaponKey == TEXT("PICKAXE"))
+    {
+        ActiveSwingStyle = 2;
+        AttackSwingDuration = 0.28f;
+    }
+    else if (LastEquippedWeaponKey == TEXT("BOW") || LastEquippedWeaponKey == TEXT("CROSSBOW") ||
+             LastEquippedWeaponKey == TEXT("SLING"))
+    {
+        ActiveSwingStyle = 3;
+        AttackSwingDuration = 0.22f;
+    }
+    else
+    {
+        ActiveSwingStyle = 0;
+        AttackSwingDuration = 0.24f;
+    }
+    AttackSwingSeconds = AttackSwingDuration;
+    if (LoadedVisualCatalog && LoadedVisualCatalog->AttackSwingSound)
+    {
+        UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->AttackSwingSound);
+    }
+    OnPlayerAttackSwing();
+}
+
+void AABFPFirstPersonPawn::PlayPlayerSpellCast()
+{
+    ActiveSwingStyle = 4;
+    AttackSwingDuration = 0.28f;
+    AttackSwingSeconds = AttackSwingDuration;
+    SpellCastFlashSeconds = 0.30f;
+    CameraTrauma = FMath::Max(CameraTrauma, 0.16f);
+    if (LoadedVisualCatalog && LoadedVisualCatalog->AttackSwingSound)
+    {
+        UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->AttackSwingSound, 0.85f, 1.28f);
+    }
+    OnPlayerAttackSwing();
+}
+
+void AABFPFirstPersonPawn::PlayPlayerRangedShot()
+{
+    ActiveSwingStyle = 3;
+    AttackSwingDuration = 0.22f;
+    AttackSwingSeconds = AttackSwingDuration;
+    CameraKickPitch = 1.4f;
     if (LoadedVisualCatalog && LoadedVisualCatalog->AttackSwingSound)
     {
         UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->AttackSwingSound);
@@ -1737,11 +1916,12 @@ void AABFPFirstPersonPawn::QuickFire()
 
     if (bLiveMode)
     {
+        PlayPlayerRangedShot();
         SendSimpleCommand(FString::Printf(TEXT("FIRE -1 %s"), *BuildAimSuffix()));
     }
     else
     {
-        PlayPlayerAttackSwing();
+        PlayPlayerRangedShot();
         if (const FABFPEntity* Target = GetActiveRangedTarget())
         {
             AddStatusMessage(FString::Printf(TEXT("You fire an arrow at %s!"), *Target->Name));
@@ -1789,7 +1969,7 @@ void AABFPFirstPersonPawn::QuickCast()
     }
     else
     {
-        PlayPlayerAttackSwing();
+        PlayPlayerSpellCast();
         CurrentSnapshot.PlayerMana = FMath::Max(0, CurrentSnapshot.PlayerMana - Spell->Mana);
         AddStatusMessage(FString::Printf(TEXT("You cast %s!"), *Spell->Name));
         ++CurrentSnapshot.Turn;
