@@ -22,6 +22,10 @@ public:
 
 private:
     void DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+    void DrawStatusPills(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot, float PanelX, float TopY, float PanelW);
+    void DrawCompassBar(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+    void DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+    void DrawEventBanner(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawMessageLog(const AABFPFirstPersonPawn* Pawn);
     void DrawMinimap(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
@@ -31,4 +35,13 @@ private:
     void DrawCharacterCreationMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawStatusOverlay(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+
+    int32 LastObservedDepth = INDEX_NONE;
+    int32 LastObservedLevel = 0;
+    FString LastObservedHeroName;
+    FString ActiveBannerTitle;
+    FString ActiveBannerSubtitle;
+    FLinearColor ActiveBannerAccent = FLinearColor(0.95f, 0.80f, 0.36f, 1.0f);
+    double ActiveBannerStartTime = -100.0;
+    float ActiveBannerDuration = 3.2f;
 };

@@ -38,6 +38,26 @@ namespace
         }
         return Out;
     }
+
+    FString GetBiomeNameForDepth(int32 Depth)
+    {
+        if (Depth <= 0)  return TEXT("Sunlit Town");
+        if (Depth <= 4)  return TEXT("Stone Crypts");
+        if (Depth <= 9)  return TEXT("Damp Catacombs");
+        if (Depth <= 14) return TEXT("Dwarven Halls");
+        if (Depth <= 19) return TEXT("Abyssal Caverns");
+        return TEXT("Volcanic Depths");
+    }
+
+    FLinearColor GetBiomeAccentForDepth(int32 Depth)
+    {
+        if (Depth <= 0)  return FLinearColor(0.96f, 0.84f, 0.44f, 1.0f);
+        if (Depth <= 4)  return FLinearColor(0.92f, 0.72f, 0.34f, 1.0f);
+        if (Depth <= 9)  return FLinearColor(0.36f, 0.84f, 0.62f, 1.0f);
+        if (Depth <= 14) return FLinearColor(0.96f, 0.74f, 0.28f, 1.0f);
+        if (Depth <= 19) return FLinearColor(0.46f, 0.78f, 0.98f, 1.0f);
+        return FLinearColor(0.98f, 0.36f, 0.22f, 1.0f);
+    }
 }
 
 void AABFPHUD::DrawHUD()
@@ -52,6 +72,8 @@ void AABFPHUD::DrawHUD()
     if (Pawn->GetActiveMenu() == EABFPMenuMode::CharacterCreation ||
         (Snapshot.Birth.bActive && Pawn->GetActiveMenu() != EABFPMenuMode::SaveLoad))
     {
+        LastObservedDepth = INDEX_NONE;
+        LastObservedLevel = 0;
         DrawCharacterCreationMenu(Pawn, Snapshot);
         return;
     }
@@ -74,7 +96,10 @@ void AABFPHUD::DrawHUD()
     {
         if (!bFullLevelMapOpen)
         {
+            DrawCompassBar(Pawn, Snapshot);
+            DrawCrosshair(Pawn, Snapshot);
             DrawTargetAndPrompt(Pawn, Snapshot);
+            DrawEventBanner(Pawn, Snapshot);
         }
         DrawControlsHelp(Pawn);
         if (bFullLevelMapOpen)
@@ -90,24 +115,80 @@ void AABFPHUD::DrawHUD()
 
 void AABFPHUD::DrawStatusOverlay(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
 {
+    const float Now = GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds()) : 0.0f;
+    const float W = Canvas->ClipX;
+    const float H = Canvas->ClipY;
+    const int32 SFlags = Snapshot.PlayerStatusFlags;
+
+    auto DrawEdgeVignette = [this, W, H](const FLinearColor& Color, float Thickness)
+    {
+        if (Color.A <= 0.005f || Thickness <= 0.5f) return;
+        const FLinearColor Outer(Color.R, Color.G, Color.B, Color.A);
+        const FLinearColor Inner(Color.R, Color.G, Color.B, Color.A * 0.42f);
+        DrawRect(Outer, 0.0f, 0.0f, W, Thickness);
+        DrawRect(Outer, 0.0f, H - Thickness, W, Thickness);
+        DrawRect(Outer, 0.0f, Thickness, Thickness, H - Thickness * 2.0f);
+        DrawRect(Outer, W - Thickness, Thickness, Thickness, H - Thickness * 2.0f);
+        const float T2 = Thickness * 1.4f;
+        DrawRect(Inner, Thickness, Thickness, W - Thickness * 2.0f, T2 * 0.45f);
+        DrawRect(Inner, Thickness, H - Thickness - T2 * 0.45f, W - Thickness * 2.0f, T2 * 0.45f);
+    };
+
+    /* Subtle blind darkness framing */
+    if ((SFlags & ABFPPlayerStatusFlags::Blind) != 0 && !Snapshot.bPlayerDead)
+    {
+        DrawRect(FLinearColor(0.01f, 0.01f, 0.02f, 0.52f), 0.0f, 0.0f, W, H);
+        DrawEdgeVignette(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), 42.0f);
+    }
+
+    /* Status-specific subtle peripheral vignettes */
+    if ((SFlags & ABFPPlayerStatusFlags::Poisoned) != 0 && !Snapshot.bPlayerDead)
+    {
+        const float Pulse = 0.14f + 0.06f * FMath::Sin(Now * 3.4f);
+        DrawEdgeVignette(FLinearColor(0.10f, 0.72f, 0.24f, Pulse), 14.0f);
+    }
+    if ((SFlags & (ABFPPlayerStatusFlags::Confused | ABFPPlayerStatusFlags::Image)) != 0 && !Snapshot.bPlayerDead)
+    {
+        const float Pulse = 0.13f + 0.07f * FMath::Sin(Now * 4.6f);
+        DrawEdgeVignette(FLinearColor(0.68f, 0.24f, 0.88f, Pulse), 13.0f);
+    }
+    if ((SFlags & ABFPPlayerStatusFlags::Recall) != 0 && !Snapshot.bPlayerDead)
+    {
+        const float Pulse = 0.11f + 0.07f * FMath::Sin(Now * 5.2f);
+        DrawEdgeVignette(FLinearColor(0.28f, 0.76f, 0.98f, Pulse), 10.0f);
+    }
+
+    /* Low-HP heartbeat border pulse below 28% HP */
+    if (!Snapshot.bPlayerDead && Snapshot.PlayerMaxHitPoints > 0)
+    {
+        const float HpRatio = static_cast<float>(Snapshot.PlayerHitPoints) / static_cast<float>(Snapshot.PlayerMaxHitPoints);
+        if (HpRatio < 0.28f)
+        {
+            const float Severity = FMath::Clamp((0.28f - HpRatio) / 0.28f, 0.15f, 1.0f);
+            const float Heartbeat = 0.5f + 0.5f * FMath::Sin(Now * 5.4f);
+            const float Alpha = (0.12f + 0.20f * Heartbeat) * Severity;
+            DrawEdgeVignette(FLinearColor(0.86f, 0.06f, 0.05f, Alpha), 14.0f + 8.0f * Severity);
+        }
+    }
+
     const float FlashAlpha = Pawn->GetDamageFlashAlpha();
     if (FlashAlpha > 0.01f)
     {
         const FLinearColor FlashColor(0.85f, 0.06f, 0.04f, FlashAlpha * 0.28f);
-        DrawRect(FlashColor, 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+        DrawRect(FlashColor, 0.0f, 0.0f, W, H);
     }
 
     if (Snapshot.bPlayerDead)
     {
-        DrawRect(FLinearColor(0.05f, 0.01f, 0.01f, 0.68f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+        DrawRect(FLinearColor(0.05f, 0.01f, 0.01f, 0.68f), 0.0f, 0.0f, W, H);
         UFont* LargeFont = GEngine->GetLargeFont();
         UFont* MedFont = GEngine->GetMediumFont();
         const FString Banner = TEXT("YOU HAVE DIED");
         float TextW = 0.0f, TextH = 0.0f;
         GetTextSize(Banner, TextW, TextH, LargeFont, 1.8f);
-        const float BannerY = Canvas->ClipY * 0.40f;
+        const float BannerY = H * 0.40f;
         DrawText(Banner, FLinearColor(0.95f, 0.18f, 0.14f, 1.0f),
-            (Canvas->ClipX - TextW) * 0.5f, BannerY, LargeFont, 1.8f);
+            (W - TextW) * 0.5f, BannerY, LargeFont, 1.8f);
 
         const FString Sub = Snapshot.Saves.Num() > 0
             ? TEXT("Press [N] / [Enter] for New Hero   |   [O] Load Saved Character")
@@ -115,7 +196,327 @@ void AABFPHUD::DrawStatusOverlay(const AABFPFirstPersonPawn* Pawn, const FABFPSn
         float SubW = 0.0f, SubH = 0.0f;
         GetTextSize(Sub, SubW, SubH, MedFont, 1.0f);
         DrawText(Sub, FLinearColor(0.96f, 0.85f, 0.48f, 1.0f),
-            (Canvas->ClipX - SubW) * 0.5f, BannerY + TextH + 20.0f, MedFont, 1.0f);
+            (W - SubW) * 0.5f, BannerY + TextH + 20.0f, MedFont, 1.0f);
+    }
+}
+
+void AABFPHUD::DrawCompassBar(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
+{
+    UFont* SmallFont = GEngine->GetSmallFont();
+    const float BarW = 300.0f;
+    const float BarH = 22.0f;
+    const float BarX = (Canvas->ClipX - BarW) * 0.5f;
+    const float BarY = 10.0f;
+    const float CenterX = BarX + BarW * 0.5f;
+
+    DrawRect(FLinearColor(0.035f, 0.04f, 0.055f, 0.80f), BarX, BarY, BarW, BarH);
+    DrawRect(FLinearColor(0.55f, 0.43f, 0.22f, 0.65f), BarX, BarY + BarH - 1.5f, BarW, 1.5f);
+    /* Center heading needle tick */
+    DrawRect(FLinearColor(0.98f, 0.86f, 0.46f, 0.92f), CenterX - 1.0f, BarY, 2.0f, 5.0f);
+
+    const float Yaw = Pawn->GetFacingYawDegrees();
+    const float HalfFovSpanDeg = 105.0f;
+
+    auto DrawDirTick = [this, BarX, BarY, BarW, CenterX, Yaw, HalfFovSpanDeg, SmallFont](
+        const TCHAR* Label, float WorldYawDeg, bool bCardinal)
+    {
+        const float Delta = FMath::FindDeltaAngleDegrees(Yaw, WorldYawDeg);
+        if (FMath::Abs(Delta) > HalfFovSpanDeg) return;
+        const float Norm = Delta / HalfFovSpanDeg;
+        const float TX = CenterX + Norm * (BarW * 0.46f);
+        const float Alpha = FMath::Clamp(1.0f - FMath::Abs(Norm) * 0.65f, 0.25f, 1.0f);
+        const bool bActive = FMath::Abs(Delta) < 22.5f;
+        const FLinearColor Col = bActive
+            ? FLinearColor(1.0f, 0.88f, 0.42f, 1.0f)
+            : (bCardinal ? FLinearColor(0.84f, 0.84f, 0.82f, Alpha) : FLinearColor(0.56f, 0.58f, 0.62f, Alpha * 0.85f));
+        float TW = 0.0f, TH = 0.0f;
+        const float Scale = bCardinal ? 0.90f : 0.78f;
+        GetTextSize(Label, TW, TH, SmallFont, Scale);
+        DrawText(Label, Col, TX - TW * 0.5f, BarY + (bCardinal ? 4.0f : 5.0f), SmallFont, Scale);
+    };
+
+    /* Unreal grid mapping: E=0, SE=45, S=90, SW=135, W=180, NW=-135, N=-90, NE=-45 */
+    DrawDirTick(TEXT("N"),  -90.0f, true);
+    DrawDirTick(TEXT("NE"), -45.0f, false);
+    DrawDirTick(TEXT("E"),    0.0f, true);
+    DrawDirTick(TEXT("SE"),  45.0f, false);
+    DrawDirTick(TEXT("S"),   90.0f, true);
+    DrawDirTick(TEXT("SW"), 135.0f, false);
+    DrawDirTick(TEXT("W"),  180.0f, true);
+    DrawDirTick(TEXT("NW"), -135.0f, false);
+
+    /* Radar blips along the bottom rim of the compass for nearby visible monsters & stairs down */
+    const int64 LockedId = Pawn->GetLockedTargetId();
+    for (const FABFPEntity& Entity : Snapshot.Entities)
+    {
+        if (Entity.Type != EABFPEntityType::Monster || Entity.HitPoints <= 0) continue;
+        const float DX = static_cast<float>(Entity.X - Snapshot.PlayerX);
+        const float DY = static_cast<float>(Entity.Y - Snapshot.PlayerY);
+        if (FMath::Abs(DX) < 0.1f && FMath::Abs(DY) < 0.1f) continue;
+        const float Bearing = FMath::RadiansToDegrees(FMath::Atan2(DY, DX));
+        const float Delta = FMath::FindDeltaAngleDegrees(Yaw, Bearing);
+        if (FMath::Abs(Delta) > HalfFovSpanDeg) continue;
+        const float BX = CenterX + (Delta / HalfFovSpanDeg) * (BarW * 0.46f);
+        const bool bLocked = (Entity.Id == LockedId);
+        const bool bUnique = (Entity.VariantId & (1 << 8)) != 0;
+        const FLinearColor BlipCol = bLocked
+            ? FLinearColor(1.0f, 0.90f, 0.22f, 1.0f)
+            : (bUnique ? FLinearColor(0.98f, 0.54f, 0.16f, 0.95f) : FLinearColor(0.95f, 0.22f, 0.18f, 0.90f));
+        const float BSize = (bLocked || bUnique) ? 5.0f : 3.5f;
+        DrawRect(BlipCol, BX - BSize * 0.5f, BarY + BarH - BSize - 1.5f, BSize, BSize);
+    }
+
+    for (const FABFPCell& Cell : Snapshot.Cells)
+    {
+        if (Cell.Terrain != EABFPTerrain::StairsDown && Cell.Terrain != EABFPTerrain::StairsUp) continue;
+        const float DX = static_cast<float>(Cell.X - Snapshot.PlayerX);
+        const float DY = static_cast<float>(Cell.Y - Snapshot.PlayerY);
+        if (FMath::Abs(DX) < 0.1f && FMath::Abs(DY) < 0.1f) continue;
+        const float Bearing = FMath::RadiansToDegrees(FMath::Atan2(DY, DX));
+        const float Delta = FMath::FindDeltaAngleDegrees(Yaw, Bearing);
+        if (FMath::Abs(Delta) > HalfFovSpanDeg) continue;
+        const float BX = CenterX + (Delta / HalfFovSpanDeg) * (BarW * 0.46f);
+        const FLinearColor SCol = (Cell.Terrain == EABFPTerrain::StairsDown)
+            ? FLinearColor(0.24f, 0.84f, 1.0f, 0.92f)
+            : FLinearColor(0.92f, 0.94f, 1.0f, 0.88f);
+        DrawRect(SCol, BX - 2.0f, BarY + 1.5f, 4.0f, 3.0f);
+    }
+}
+
+void AABFPHUD::DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
+{
+    if (Snapshot.bPlayerDead) return;
+
+    const float CX = Canvas->ClipX * 0.5f;
+    const float CY = Canvas->ClipY * 0.5f;
+    const FIntPoint Facing = Pawn->GetFacingGridDelta();
+    const int32 AheadX = Snapshot.PlayerX + Facing.X;
+    const int32 AheadY = Snapshot.PlayerY + Facing.Y;
+
+    bool bAdjacentEnemy = false;
+    for (const FABFPEntity& Entity : Snapshot.Entities)
+    {
+        if (Entity.Type == EABFPEntityType::Monster && Entity.HitPoints > 0 &&
+            Entity.X == AheadX && Entity.Y == AheadY)
+        {
+            bAdjacentEnemy = true;
+            break;
+        }
+    }
+
+    bool bManualLock = false;
+    const FABFPEntity* RangedTarget = Pawn->GetActiveRangedTarget(&bManualLock);
+    bool bInteractAhead = Snapshot.Shop.bActive;
+    if (!bInteractAhead)
+    {
+        for (const FABFPCell& Cell : Snapshot.Cells)
+        {
+            if (Cell.X == AheadX && Cell.Y == AheadY &&
+                (Cell.Terrain == EABFPTerrain::Door || Cell.Terrain == EABFPTerrain::Trap ||
+                 Cell.Terrain == EABFPTerrain::Rubble || Cell.Terrain == EABFPTerrain::Shop))
+            {
+                bInteractAhead = true;
+                break;
+            }
+        }
+    }
+
+    FLinearColor ReticleCol(0.94f, 0.90f, 0.78f, 0.42f);
+    float Gap = 5.0f;
+    float Arm = 6.0f;
+    if (bAdjacentEnemy)
+    {
+        ReticleCol = FLinearColor(0.98f, 0.24f, 0.18f, 0.88f);
+        Gap = 4.0f;
+        Arm = 8.0f;
+    }
+    else if (RangedTarget && bManualLock)
+    {
+        ReticleCol = FLinearColor(1.0f, 0.84f, 0.24f, 0.85f);
+        Gap = 4.5f;
+        Arm = 7.5f;
+    }
+    else if (bInteractAhead)
+    {
+        ReticleCol = FLinearColor(0.36f, 0.94f, 0.58f, 0.72f);
+        Gap = 4.5f;
+        Arm = 6.5f;
+    }
+
+    const float Thick = 1.6f;
+    DrawRect(ReticleCol, CX - Gap - Arm, CY - Thick * 0.5f, Arm, Thick);
+    DrawRect(ReticleCol, CX + Gap,       CY - Thick * 0.5f, Arm, Thick);
+    DrawRect(ReticleCol, CX - Thick * 0.5f, CY - Gap - Arm, Thick, Arm);
+    DrawRect(ReticleCol, CX - Thick * 0.5f, CY + Gap,       Thick, Arm);
+    DrawRect(ReticleCol, CX - 1.0f, CY - 1.0f, 2.0f, 2.0f);
+}
+
+void AABFPHUD::DrawEventBanner(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
+{
+    if (!GetWorld() || Snapshot.bPlayerDead) return;
+    if (!Pawn->HasAuthoritativeState() && Pawn->IsLiveMode()) return;
+
+    const double Now = GetWorld()->GetTimeSeconds();
+
+    /* Detect hero reset / new game cleanly without false level-up banner */
+    const bool bHeroChanged = !LastObservedHeroName.IsEmpty() && !Snapshot.PlayerName.IsEmpty() &&
+        LastObservedHeroName != Snapshot.PlayerName;
+    if (bHeroChanged)
+    {
+        LastObservedDepth = INDEX_NONE;
+        LastObservedLevel = 0;
+    }
+    if (!Snapshot.PlayerName.IsEmpty())
+    {
+        LastObservedHeroName = Snapshot.PlayerName;
+    }
+
+    if (LastObservedDepth == INDEX_NONE)
+    {
+        LastObservedDepth = Snapshot.DungeonDepth;
+        LastObservedLevel = Snapshot.PlayerLevel;
+    }
+    else
+    {
+        if (Snapshot.PlayerLevel > LastObservedLevel && LastObservedLevel > 0)
+        {
+            ActiveBannerTitle = FString::Printf(TEXT("LEVEL UP!  LEVEL %d"), Snapshot.PlayerLevel);
+            ActiveBannerSubtitle = Snapshot.PlayerNewSpells > 0
+                ? FString::Printf(TEXT("You feel more experienced  ·  +%d Spell%s to Study [S]"),
+                    Snapshot.PlayerNewSpells, Snapshot.PlayerNewSpells == 1 ? TEXT("") : TEXT("s"))
+                : TEXT("Your prowess grows deeper in the dungeons of Angband");
+            ActiveBannerAccent = FLinearColor(1.0f, 0.86f, 0.26f, 1.0f);
+            ActiveBannerStartTime = Now;
+            ActiveBannerDuration = 3.4f;
+        }
+        else if (Snapshot.DungeonDepth != LastObservedDepth)
+        {
+            if (Snapshot.DungeonDepth == 0)
+            {
+                ActiveBannerTitle = TEXT("TOWN  —  SURFACE");
+                ActiveBannerSubtitle = TEXT("Rest, resupply, and prepare for your next descent");
+            }
+            else
+            {
+                ActiveBannerTitle = FString::Printf(TEXT("DEPTH %d  —  %d FT"),
+                    Snapshot.DungeonDepth, Snapshot.DungeonDepth * 50);
+                ActiveBannerSubtitle = GetBiomeNameForDepth(Snapshot.DungeonDepth).ToUpper();
+            }
+            ActiveBannerAccent = GetBiomeAccentForDepth(Snapshot.DungeonDepth);
+            ActiveBannerStartTime = Now;
+            ActiveBannerDuration = 3.2f;
+        }
+        LastObservedDepth = Snapshot.DungeonDepth;
+        LastObservedLevel = Snapshot.PlayerLevel;
+    }
+
+    const float Elapsed = static_cast<float>(Now - ActiveBannerStartTime);
+    if (Elapsed < 0.0f || Elapsed > ActiveBannerDuration || ActiveBannerTitle.IsEmpty()) return;
+
+    float Alpha = 1.0f;
+    if (Elapsed < 0.30f) Alpha = Elapsed / 0.30f;
+    else if (Elapsed > ActiveBannerDuration - 0.75f) Alpha = FMath::Clamp((ActiveBannerDuration - Elapsed) / 0.75f, 0.0f, 1.0f);
+
+    UFont* LargeFont = GEngine->GetLargeFont();
+    UFont* SmallFont = GEngine->GetSmallFont();
+    float TW = 0.0f, TH = 0.0f, SW = 0.0f, SH = 0.0f;
+    GetTextSize(ActiveBannerTitle, TW, TH, LargeFont, 1.15f);
+    GetTextSize(ActiveBannerSubtitle, SW, SH, SmallFont, 0.96f);
+
+    const float BoxW = FMath::Max(FMath::Max(TW, SW) + 56.0f, 340.0f);
+    const float BoxH = TH + SH + 28.0f;
+    const float BoxX = (Canvas->ClipX - BoxW) * 0.5f;
+    const float BoxY = 122.0f;
+
+    DrawRect(FLinearColor(0.03f, 0.035f, 0.05f, 0.78f * Alpha), BoxX, BoxY, BoxW, BoxH);
+    DrawRect(FLinearColor(ActiveBannerAccent.R, ActiveBannerAccent.G, ActiveBannerAccent.B, 0.92f * Alpha),
+        BoxX, BoxY, BoxW, 2.5f);
+    DrawRect(FLinearColor(ActiveBannerAccent.R, ActiveBannerAccent.G, ActiveBannerAccent.B, 0.45f * Alpha),
+        BoxX + 24.0f, BoxY + BoxH - 1.5f, BoxW - 48.0f, 1.5f);
+
+    DrawText(ActiveBannerTitle,
+        FLinearColor(ActiveBannerAccent.R, ActiveBannerAccent.G, ActiveBannerAccent.B, Alpha),
+        (Canvas->ClipX - TW) * 0.5f, BoxY + 9.0f, LargeFont, 1.15f);
+    DrawText(ActiveBannerSubtitle,
+        FLinearColor(0.90f, 0.88f, 0.82f, Alpha * 0.94f),
+        (Canvas->ClipX - SW) * 0.5f, BoxY + TH + 15.0f, SmallFont, 0.96f);
+}
+
+void AABFPHUD::DrawStatusPills(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot,
+    float PanelX, float TopY, float PanelW)
+{
+    const int32 S = Snapshot.PlayerStatusFlags;
+    if (S == 0) return;
+
+    struct FPillSpec
+    {
+        FString Label;
+        FLinearColor TextCol;
+        FLinearColor BgCol;
+    };
+
+    TArray<FPillSpec> Pills;
+    auto AddPill = [&Pills](const FString& Text, const FLinearColor& TextCol, const FLinearColor& BgCol)
+    {
+        Pills.Add({ Text, TextCol, BgCol });
+    };
+
+    /* Urgent debuffs first */
+    if (S & ABFPPlayerStatusFlags::Paralyzed) AddPill(TEXT("PARALYZED"), FLinearColor(1.0f, 0.30f, 0.28f), FLinearColor(0.24f, 0.04f, 0.04f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Blind)     AddPill(TEXT("BLIND"),     FLinearColor(0.96f, 0.55f, 0.24f), FLinearColor(0.18f, 0.08f, 0.03f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Poisoned)  AddPill(TEXT("POISON"),    FLinearColor(0.32f, 0.98f, 0.40f), FLinearColor(0.05f, 0.20f, 0.07f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Confused)  AddPill(TEXT("CONFUSED"),  FLinearColor(0.88f, 0.54f, 1.0f),  FLinearColor(0.18f, 0.06f, 0.24f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Stunned)   AddPill(TEXT("STUNNED"),   FLinearColor(1.0f, 0.62f, 0.26f),  FLinearColor(0.22f, 0.10f, 0.04f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Cut)       AddPill(TEXT("BLEEDING"),  FLinearColor(0.98f, 0.34f, 0.32f), FLinearColor(0.22f, 0.05f, 0.05f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Afraid)    AddPill(TEXT("AFRAID"),    FLinearColor(0.96f, 0.78f, 0.30f), FLinearColor(0.20f, 0.14f, 0.04f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Image)     AddPill(TEXT("HALLUC"),    FLinearColor(0.98f, 0.50f, 0.90f), FLinearColor(0.20f, 0.06f, 0.20f, 0.92f));
+    if (S & ABFPPlayerStatusFlags::Slow)      AddPill(TEXT("SLOWED"),    FLinearColor(0.88f, 0.58f, 0.36f), FLinearColor(0.16f, 0.09f, 0.05f, 0.92f));
+
+    /* Recall & positive buffs */
+    if (S & ABFPPlayerStatusFlags::Recall)
+    {
+        const FString RecText = Snapshot.PlayerRecallTurns > 0
+            ? FString::Printf(TEXT("RECALL (%d)"), Snapshot.PlayerRecallTurns)
+            : TEXT("RECALL");
+        AddPill(RecText, FLinearColor(0.42f, 0.92f, 1.0f), FLinearColor(0.05f, 0.16f, 0.24f, 0.92f));
+    }
+    if (S & ABFPPlayerStatusFlags::Fast)      AddPill(TEXT("HASTE"),     FLinearColor(0.40f, 0.98f, 0.64f), FLinearColor(0.05f, 0.18f, 0.12f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::Berserk)   AddPill(TEXT("BERSERK"),   FLinearColor(1.0f, 0.48f, 0.28f),  FLinearColor(0.22f, 0.08f, 0.04f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::Hero)      AddPill(TEXT("HERO"),      FLinearColor(1.0f, 0.86f, 0.36f),  FLinearColor(0.20f, 0.15f, 0.04f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::Blessed)   AddPill(TEXT("BLESSED"),   FLinearColor(0.96f, 0.92f, 0.60f), FLinearColor(0.16f, 0.15f, 0.06f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::Shield)    AddPill(TEXT("SHIELD"),    FLinearColor(0.56f, 0.86f, 1.0f),  FLinearColor(0.06f, 0.14f, 0.22f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::ProtEvil)  AddPill(TEXT("PROT EVIL"), FLinearColor(0.92f, 0.86f, 0.56f), FLinearColor(0.16f, 0.14f, 0.07f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::Telepathy) AddPill(TEXT("ESP"),       FLinearColor(0.76f, 0.66f, 1.0f),  FLinearColor(0.12f, 0.08f, 0.22f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::SeeInvis)  AddPill(TEXT("SEE INV"),   FLinearColor(0.66f, 0.90f, 0.98f), FLinearColor(0.06f, 0.14f, 0.18f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::OppFire)   AddPill(TEXT("rFIRE"),     FLinearColor(1.0f, 0.56f, 0.28f),  FLinearColor(0.20f, 0.08f, 0.04f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::OppCold)   AddPill(TEXT("rCOLD"),     FLinearColor(0.58f, 0.90f, 1.0f),  FLinearColor(0.06f, 0.14f, 0.20f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::OppAcid)   AddPill(TEXT("rACID"),     FLinearColor(0.64f, 0.96f, 0.42f), FLinearColor(0.08f, 0.18f, 0.05f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::OppElec)   AddPill(TEXT("rELEC"),     FLinearColor(0.68f, 0.82f, 1.0f),  FLinearColor(0.06f, 0.11f, 0.22f, 0.90f));
+    if (S & ABFPPlayerStatusFlags::OppPois)   AddPill(TEXT("rPOIS"),     FLinearColor(0.46f, 0.96f, 0.58f), FLinearColor(0.05f, 0.18f, 0.09f, 0.90f));
+
+    if (Pills.Num() == 0) return;
+
+    UFont* SmallFont = GEngine->GetSmallFont();
+    const float PillH = 19.0f;
+    const float GapX = 5.0f;
+    const float GapY = 4.0f;
+    float CurX = PanelX;
+    float CurY = TopY - PillH - 5.0f;
+
+    for (const FPillSpec& P : Pills)
+    {
+        float TW = 0.0f, TH = 0.0f;
+        GetTextSize(P.Label, TW, TH, SmallFont, 0.80f);
+        const float PW = TW + 12.0f;
+        if (CurX > PanelX && CurX + PW > PanelX + PanelW + 40.0f)
+        {
+            CurX = PanelX;
+            CurY -= (PillH + GapY);
+        }
+        DrawRect(P.BgCol, CurX, CurY, PW, PillH);
+        DrawRect(FLinearColor(P.TextCol.R, P.TextCol.G, P.TextCol.B, 0.85f), CurX, CurY, PW, 1.5f);
+        DrawText(P.Label, P.TextCol, CurX + 6.0f, CurY + 3.0f, SmallFont, 0.80f);
+        CurX += PW + GapX;
     }
 }
 
@@ -125,18 +526,20 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
     UFont* MedFont = GEngine->GetMediumFont();
 
     const bool bHasIdentity = !Snapshot.PlayerName.IsEmpty() || !Snapshot.PlayerClassName.IsEmpty();
-    const float PanelW = 336.0f;
-    float PanelH = 128.0f;
+    const float PanelW = 342.0f;
+    float PanelH = 136.0f;
     if (Snapshot.PlayerMaxMana > 0) PanelH += 22.0f;
     if (bHasIdentity) PanelH += 17.0f;
 
     const float X = 20.0f;
     const float Y = Canvas->ClipY - PanelH - 20.0f;
+    float TopOfStackY = Y;
 
     if (Pawn->IsRunModeEnabled() || Pawn->IsRunning())
     {
         const float PillH = 22.0f;
         const float PillY = Y - PillH - 6.0f;
+        TopOfStackY = PillY;
         const bool bRunningNow = Pawn->IsRunning();
         const FLinearColor PillBg = bRunningNow
             ? FLinearColor(0.06f, 0.16f, 0.10f, 0.90f)
@@ -153,8 +556,10 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
         DrawText(PillText, PillAccent, X + 10.0f, PillY + 4.0f, SmallFont, 0.86f);
     }
 
+    DrawStatusPills(Pawn, Snapshot, X, TopOfStackY, PanelW);
+
     DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.84f), X, Y, PanelW, PanelH);
-    DrawRect(FLinearColor(0.55f, 0.43f, 0.22f, 0.78f), X, Y, PanelW, 2.0f);
+    DrawRect(GetBiomeAccentForDepth(Snapshot.DungeonDepth), X, Y, PanelW, 2.0f);
 
     const FString ModeText = Pawn->IsLiveMode()
         ? (Pawn->HasAuthoritativeState() ? TEXT("ANGBAND LIVE") : TEXT("CONNECTING..."))
@@ -164,11 +569,11 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
         : FLinearColor(0.92f, 0.74f, 0.34f);
 
     const FString DepthLabel = Snapshot.DungeonDepth == 0
-        ? TEXT("Town")
-        : FString::Printf(TEXT("Depth %d (%dft)"), Snapshot.DungeonDepth, Snapshot.DungeonDepth * 50);
+        ? TEXT("Town  ·  Surface")
+        : FString::Printf(TEXT("DL %d  ·  %s"), Snapshot.DungeonDepth, *GetBiomeNameForDepth(Snapshot.DungeonDepth));
 
-    DrawText(ModeText, ModeColor, X + 12.0f, Y + 8.0f, SmallFont, 0.96f);
-    DrawText(DepthLabel, FLinearColor(0.92f, 0.87f, 0.74f), X + 180.0f, Y + 8.0f, SmallFont, 0.96f);
+    DrawText(ModeText, ModeColor, X + 12.0f, Y + 8.0f, SmallFont, 0.92f);
+    DrawText(DepthLabel, FLinearColor(0.92f, 0.87f, 0.74f), X + 148.0f, Y + 8.0f, SmallFont, 0.90f);
 
     float CurY = Y + 27.0f;
     if (bHasIdentity)
@@ -240,11 +645,23 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
         ? FLinearColor(0.76f, 0.80f, 0.78f)
         : (Snapshot.PlayerFoodPct >= 15 ? FLinearColor(0.95f, 0.72f, 0.22f) : FLinearColor(0.95f, 0.25f, 0.20f));
 
-    const FString SubLine1 = FString::Printf(TEXT("EXP %d   Spd %s   Turn %lld"),
-        Snapshot.PlayerExp, *SpeedStr, Snapshot.Turn);
-    DrawText(SubLine1, FLinearColor(0.76f, 0.80f, 0.84f), BarX, StatsY + 24.0f, SmallFont, 0.86f);
+    const FString SubLine1 = Snapshot.PlayerNextExp > Snapshot.PlayerExp
+        ? FString::Printf(TEXT("EXP %d/%d   Spd %s   Turn %lld"),
+            Snapshot.PlayerExp, Snapshot.PlayerNextExp, *SpeedStr, Snapshot.Turn)
+        : FString::Printf(TEXT("EXP %d   Spd %s   Turn %lld"),
+            Snapshot.PlayerExp, *SpeedStr, Snapshot.Turn);
+    DrawText(SubLine1, FLinearColor(0.76f, 0.80f, 0.84f), BarX, StatsY + 24.0f, SmallFont, 0.84f);
+
+    /* Sleek XP progress bar beneath EXP line */
+    const float XpBarY = StatsY + 39.0f;
+    const float XpRatio = (Snapshot.PlayerNextExp > 0)
+        ? FMath::Clamp(static_cast<float>(Snapshot.PlayerExp) / static_cast<float>(Snapshot.PlayerNextExp), 0.0f, 1.0f)
+        : 1.0f;
+    DrawRect(FLinearColor(0.10f, 0.10f, 0.13f, 0.90f), BarX, XpBarY, BarW, 4.0f);
+    DrawRect(FLinearColor(0.92f, 0.72f, 0.22f, 0.92f), BarX, XpBarY, BarW * XpRatio, 4.0f);
+
     DrawText(FString::Printf(TEXT("Food: %s (%d%%)"), *FoodLabel, Snapshot.PlayerFoodPct),
-        FoodColor, BarX, StatsY + 41.0f, SmallFont, 0.86f);
+        FoodColor, BarX, StatsY + 47.0f, SmallFont, 0.86f);
 
     if (Snapshot.bHasLauncher)
     {
@@ -262,7 +679,7 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
         const FLinearColor AmmoColor = AmmoTotal > 0
             ? FLinearColor(0.62f, 0.84f, 0.96f)
             : FLinearColor(0.92f, 0.62f, 0.28f);
-        DrawText(AmmoText, AmmoColor, BarX + BarW - 102.0f, StatsY + 41.0f, SmallFont, 0.85f);
+        DrawText(AmmoText, AmmoColor, BarX + BarW - 102.0f, StatsY + 47.0f, SmallFont, 0.85f);
     }
 }
 
@@ -290,17 +707,50 @@ void AABFPHUD::DrawMessageLog(const AABFPFirstPersonPawn* Pawn)
         const float AgeAlpha = FMath::Lerp(0.52f, 1.0f, static_cast<float>(Row + 1) / static_cast<float>(VisibleLines));
         const FString Lower = Msg.Text.ToLower();
         FLinearColor TextColor(0.88f, 0.86f, 0.80f, AgeAlpha);
-        if (Lower.Contains(TEXT("hit")) || Lower.Contains(TEXT("damage")) || Lower.Contains(TEXT("die")) || Lower.Contains(TEXT("killed")))
+        if (Lower.Contains(TEXT("welcome to level")) || Lower.Contains(TEXT("level up")) ||
+            Lower.Contains(TEXT("artifact")) || Lower.Contains(TEXT("yanked")) || Lower.Contains(TEXT("recall")))
         {
-            TextColor = FLinearColor(1.0f, 0.52f, 0.36f, AgeAlpha);
+            TextColor = FLinearColor(1.0f, 0.88f, 0.30f, AgeAlpha);
         }
-        else if (Lower.Contains(TEXT("pick")) || Lower.Contains(TEXT("gold")) || Lower.Contains(TEXT("bought")) || Lower.Contains(TEXT("sold")))
+        else if (Lower.Contains(TEXT("low hitpoint")) || Lower.Contains(TEXT("poisoned")) ||
+                 Lower.Contains(TEXT("confused")) || Lower.Contains(TEXT("blind")) ||
+                 Lower.Contains(TEXT("paralyz")) || Lower.Contains(TEXT("stunned")) ||
+                 Lower.Contains(TEXT("trap")) || Lower.Contains(TEXT("afraid")) ||
+                 Lower.Contains(TEXT("die.")))
         {
-            TextColor = FLinearColor(0.95f, 0.82f, 0.32f, AgeAlpha);
+            TextColor = FLinearColor(1.0f, 0.34f, 0.42f, AgeAlpha);
         }
-        else if (Lower.Contains(TEXT("cast")) || Lower.Contains(TEXT("spell")) || Lower.Contains(TEXT("learned")) || Lower.Contains(TEXT("bolt")))
+        else if (Lower.Contains(TEXT("hits you")) || Lower.Contains(TEXT("bites you")) ||
+                 Lower.Contains(TEXT("claws you")) || Lower.Contains(TEXT("touches you")) ||
+                 Lower.Contains(TEXT("gazes at you")) || Lower.Contains(TEXT("stings you")) ||
+                 Lower.Contains(TEXT("crushes you")) || Lower.Contains(TEXT("breathes")))
         {
-            TextColor = FLinearColor(0.56f, 0.82f, 1.0f, AgeAlpha);
+            TextColor = FLinearColor(1.0f, 0.42f, 0.32f, AgeAlpha);
+        }
+        else if (Lower.Contains(TEXT("you have slain")) || Lower.Contains(TEXT("you destroy")) ||
+                 Lower.Contains(TEXT("you hit")) || Lower.Contains(TEXT("critical")) ||
+                 Lower.Contains(TEXT("damage")) || Lower.Contains(TEXT("killed")))
+        {
+            TextColor = FLinearColor(1.0f, 0.66f, 0.34f, AgeAlpha);
+        }
+        else if (Lower.Contains(TEXT("feel better")) || Lower.Contains(TEXT("healed")) ||
+                 Lower.Contains(TEXT("no longer")) || Lower.Contains(TEXT("righteous")) ||
+                 Lower.Contains(TEXT("heroic")) || Lower.Contains(TEXT("faster")) ||
+                 Lower.Contains(TEXT("saved")))
+        {
+            TextColor = FLinearColor(0.42f, 0.92f, 0.56f, AgeAlpha);
+        }
+        else if (Lower.Contains(TEXT("pick")) || Lower.Contains(TEXT("gold")) ||
+                 Lower.Contains(TEXT("bought")) || Lower.Contains(TEXT("sold")) ||
+                 Lower.Contains(TEXT("you have")))
+        {
+            TextColor = FLinearColor(0.95f, 0.82f, 0.34f, AgeAlpha);
+        }
+        else if (Lower.Contains(TEXT("cast")) || Lower.Contains(TEXT("spell")) ||
+                 Lower.Contains(TEXT("learned")) || Lower.Contains(TEXT("bolt")) ||
+                 Lower.Contains(TEXT("scroll")) || Lower.Contains(TEXT("wand")))
+        {
+            TextColor = FLinearColor(0.56f, 0.84f, 1.0f, AgeAlpha);
         }
         FString DisplayText = Msg.Text;
         if (DisplayText.Len() > MaxChars)
@@ -576,29 +1026,58 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             FMath::Abs(TargetMonster->X - Snapshot.PlayerX),
             FMath::Abs(TargetMonster->Y - Snapshot.PlayerY));
 
-        const float PlateW = 348.0f;
-        const float PlateH = 64.0f;
+        const bool bUnique = (TargetMonster->VariantId & (1 << 8)) != 0;
+        const int32 MonDepth = (TargetMonster->VariantId >> 16) & 0x7F;
+        FString StatusTags;
+        if (TargetMonster->VariantId & ABFPMonsterStatusFlags::Asleep)   StatusTags += TEXT(" [SLEEPING]");
+        if (TargetMonster->VariantId & ABFPMonsterStatusFlags::Afraid)   StatusTags += TEXT(" [FLEEING]");
+        if (TargetMonster->VariantId & ABFPMonsterStatusFlags::Confused) StatusTags += TEXT(" [CONFUSED]");
+        if (TargetMonster->VariantId & ABFPMonsterStatusFlags::Stunned)  StatusTags += TEXT(" [STUNNED]");
+        if (TargetMonster->VariantId & ABFPMonsterStatusFlags::Held)     StatusTags += TEXT(" [HELD]");
+
+        const float PlateW = 388.0f;
+        const float PlateH = 70.0f;
         const float PlateX = (Canvas->ClipX - PlateW) * 0.5f;
-        const float PlateY = 20.0f;
-        DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.86f), PlateX, PlateY, PlateW, PlateH);
-        const FLinearColor Accent = bManualLock
-            ? FLinearColor(0.98f, 0.78f, 0.22f, 0.92f)
-            : FLinearColor(0.75f, 0.22f, 0.16f, 0.80f);
+        const float PlateY = 40.0f;
+        DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.88f), PlateX, PlateY, PlateW, PlateH);
+        const FLinearColor Accent = bUnique
+            ? FLinearColor(1.0f, 0.78f, 0.20f, 0.96f)
+            : (bManualLock
+                ? FLinearColor(0.98f, 0.78f, 0.22f, 0.92f)
+                : FLinearColor(0.80f, 0.22f, 0.16f, 0.86f));
         DrawRect(Accent, PlateX, PlateY, PlateW, 2.5f);
 
         const FString NameStr = TargetMonster->Name.IsEmpty() ? TEXT("Unknown Creature") : TargetMonster->Name;
-        const FString Header = FString::Printf(TEXT("%s  (%d %s)%s"),
-            *NameStr, Dist, Dist == 1 ? TEXT("tile") : TEXT("tiles"),
-            bManualLock ? TEXT("  [LOCKED]") : TEXT(""));
-        DrawText(Header, FLinearColor(0.96f, 0.88f, 0.70f), PlateX + 10.0f, PlateY + 6.0f, MedFont, 0.84f);
+        const FString UniquePrefix = bUnique ? TEXT("* ") : TEXT("");
+        const FString DepthTag = MonDepth > 0 ? FString::Printf(TEXT("  DL%d"), MonDepth) : TEXT("");
+        const FString Header = FString::Printf(TEXT("%s%s  (%d %s)%s%s"),
+            *UniquePrefix, *NameStr, Dist, Dist == 1 ? TEXT("tile") : TEXT("tiles"),
+            *DepthTag, bManualLock ? TEXT("  [LOCKED]") : TEXT(""));
+        DrawText(Header,
+            bUnique ? FLinearColor(1.0f, 0.86f, 0.42f) : FLinearColor(0.96f, 0.88f, 0.70f),
+            PlateX + 10.0f, PlateY + 6.0f, MedFont, 0.82f);
 
         const float Ratio = TargetMonster->MaxHitPoints > 0
             ? FMath::Clamp(static_cast<float>(TargetMonster->HitPoints) / static_cast<float>(TargetMonster->MaxHitPoints), 0.0f, 1.0f)
             : 1.0f;
-        DrawRect(FLinearColor(0.14f, 0.10f, 0.10f, 0.92f), PlateX + 10.0f, PlateY + 29.0f, PlateW - 20.0f, 10.0f);
-        DrawRect(FLinearColor(0.86f, 0.18f, 0.14f), PlateX + 10.0f, PlateY + 29.0f, (PlateW - 20.0f) * Ratio, 10.0f);
+        const float BarY = PlateY + 29.0f;
+        const float BarH = 14.0f;
+        DrawRect(FLinearColor(0.14f, 0.10f, 0.10f, 0.92f), PlateX + 10.0f, BarY, PlateW - 20.0f, BarH);
+        const FLinearColor BarFill = bUnique
+            ? FLinearColor(0.90f, 0.36f, 0.14f)
+            : FLinearColor(0.86f, 0.18f, 0.14f);
+        DrawRect(BarFill, PlateX + 10.0f, BarY, (PlateW - 20.0f) * Ratio, BarH);
+
+        const FString HpOverlay = TargetMonster->MaxHitPoints > 0
+            ? FString::Printf(TEXT("%d / %d HP%s"), TargetMonster->HitPoints, TargetMonster->MaxHitPoints, *StatusTags)
+            : StatusTags;
+        DrawText(HpOverlay, FLinearColor(0.98f, 0.96f, 0.92f), PlateX + 16.0f, BarY, SmallFont, 0.82f);
 
         FString ActionHint;
+        if (Dist == 1)
+        {
+            ActionHint += TEXT("[Up] Melee   ");
+        }
         if (Snapshot.bHasLauncher)
         {
             ActionHint += TEXT("[Z] Fire   ");
@@ -610,7 +1089,7 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             ActionHint += FString::Printf(TEXT("[V] %s   "), *SpLabel);
         }
         ActionHint += TEXT("[Tab] Cycle Target");
-        DrawText(ActionHint, FLinearColor(0.78f, 0.84f, 0.90f), PlateX + 10.0f, PlateY + 44.0f, SmallFont, 0.82f);
+        DrawText(ActionHint, FLinearColor(0.78f, 0.84f, 0.90f), PlateX + 10.0f, PlateY + 49.0f, SmallFont, 0.80f);
     }
 
     /* Context action hint (active shop, underfoot items/stairs, or door/trap/rubble ahead). */
@@ -623,15 +1102,25 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
 
     if (Prompt.IsEmpty())
     {
+        FString FirstItemName;
+        int32 UnderfootCount = 0;
         for (const FABFPEntity& Entity : Snapshot.Entities)
         {
             if (Entity.Type == EABFPEntityType::Object &&
                 Entity.X == Snapshot.PlayerX && Entity.Y == Snapshot.PlayerY)
             {
-                Prompt = FString::Printf(TEXT("[E / G] Pick up %s"),
-                    Entity.Name.IsEmpty() ? TEXT("item") : *Entity.Name);
-                break;
+                if (UnderfootCount == 0)
+                {
+                    FirstItemName = Entity.Name.IsEmpty() ? TEXT("item") : Entity.Name;
+                }
+                ++UnderfootCount;
             }
+        }
+        if (UnderfootCount > 0)
+        {
+            Prompt = UnderfootCount > 1
+                ? FString::Printf(TEXT("[E / G] Pick up %s (+%d more underfoot)"), *FirstItemName, UnderfootCount - 1)
+                : FString::Printf(TEXT("[E / G] Pick up %s"), *FirstItemName);
         }
     }
 
@@ -1178,16 +1667,24 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
 
     if (Mode == EABFPMenuMode::Inventory)
     {
+        int32 PackSlots = 0;
+        for (const FABFPInventoryItem& It : Snapshot.Inventory)
+        {
+            if (!It.bEquipped && (It.Flags & ABFPItemFlags::Quiver) == 0) ++PackSlots;
+        }
         Title = TEXT("BACKPACK & QUIVER");
-        Subtitle = FString::Printf(TEXT("Gold: %d gp   |   [a-z] Quick Select   |   [Tab] Equipment"), Snapshot.PlayerGold);
+        Subtitle = FString::Printf(TEXT("Pack: %d/23 slots   |   Gold: %d gp   |   [a-z] Quick Select   |   [Tab] Equipment"),
+            PackSlots, Snapshot.PlayerGold);
         Footer = TEXT("[a-z] Sel  [Enter] Use/Wield  [Sh+W] Wield  [Sh+K] Throw  [Sh+L] Fuel  [Del/Sh+D] Drop  [Esc] Close");
     }
     else if (Mode == EABFPMenuMode::Equipment)
     {
         Title = TEXT("WORN EQUIPMENT & CHARACTER");
-        Subtitle = FString::Printf(TEXT("Lv %d   AC %d   HP %d/%d   EXP %d   |   [Tab] Switch to Backpack"),
+        const float Blows = static_cast<float>(FMath::Max(100, Snapshot.PlayerBlowsX100)) / 100.0f;
+        Subtitle = FString::Printf(TEXT("Lv %d   AC %d   HP %d/%d   Blows %.1f/rd   Spd %s   |   [Tab] Backpack"),
             Snapshot.PlayerLevel, Snapshot.PlayerArmorClass,
-            Snapshot.PlayerHitPoints, Snapshot.PlayerMaxHitPoints, Snapshot.PlayerExp);
+            Snapshot.PlayerHitPoints, Snapshot.PlayerMaxHitPoints,
+            Blows, *FormatSigned(Snapshot.PlayerSpeed));
         Footer = TEXT("[a-z / Up/Dn] Select   [Enter] Take Off   [Del / Shift+D] Drop   [Tab] Backpack   [Esc / Bksp] Close");
     }
     else if (Mode == EABFPMenuMode::ShopBuy)
@@ -1220,12 +1717,29 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
 
     DrawText(Title, FLinearColor(0.98f, 0.85f, 0.46f), X + 16.0f, Y + 12.0f, MedFont, 1.0f);
     DrawText(Subtitle, FLinearColor(0.76f, 0.80f, 0.84f), X + 16.0f, Y + 36.0f, SmallFont, 0.90f);
-    DrawRect(FLinearColor(0.28f, 0.25f, 0.18f, 0.60f), X + 12.0f, Y + 56.0f, PanelW - 24.0f, 1.0f);
 
-    const float ListTop = Y + 64.0f;
+    float HeaderBottom = Y + 56.0f;
+    if (Mode == EABFPMenuMode::Equipment && Snapshot.PlayerLiveStats.Num() >= 5)
+    {
+        const FString StatStrip = FString::Printf(
+            TEXT("STR %s   INT %s   WIS %s   DEX %s   CON %s   |   EXP %d / %d"),
+            *FormatAngbandStat(Snapshot.PlayerLiveStats[0]),
+            *FormatAngbandStat(Snapshot.PlayerLiveStats[1]),
+            *FormatAngbandStat(Snapshot.PlayerLiveStats[2]),
+            *FormatAngbandStat(Snapshot.PlayerLiveStats[3]),
+            *FormatAngbandStat(Snapshot.PlayerLiveStats[4]),
+            Snapshot.PlayerExp, FMath::Max(Snapshot.PlayerExp, Snapshot.PlayerNextExp));
+        DrawRect(FLinearColor(0.08f, 0.085f, 0.115f, 0.92f), X + 12.0f, Y + 55.0f, PanelW - 24.0f, 22.0f);
+        DrawText(StatStrip, FLinearColor(0.96f, 0.88f, 0.62f), X + 20.0f, Y + 59.0f, SmallFont, 0.88f);
+        HeaderBottom = Y + 82.0f;
+    }
+
+    DrawRect(FLinearColor(0.28f, 0.25f, 0.18f, 0.60f), X + 12.0f, HeaderBottom, PanelW - 24.0f, 1.0f);
+
+    const float ListTop = HeaderBottom + 8.0f;
     const float RowH = 22.0f;
     const float FooterH = 34.0f;
-    const int32 MaxVisible = FMath::Max(4, static_cast<int32>((PanelH - 64.0f - FooterH) / RowH));
+    const int32 MaxVisible = FMath::Max(4, static_cast<int32>((PanelH - (ListTop - Y) - FooterH) / RowH));
     const int32 Selected = Pawn->GetSelectedMenuIndex();
 
     if (Mode == EABFPMenuMode::ShopBuy)
