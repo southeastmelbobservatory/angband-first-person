@@ -922,11 +922,14 @@ class VisualCatalogAuditor:
                 vm = "STAFF"
             elif any(w in lower for w in ("axe", "hatchet", "lochaber")):
                 vm = "AXE"
+            elif "whip" in lower:
+                vm = "WHIP"
+            elif any(w in lower for w in ("flail", "morningstar", "morning star")):
+                vm = "FLAIL"
             elif category_id == 7 or any(
                 w in lower
                 for w in (
-                    "mace", "hammer", "flail", "morningstar", "morning star",
-                    "club", "whip", "maul", "lucerne", "moondust",
+                    "mace", "hammer", "club", "maul", "lucerne", "moondust",
                 )
             ):
                 vm = "MACE"
@@ -1293,6 +1296,35 @@ class GameplayAuditor:
                 else:
                     self.shops_visited.add((px, py, shop.get("name", "Shop")))
 
+        # 1b. Validate extended player_status payload when present
+        pstatus = st.get("player_status")
+        if pstatus is not None and not st.get("birth"):
+            if not isinstance(pstatus, list) or len(pstatus) < 9:
+                self._add_finding(
+                    key="PROTO:bad_player_status_len",
+                    severity="HIGH",
+                    domain="PROTOCOL",
+                    code="MALFORMED_PLAYER_STATUS",
+                    title="player_status array has fewer than 9 elements",
+                    details=f"Expected [status_flags, recall_turns, next_exp, blows_x100, STR, INT, WIS, DEX, CON], got {pstatus!r}",
+                    depth=depth,
+                    turn=turn,
+                )
+            else:
+                blows_x100 = int(pstatus[3])
+                live_stats = [int(v) for v in pstatus[4:9]]
+                if not is_dead and (blows_x100 < 50 or any(s < 3 or s > 260 for s in live_stats)):
+                    self._add_finding(
+                        key="PROTO:invalid_player_live_stats",
+                        severity="MEDIUM",
+                        domain="PROTOCOL",
+                        code="INVALID_PLAYER_LIVE_STATS",
+                        title=f"Out-of-range player_status blows={blows_x100} stats={live_stats}",
+                        details="Expected blows_x100 >= 50 and all 5 Angband stats in [3, 260].",
+                        depth=depth,
+                        turn=turn,
+                    )
+
         # 2. Entity & occupancy flag consistency
         mon_positions: dict[tuple[int, int], list[str]] = collections.defaultdict(list)
         obj_positions: set[tuple[int, int]] = set()
@@ -1452,11 +1484,14 @@ class GameplayAuditor:
                     example=text,
                 )
 
-        # 5. Visibility sanity (when alive, not blind, and carrying a lit light source or in sunlit Town)
+        # 5. Visibility sanity (when alive, not blind, and carrying a positive-radius lit light source or in sunlit Town)
+        pstatus = st.get("player_status") or []
+        sflags = int(pstatus[0]) if len(pstatus) >= 1 else 0
+        is_blind_status = bool(sflags & (1 << 2))  # ABFP_STATUS_BLIND
         msg_join = " ".join(m[1] for m in messages).lower()
-        if is_dead or visible_count > 0 or "can see again" in msg_join or "no longer blind" in msg_join:
+        if is_dead or visible_count > 0 or "can see again" in msg_join or "no longer blind" in msg_join or "eyes clear" in msg_join:
             self.player_blind = False
-        if any(tok in msg_join for tok in ("blind", "veil of darkness", "darkness surrounds you", "cannot see", "eyes sting")):
+        if is_blind_status or any(tok in msg_join for tok in ("blind", "veil of darkness", "darkness surrounds you", "cannot see", "eyes sting")):
             self.player_blind = True
         inv = st.get("inventory", [])
         equipped_light = next((i for i in inv if i[2] and (i[5] == 19 or "light" in i[8].lower())), None)
@@ -1465,15 +1500,19 @@ class GameplayAuditor:
             has_lit_light = True
         elif equipped_light is not None:
             lname = equipped_light[9].lower()
-            has_lit_light = not ("(0 turns" in lname or "0 turns of light" in lname or "(empty)" in lname)
-        if not is_dead and visible_count == 0 and has_lit_light and not self.player_blind:
+            is_unlit = "(0 turns" in lname or "0 turns of light" in lname or "(empty)" in lname
+            # Negative-light ego lights (e.g. Lantern of Shadows <+1, -4>) genuinely reduce cur_light <= 0
+            is_shadow_light = "of shadows" in lname or bool(re.search(r"<[^>]*-\d+", lname))
+            has_lit_light = not is_unlit and not is_shadow_light
+        if not is_dead and visible_count == 0 and has_lit_light and not self.player_blind and not is_blind_status:
+            eq_desc = equipped_light[9] if equipped_light is not None else "none"
             self._add_finding(
                 key="GAME:zero_visible_cells",
                 severity="HIGH",
                 domain="GAMEPLAY",
                 code="ZERO_VISIBLE_CELLS",
                 title="Snapshot contains zero visible cells for living non-blind player with active light",
-                details=f"Player at ({px},{py}) DL{depth} has 0 visible cells after '{last_cmd}'.",
+                details=f"Player at ({px},{py}) DL{depth} has 0 visible cells after '{last_cmd}' (light='{eq_desc}', sflags=0x{sflags:x}).",
                 depth=depth,
                 turn=turn,
             )
@@ -1713,9 +1752,17 @@ def build_headless_test_binary(repo_root: pathlib.Path, work_dir: pathlib.Path) 
         f"-I{repo_root / 'engine/host/include'}",
     ]
 
+    abfp_header_mtime = max(
+        (p.stat().st_mtime for p in list((repo_root / "protocol").glob("*.h"))
+         + list((repo_root / "engine/bridge/include").glob("*.h"))
+         + list((repo_root / "engine/host/include").glob("*.h"))),
+        default=0.0,
+    )
+
     def _cc(src: pathlib.Path) -> pathlib.Path:
         out = obj_dir / f"{src.stem}.o"
-        if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
+        req_mtime = max(src.stat().st_mtime, abfp_header_mtime if src.name.startswith("abfp_") else 0.0)
+        if out.exists() and out.stat().st_mtime >= req_mtime:
             return out
         res = subprocess.run(base_flags + ["-c", str(src), "-o", str(out)], capture_output=True, text=True)
         if res.returncode != 0:
@@ -1803,6 +1850,7 @@ class LevelMemory:
     blocked_targets: dict[tuple[int, int], int] = dataclasses.field(default_factory=dict)
     turns_spent: int = 0
     saved_once: bool = False
+    saved_on_stairs: bool = False
     monsters_seen: set[str] = dataclasses.field(default_factory=set)
     items_seen: set[str] = dataclasses.field(default_factory=set)
     start_turn: int = 0
@@ -1837,6 +1885,8 @@ class PlaytestBot:
         verbose: bool = False,
         host_proc: Optional[subprocess.Popen[bytes]] = None,
         use_test_fe: bool = True,
+        save_dir: Optional[pathlib.Path] = None,
+        checkpoint_resume: bool = False,
     ) -> None:
         self.client = client
         self.visual = visual_auditor
@@ -1852,12 +1902,17 @@ class PlaytestBot:
         self.verbose = verbose
         self.host_proc = host_proc
         self.use_test_fe = use_test_fe
+        self.save_dir = save_dir
+        self.checkpoint_resume = checkpoint_resume
+        self.checkpoints: dict[int, tuple[str, dict[str, bytes], int]] = {}  # depth -> (hero_name, files, retries)
 
         self.levels: dict[int, LevelMemory] = {}
         self.archived_levels: dict[int, dict[str, Any]] = {}
         self.level_history: list[dict[str, Any]] = []
         self.total_commands = 0
         self.max_depth_reached = 0
+        self.max_depth_this_life = 0
+        self.recalls_done = 0
         self.deaths_count = 0
         self.has_saved_checkpoint = False
         self.cur_state: Optional[dict[str, Any]] = None
@@ -2062,6 +2117,35 @@ class PlaytestBot:
             if (x, y) == (px, py) and t == TERRAIN_SHOP:
                 mem.visited_shops.add((x, y))
 
+        # Also decode player-known RLE level_map (populated by Magic Mapping / Detect Stairs / exploration)
+        lmap = st.get("level_map")
+        if lmap and len(lmap) >= 5 and isinstance(lmap[4], str):
+            lm_x0, lm_y0, lm_w, lm_h, rle = int(lmap[0]), int(lmap[1]), int(lmap[2]), int(lmap[3]), lmap[4]
+            if lm_w > 0 and lm_h > 0 and rle != getattr(mem, "_last_lmap_rle", ""):
+                mem._last_lmap_rle = rle
+                idx_pos = 0
+                num_acc = 0
+                for ch in rle:
+                    if "0" <= ch <= "9":
+                        num_acc = num_acc * 10 + (ord(ch) - 48)
+                    else:
+                        cnt = num_acc if num_acc > 0 else 1
+                        num_acc = 0
+                        tv = ord(ch) - 97  # 'a' == 0 (TERRAIN_UNKNOWN)
+                        if tv > 0:
+                            for k in range(cnt):
+                                p = idx_pos + k
+                                gx = lm_x0 + (p % lm_w)
+                                gy = lm_y0 + (p // lm_w)
+                                mem.terrain[(gx, gy)] = tv
+                                if tv == TERRAIN_STAIRS_DOWN:
+                                    mem.down_stairs.add((gx, gy))
+                                elif tv == TERRAIN_STAIRS_UP:
+                                    mem.up_stairs.add((gx, gy))
+                                elif tv == TERRAIN_SHOP:
+                                    mem.shops.add((gx, gy))
+                        idx_pos += cnt
+
         for ent in st.get("entities", []):
             if ent[3] == ENTITY_MONSTER:
                 mem.monsters_seen.add(ent[10])
@@ -2076,6 +2160,17 @@ class PlaytestBot:
         if depth > self.max_depth_reached:
             self.max_depth_reached = depth
         return mem
+
+    @staticmethod
+    def _estimate_armor_score(name: str) -> int:
+        m = re.search(r"\[(\d+)(?:,\s*([+-]\d+))?\]", name)
+        if not m:
+            return 0
+        base_ac = int(m.group(1))
+        plus_ac = int(m.group(2)) if m.group(2) else 0
+        if re.search(r"\(-\d+", name) or "cursed" in name.lower() or plus_ac < 0:
+            return -999
+        return base_ac + plus_ac
 
     @staticmethod
     def _estimate_weapon_score(name: str) -> int:
@@ -2096,16 +2191,27 @@ class PlaytestBot:
         inv = st.get("inventory", [])
         hp_ratio = hp / float(max_hp)
         recent_msgs = " ".join(m[1].lower() for m in st.get("messages", [])[-4:])
-        is_poisoned = "poisoned" in recent_msgs and "no longer poisoned" not in recent_msgs
-        is_afraid = ("too afraid" in recent_msgs or "terrified" in recent_msgs) and "no longer afraid" not in recent_msgs
+        pstatus = st.get("player_status") or []
+        sflags = int(pstatus[0]) if len(pstatus) >= 1 else 0
+        is_poisoned = bool(sflags & (1 << 0)) or ("poisoned" in recent_msgs and "no longer poisoned" not in recent_msgs)
+        is_confused = bool(sflags & (1 << 1))
+        is_blind = bool(sflags & (1 << 2))
+        is_afraid = bool(sflags & (1 << 3)) or (("too afraid" in recent_msgs or "terrified" in recent_msgs) and "no longer afraid" not in recent_msgs)
+        is_stunned = bool(sflags & (1 << 4))
+        is_cut = bool(sflags & (1 << 5))
 
-        # 1. Emergency healing / poison cure potion when HP < 60% or poisoned
-        if hp_ratio < 0.60 or is_poisoned:
-            heal_priority = (
-                ("neutralize poison", "cure critical", "cure serious", "healing", "cure light")
-                if is_poisoned
-                else ("healing", "cure critical", "cure serious", "cure light")
-            )
+        # 1. Emergency healing / poison / blind / confusion cure potion
+        if hp_ratio < 0.64 or is_poisoned or is_confused or is_blind or is_stunned or (is_cut and hp_ratio < 0.80):
+            if is_poisoned:
+                heal_priority = (
+                    ("neutralize poison", "cure poison", "cure critical", "cure serious", "healing", "cure light")
+                    if (hp_ratio < 0.85 or hp <= 24)
+                    else ("neutralize poison", "cure poison", "cure critical")
+                )
+            elif is_confused or is_blind or is_stunned:
+                heal_priority = ("cure critical", "cure serious", "cure light", "healing")
+            else:
+                heal_priority = ("healing", "cure critical", "cure serious", "cure light")
             for kw in heal_priority:
                 for item in inv:
                     idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
@@ -2113,25 +2219,83 @@ class PlaytestBot:
                     if not eq and (flags & ITEM_FLAG_POTION) and kw in name.lower() and self._can_try(cand, turn):
                         return cand
 
-        # 1b. Boldness / Heroism potion if afraid and enemy nearby
-        if is_afraid and visible_monsters:
-            for kw in ("boldness", "heroism", "berserk"):
+        # 1b. Boldness / Heroism / Speed potion if afraid or fighting deep monsters
+        if (is_afraid or (depth >= 10 and hp_ratio < 0.58)) and visible_monsters:
+            for kw in ("boldness", "heroism", "berserk", "speed"):
                 for item in inv:
                     idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
                     cand = f"QUAFF {idx}"
                     if not eq and (flags & ITEM_FLAG_POTION) and kw in name.lower() and self._can_try(cand, turn):
                         return cand
 
-        # 2. Emergency Phase Door / Teleport if HP < 45% (or afraid with HP < 65%) and monster adjacent
-        if (hp_ratio < 0.45 or (is_afraid and hp_ratio < 0.65)) and visible_monsters:
+        # 2. Emergency Phase Door / Teleport if wounded, impaired, swarmed, hit by unseen foe, or threatened by a boss/caster
+        unseen_attack = (
+            not visible_monsters
+            and any(t in recent_msgs for t in ("someone ", "something", "it hits", "it bites", "it claws", "it touches", "it gazes", "drains your", "breathes "))
+        )
+        if unseen_attack and hp_ratio < 0.85:
+            for kw in ("phase door", "teleportation"):
+                for item in inv:
+                    idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                    cand = f"READ {idx}"
+                    if not eq and (flags & ITEM_FLAG_SCROLL) and kw in name.lower() and self._can_try(cand, turn):
+                        return cand
+
+        if visible_monsters:
             px, py = int(st["player"][0]), int(st["player"][1])
-            adj = any(max(abs(m[1] - px), abs(m[2] - py)) <= 1 for m in visible_monsters)
-            if adj:
-                for kw in ("phase door", "teleportation"):
+            adj_mons = [m for m in visible_monsters if max(abs(m[1] - px), abs(m[2] - py)) <= 1]
+            ranged_mons = [m for m in visible_monsters if max(abs(m[1] - px), abs(m[2] - py)) <= 8]
+            def _is_boss_or_heavy(m: list[Any]) -> bool:
+                mn = str(m[10])
+                ml = mn.lower()
+                return (
+                    int(m[8]) > max(int(max_hp * 0.85), 35)
+                    or (bool(mn) and (mn[0].isupper() or bool(int(m[6]) & (1 << 8))))
+                    or any(t in ml for t in ("mage", "priest", "shaman", "ranger", "archer", "sorcerer", "necromancer", "blacklock", "ironfist", "dragon", "drake", "hound", "jelly", "vampire", "wraith"))
+                )
+            danger_adj = any(_is_boss_or_heavy(m) for m in adj_mons)
+            danger_ranged = any(_is_boss_or_heavy(m) for m in ranged_mons)
+            swarmed = (len(adj_mons) >= 2 and hp_ratio < 0.78) or (len(visible_monsters) >= 4 and hp_ratio < 0.72)
+            need_escape = (
+                swarmed
+                or (adj_mons and (hp_ratio < 0.58 or is_poisoned or is_confused or is_blind or is_stunned or (is_afraid and hp_ratio < 0.75) or (danger_adj and hp_ratio < 0.80)))
+                or (ranged_mons and (hp_ratio < 0.50 or (danger_ranged and hp_ratio < 0.72)))
+            )
+            if need_escape:
+                for kw in ("teleportation", "phase door") if (hp_ratio < 0.50 or danger_adj or danger_ranged) else ("phase door", "teleportation"):
                     for item in inv:
                         idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
                         cand = f"READ {idx}"
                         if not eq and (flags & ITEM_FLAG_SCROLL) and kw in name.lower() and self._can_try(cand, turn):
+                            return cand
+                # Also try Staff of Teleportation (USE)
+                for item in inv:
+                    idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
+                    cand = f"USE {idx}"
+                    if not eq and cat == 22 and (flags & ITEM_FLAG_USABLE) and "teleport" in name.lower() and "(0 charges)" not in name.lower() and self._can_try(cand, turn):
+                        return cand
+
+        # 2b. Utility scrolls: Magic Mapping reveals rooms/stairs on deeper levels
+        if depth >= 4 and not visible_monsters:
+            for item in inv:
+                idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                low = name.lower()
+                cand = f"READ {idx}"
+                if not eq and (flags & ITEM_FLAG_SCROLL) and "magic mapping" in low and self._can_try(cand, turn):
+                    return cand
+
+        # 2c. Speed / Resistance / Heroism potions when a dragon/drake/hound/mage is in sight!
+        if visible_monsters and depth >= 6:
+            caster_or_breather = any(
+                any(t in str(m[10]).lower() for t in ("dragon", "drake", "hound", "mage", "sorcerer", "necromancer", "vampire", "wraith", "lich"))
+                for m in visible_monsters
+            )
+            if caster_or_breather:
+                for kw in ("speed", "resist heat", "resist cold", "heroism", "berserk"):
+                    for item in inv:
+                        idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                        cand = f"QUAFF {idx}"
+                        if not eq and (flags & ITEM_FLAG_POTION) and kw in name.lower() and self._can_try(cand, turn):
                             return cand
 
         # 3. Eat safe food if hungry (< 40%)
@@ -2144,15 +2308,31 @@ class PlaytestBot:
                 if not eq and (flags & ITEM_FLAG_FOOD) and any(w in lower for w in safe_food) and self._can_try(cand, turn):
                     return cand
 
-        # 4. Upgrade torch -> lit lantern, or refuel light source when low (< 600 turns)
+        # 4. Upgrade torch -> normal lit lantern, swap off negative-light Lantern of Shadows, or refuel when low (< 600 turns)
+        def _is_good_light(lname: str) -> bool:
+            low = lname.lower()
+            if "(0 turns" in low or "0 turns of light" in low or "(empty)" in low:
+                return False
+            if "of shadows" in low or re.search(r"<[^>]*-\d+", low):
+                return False
+            return True
+
         equipped_light = next((i for i in inv if i[2] and (i[5] == 19 or "light" in i[8].lower())), None)
         if equipped_light is not None:
             eq_light_lower = equipped_light[9].lower()
+            eq_is_shadow = "of shadows" in eq_light_lower or bool(re.search(r"<[^>]*-\d+", eq_light_lower))
+            if eq_is_shadow:
+                # Immediately replace negative-light gear (e.g. Lantern of Shadows <-4>) with any normal lit light!
+                for item in inv:
+                    idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
+                    cand = f"WIELD {idx}"
+                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and _is_good_light(name) and "{??}" not in name and self._can_try(cand, turn):
+                        return cand
             if "torch" in eq_light_lower:
                 for item in inv:
                     idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
                     cand = f"WIELD {idx}"
-                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "lantern" in name.lower() and "(0 turns" not in name.lower() and self._can_try(cand, turn):
+                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "lantern" in name.lower() and _is_good_light(name) and "{??}" not in name and self._can_try(cand, turn):
                         return cand
             m_turns = re.search(r"\((?:with\s+)?(\d+)\s+turns?", eq_light_lower)
             turns_left = int(m_turns.group(1)) if m_turns else 9999
@@ -2166,14 +2346,14 @@ class PlaytestBot:
                 for item in inv:
                     idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
                     cand = f"WIELD {idx}"
-                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "(0 turns" not in name.lower() and self._can_try(cand, turn):
+                    if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and _is_good_light(name) and self._can_try(cand, turn):
                         return cand
         else:
             # Equip any lit light source if none equipped
             for item in inv:
                 idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
                 cand = f"WIELD {idx}"
-                if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and "(0 turns" not in name.lower() and self._can_try(cand, turn):
+                if not eq and cat == 19 and (flags & ITEM_FLAG_WEARABLE) and _is_good_light(name) and self._can_try(cand, turn):
                     return cand
 
         # 5. Equip obvious non-cursed upgrades when no monsters are immediately adjacent
@@ -2183,25 +2363,49 @@ class PlaytestBot:
             equipped_cats = {int(i[5]) for i in inv if i[2]}
             equipped_weapon = next((i for i in inv if i[2] and i[5] in (6, 7, 8, 9)), None)
             cur_w_score = self._estimate_weapon_score(equipped_weapon[9]) if equipped_weapon else 0
+            equipped_body = next((i for i in inv if i[2] and i[5] in (16, 17, 18)), None)
+            cur_body_ac = self._estimate_armor_score(equipped_body[9]) if equipped_body else 0
+            equipped_by_cat = {int(i[5]): i for i in inv if i[2]}
 
             for item in inv:
                 idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
                 if eq or not (flags & ITEM_FLAG_WEARABLE):
                     continue
                 lower = name.lower()
-                if "cursed" in lower or re.search(r"\(-\d+", name):
+                if "cursed" in lower or re.search(r"\(-\d+", name) or re.search(r",\s*-\d+\]", name):
                     continue
                 cand = f"WIELD {idx}"
                 if not self._can_try(cand, turn):
                     continue
                 # Fill empty armor/bow/shield/cloak/helm/gloves/boots slots
                 if cat in (5, 10, 11, 12, 13, 14, 15, 16, 17, 18) and cat not in equipped_cats:
-                    # Don't swap mutually exclusive body-armor or head-gear categories
-                    if cat in (16, 17, 18) and any(c in equipped_cats for c in (16, 17, 18)):
+                    # Don't swap mutually exclusive body-armor or head-gear categories unless strictly better AC
+                    if cat in (16, 17, 18) and equipped_body is not None:
+                        if self._estimate_armor_score(name) > cur_body_ac + 4:
+                            return cand
                         continue
                     if cat in (12, 13) and any(c in equipped_cats for c in (12, 13)):
+                        cur_head = equipped_by_cat.get(12) or equipped_by_cat.get(13)
+                        if cur_head and self._estimate_armor_score(name) > self._estimate_armor_score(cur_head[9]) + 2:
+                            return cand
                         continue
                     return cand
+                # Upgrade worn armor pieces (body, shield, boots, gloves, helm, cloak) when strictly higher AC!
+                if cat in (10, 11, 12, 13, 14, 15, 16, 17, 18):
+                    cur_piece = equipped_body if cat in (16, 17, 18) else equipped_by_cat.get(cat)
+                    if cur_piece is not None:
+                        new_ac = self._estimate_armor_score(name)
+                        old_ac = self._estimate_armor_score(cur_piece[9])
+                        if new_ac > old_ac + 3:
+                            return cand
+                # Equip clearly beneficial known rings / amulets (Protection, Slaying, Damage, Speed, Free Action, Resist)
+                if cat in (20, 21) and "{??}" not in name and any(
+                    k in lower for k in ("protection", "slaying", "damage", "accuracy", "strength", "constitution", "dexterity", "speed", "free action", "resist", "sustain")
+                ):
+                    if cat == 20 and 20 not in equipped_cats:
+                        return cand
+                    if cat == 21 and sum(1 for i in inv if i[2] and i[5] == 21) < 2:
+                        return cand
                 # Upgrade melee weapon if strictly higher expected dice/bonus
                 if cat in (7, 8, 9):
                     score = self._estimate_weapon_score(name)
@@ -2211,44 +2415,93 @@ class PlaytestBot:
 
     def _try_town_shop_purchase(self, st: dict[str, Any]) -> Optional[str]:
         shop = st.get("shop")
-        if not shop or shop.get("is_home") or self.bought_items_in_town >= 8:
+        if not shop or shop.get("is_home") or self.bought_items_in_town >= 24:
             return None
         gold = int(st["player_stats"][3])
         inv = st.get("inventory", [])
         pack_count = sum(1 for i in inv if not i[2] and not (i[3] & ITEM_FLAG_QUIVER))
-        if pack_count >= 16:
+        if pack_count >= 19:
             return None
 
         has_lantern = any("lantern" in i[9].lower() for i in inv)
-        clw_count = sum(int(i[4]) for i in inv if "cure light" in i[9].lower())
-        phase_count = sum(int(i[4]) for i in inv if "phase door" in i[9].lower())
+        heal_count = sum(int(i[4]) for i in inv if any(k in i[9].lower() for k in ("cure light", "cure serious", "cure critical", "healing", "neutralize poison", "cure poison")))
+        phase_count = sum(int(i[4]) for i in inv if any(k in i[9].lower() for k in ("phase door", "teleportation")))
+        recall_count = sum(int(i[4]) for i in inv if "word of recall" in i[9].lower())
         food_count = sum(int(i[4]) for i in inv if (i[3] & ITEM_FLAG_FOOD))
         oil_count = sum(int(i[4]) for i in inv if "flask of oil" in i[9].lower())
         torch_count = sum(int(i[4]) for i in inv if "torch" in i[9].lower())
 
+        equipped_cats = {int(i[5]) for i in inv if i[2]}
+        equipped_weapon = next((i for i in inv if i[2] and i[5] in (6, 7, 8, 9)), None)
+        cur_w_score = self._estimate_weapon_score(equipped_weapon[9]) if equipped_weapon else 0
+        equipped_body = next((i for i in inv if i[2] and i[5] in (16, 17, 18)), None)
+        cur_body_ac = self._estimate_armor_score(equipped_body[9]) if equipped_body else 0
+        equipped_by_cat = {int(i[5]): i for i in inv if i[2]}
+
+        turn = int(st.get("turn", 0))
         for si in shop.get("items", []):
             idx, qty, price, cat, _var, name = si
             lower = name.lower()
             if price <= 0 or price > gold:
                 continue
-            if not has_lantern and "brass lantern" in lower and price <= gold - 30:
+            def _try_buy(bqty: int) -> Optional[str]:
+                cand = f"BUY {idx} {bqty}"
+                if not self._can_try(cand, turn):
+                    return None
                 self.bought_items_in_town += 1
-                return f"BUY {idx} 1"
-            if has_lantern and oil_count < 3 and "flask of oil" in lower and price <= gold:
-                self.bought_items_in_town += 1
-                return f"BUY {idx} 1"
-            if not has_lantern and torch_count < 4 and "wooden torch" in lower and price <= gold:
-                self.bought_items_in_town += 1
-                return f"BUY {idx} 1"
-            if clw_count < 4 and "cure light wounds" in lower and price <= gold:
-                self.bought_items_in_town += 1
-                return f"BUY {idx} 1"
-            if phase_count < 2 and "phase door" in lower and price <= gold:
-                self.bought_items_in_town += 1
-                return f"BUY {idx} 1"
-            if food_count < 3 and "ration of food" in lower and price <= gold:
-                self.bought_items_in_town += 1
-                return f"BUY {idx} 1"
+                return cand
+            # Prioritize life-saving escapes, healing, and anti-starvation food first!
+            if food_count < 10 and "ration of food" in lower and price <= 6 and price <= gold:
+                buy_qty = min(int(qty), 10 - food_count, max(1, gold // max(1, price)))
+                if buy_qty >= 1:
+                    res_b = _try_buy(buy_qty)
+                    if res_b:
+                        return res_b
+            if phase_count < 8 and any(k in lower for k in ("teleportation", "phase door")) and price <= gold:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
+            if heal_count < 10 and any(k in lower for k in ("cure critical wounds", "cure serious wounds", "cure light wounds", "neutralize poison", "cure poison")) and price <= gold:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
+            if "deep descent" in lower and price <= gold - 60:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
+            if "magic mapping" in lower and price <= gold - 30:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
+            if recall_count < 2 and "word of recall" in lower and gold >= 280 and price <= gold - 100:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
+            # Upgrade weapon or armor on rich Town recall visits (reserve 220g for scrolls/potions!)
+            if gold >= 340 and cat in (7, 8, 9) and price <= gold - 220:
+                if self._estimate_weapon_score(name) > cur_w_score + 14:
+                    res_b = _try_buy(1)
+                    if res_b:
+                        return res_b
+            if gold >= 340 and cat in (10, 11, 12, 14, 15, 16, 17) and price <= gold - 220:
+                cur_piece = equipped_body if cat in (16, 17) else equipped_by_cat.get(cat)
+                old_ac = self._estimate_armor_score(cur_piece[9]) if cur_piece is not None else 0
+                if self._estimate_armor_score(name) > old_ac + 4:
+                    res_b = _try_buy(1)
+                    if res_b:
+                        return res_b
+            if not has_lantern and "lantern" in lower and "shadows" not in lower and price <= gold - 100:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
+            if has_lantern and oil_count < 2 and "flask of oil" in lower and price <= gold - 60:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
+            if not has_lantern and torch_count < 4 and "wooden torch" in lower and price <= gold - 40:
+                res_b = _try_buy(1)
+                if res_b:
+                    return res_b
         return None
 
     def _bfs_first_step(
@@ -2287,9 +2540,9 @@ class PlaytestBot:
                 step_cost = 0
                 if t in WALKABLE_TERRAINS:
                     step_cost = 8 if t == TERRAIN_TRAP else (2 if (dx and dy) else 1)
-                elif allow_doors and t == TERRAIN_DOOR_CLOSED and mem.door_attempts[nxt] < 8:
+                elif allow_doors and t == TERRAIN_DOOR_CLOSED and mem.door_attempts[nxt] < 24:
                     step_cost = 6
-                elif allow_rubble and t == TERRAIN_RUBBLE and mem.rubble_attempts[nxt] < 8:
+                elif allow_rubble and t == TERRAIN_RUBBLE and mem.rubble_attempts[nxt] < 30:
                     step_cost = 12
                 elif goal_predicate(nxt) and t in (TERRAIN_DOOR_CLOSED, TERRAIN_RUBBLE):
                     step_cost = 6
@@ -2345,31 +2598,57 @@ class PlaytestBot:
                     return f"STUDY {int(sp[0])} {int(sp[1])}"
 
         recent_msgs = " ".join(m[1].lower() for m in st.get("messages", [])[-4:])
-        is_poisoned = "poisoned" in recent_msgs and "no longer poisoned" not in recent_msgs
-        is_afraid = ("too afraid" in recent_msgs or "terrified" in recent_msgs) and "no longer afraid" not in recent_msgs
+        pstatus = st.get("player_status") or []
+        sflags = int(pstatus[0]) if len(pstatus) >= 1 else 0
+        is_poisoned = bool(sflags & (1 << 0)) or ("poisoned" in recent_msgs and "no longer poisoned" not in recent_msgs)
+        is_confused = bool(sflags & (1 << 1))
+        is_blind = bool(sflags & (1 << 2))
+        is_afraid = bool(sflags & (1 << 3)) or (("too afraid" in recent_msgs or "terrified" in recent_msgs) and "no longer afraid" not in recent_msgs)
+        is_stunned = bool(sflags & (1 << 4))
 
-        # 1c. Cast defensive/healing/cure spells for spellcasters (Priest/Ranger/Mage)
+        # 1c. Cast defensive/healing/cure/escape spells for spellcasters (Priest/Paladin/Ranger/Rogue/Mage)
         cur_mana = int(pstats[4])
         if depth > 0 and spells:
             if is_poisoned:
                 for sp in spells:
                     sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
-                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("neutralize poison", "cure poison", "cure serious", "cure critical")):
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("neutralize poison", "cure poison", "herbal curing", "cure serious", "cure critical", "minor healing")):
                         return f"CAST {int(sp_idx)} 5"
             if is_afraid:
                 for sp in spells:
                     sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
-                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and "remove fear" in sp_name.lower():
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("remove fear", "heroism", "herbal curing")):
                         return f"CAST {int(sp_idx)} 5"
-            if hp_ratio < 0.72:
+            if hp_ratio < 0.74:
                 for sp in spells:
                     sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
-                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("heal", "cure critical", "cure serious", "cure light")):
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("heal", "minor healing", "herbal curing", "cure critical", "cure serious", "cure light")):
                         return f"CAST {int(sp_idx)} 5"
             if food_pct < 38:
                 for sp in spells:
                     sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
-                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and "satisfy hunger" in sp_name.lower():
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 65 and any(k in sp_name.lower() for k in ("satisfy hunger", "remove hunger")):
+                        return f"CAST {int(sp_idx)} 5"
+            # Buff Sense Invisible / Bless / Heroism / Protection from Evil when enemies are in sight
+            if monsters and hp_ratio >= 0.65:
+                see_inv = bool(sflags & (1 << 15))
+                blessed = bool(sflags & (1 << 10))
+                hero = bool(sflags & (1 << 11))
+                if not see_inv and depth >= 4:
+                    for sp in spells:
+                        sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                        if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 55 and "sense invisible" in sp_name.lower():
+                            return f"CAST {int(sp_idx)} 5"
+                if not hero and not blessed:
+                    for sp in spells:
+                        sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                        if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 55 and any(k in sp_name.lower() for k in ("heroism", "bless", "protection from evil")):
+                            return f"CAST {int(sp_idx)} 5"
+            # Emergency escape spell (Portal / Phase Door / Teleport Self) when low HP with adjacent monster
+            if hp_ratio < 0.55 and monsters and any(max(abs(int(m[1]) - px), abs(int(m[2]) - py)) <= 1 for m in monsters):
+                for sp in spells:
+                    sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
+                    if (int(sp_flags) & 0x02) and cur_mana >= int(smana) and int(sp_fail) <= 60 and any(k in sp_name.lower() for k in ("teleport self", "portal", "phase door")):
                         return f"CAST {int(sp_idx)} 5"
 
         # 2. Inventory survival / healing / food / light / upgrades
@@ -2383,8 +2662,11 @@ class PlaytestBot:
             if buy_cmd:
                 return buy_cmd
 
-        # 4. Rest when injured and safe (DL >= 1, never rest while poisoned, near starvation, or looping in place)
-        if depth > 0 and hp_ratio < 0.85 and not monsters and food_pct > 38 and not is_poisoned and (mem.stagnant_turns < 30 or hp_ratio < 0.55):
+        # 4. Rest when injured, low mana (for spellcasters), or impaired and safe (DL >= 1; never rest while hit by unseen foe!)
+        unseen_hit = any(t in recent_msgs for t in ("someone ", "something", "it hits", "it bites", "it claws", "it touches", "it gazes", "drains your"))
+        max_mana = int(pstats[5])
+        low_mana = max_mana >= 6 and cur_mana < max(2, int(max_mana * 0.35)) and mem.stagnant_turns < 4 and depth >= 2
+        if depth > 0 and (hp_ratio < 0.88 or low_mana or is_confused or is_blind or is_stunned) and not monsters and not unseen_hit and food_pct > 38 and not is_poisoned and (mem.stagnant_turns < 25 or hp_ratio < 0.55):
             return "REST"
 
         # 5. Combat & threat avoidance (never attack passive townspeople in DL 0!)
@@ -2397,34 +2679,64 @@ class PlaytestBot:
             dist = max(abs(nx - px), abs(ny - py))
             mon_hp, mon_max_hp = int(nearest[7]), max(1, int(nearest[8]))
 
-            # Avoid meleeing early paralysis/spore/acid traps like floating eye, mold, jelly when fragile,
-            # and skirt around deadly capitalized unique bosses (Brodda, Bullroarer, Grip, Fang, etc.)
-            melee_avoid_tokens = ("floating eye", "mold", "jelly", "ooze", "icky", "mushroom patch")
-            hp_threat_cap = max(int(max_hp * 1.15), 20) if max_hp <= 28 else max(int(max_hp * 1.45), 35)
-            unique_threat_cap = max(int(max_hp * 0.70), 20)
+            # Always avoid paralyzing/draining/deadly deep breathers in melee, while freely
+            # slaying low-HP early monsters (molds, icky things, kobolds, orcs) to level up!
+            always_avoid_melee = (
+                "floating eye", "radiation eye", "bloodshot eye", "evil eye", "disenchanter",
+                "jelly", "gelatinous cube", "hydra", "umber hulk", "quylthulg",
+                "dragon", "drake", "hound", "vampire", "wraith", "troll", "ogre",
+                "lich", "golem", "demon", "elemental", "chimaera", "basilisk", "gorgon",
+                "wyvern", "manticore",
+            )
+            # Early heavy/poisonous foes to step past when still low HP
+            fragile_avoid_melee = (
+                "naga", "orc captain", "uruk", "rattlesnake", "copperhead", "spider", "centipede",
+                "spotted mushroom", "purple mushroom",
+            )
+            deep_avoid_melee = (
+                "tiger", "panther", "sabre-tooth", "grizzly", "bear", "griffon", "hippogriff",
+                "mummy", "wight", "spectre", "ghost", "shade", "spirit", "minotaur", "giant",
+                "warrior", "paladin", "ranger", "berserker", "sorcerer", "necromancer", "illusionist",
+            )
+            hp_threat_cap = max(int(max_hp * 1.05), 22) if max_hp <= 45 else max(int(max_hp * 1.08), 45)
+            unique_threat_cap = max(int(max_hp * 0.55), 18)
             for m in monsters:
                 m_name = str(m[10])
                 m_lower = m_name.lower()
-                is_unique = bool(m_name) and m_name[0].isupper()
-                if is_afraid or int(m[8]) > hp_threat_cap or (is_unique and int(m[8]) > unique_threat_cap):
-                    dangerous_coords.add((int(m[1]), int(m[2])))
-                elif max_hp < 40 and any(tok in m_lower for tok in melee_avoid_tokens):
+                is_unique = bool(m_name) and (m_name[0].isupper() or bool(int(m[6]) & (1 << 8)))
+                if (
+                    is_afraid or is_confused or is_blind or is_stunned or is_poisoned
+                    or int(m[8]) > hp_threat_cap
+                    or (is_unique and int(m[8]) > unique_threat_cap)
+                    or any(tok in m_lower for tok in always_avoid_melee)
+                    or ((max_hp < 105 or hp_ratio < 0.85) and any(tok in m_lower for tok in fragile_avoid_melee))
+                    or (depth >= 10 and (max_hp < 155 or hp_ratio < 0.82) and any(tok in m_lower for tok in deep_avoid_melee))
+                ):
                     dangerous_coords.add((int(m[1]), int(m[2])))
 
             n_name = str(nearest[10])
             n_lower = n_name.lower()
-            n_is_unique = bool(n_name) and n_name[0].isupper()
+            n_is_unique = bool(n_name) and (n_name[0].isupper() or bool(int(nearest[6]) & (1 << 8)))
             is_dangerous = (
-                is_afraid
+                is_afraid or is_confused or is_blind or is_stunned or is_poisoned
                 or (mon_max_hp > hp_threat_cap)
                 or (n_is_unique and mon_max_hp > unique_threat_cap)
-                or (hp_ratio < 0.48 and mon_hp > max_hp * 0.40)
-                or (max_hp < 40 and any(tok in n_lower for tok in melee_avoid_tokens))
+                or (hp_ratio < 0.55 and mon_hp > max_hp * 0.30)
+                or any(tok in n_lower for tok in always_avoid_melee)
+                or ((max_hp < 105 or hp_ratio < 0.85) and any(tok in n_lower for tok in fragile_avoid_melee))
+                or (depth >= 10 and (max_hp < 155 or hp_ratio < 0.82) and any(tok in n_lower for tok in deep_avoid_melee))
             )
 
             if dist == 1:
-                if is_dangerous:
-                    # Try stepping away to a safe walkable tile (avoiding fruitless melee while afraid/low HP)
+                # If we have been stuck >80 turns because a stationary blocker sits in our only corridor,
+                # fight through it when healthy instead of ping-ponging forever!
+                forced_breakthrough = (
+                    (mem.stagnant_turns >= 80 and not any(tok in n_lower for tok in ("jelly", "eye", "dragon", "drake", "hydra")))
+                    or mem.stagnant_turns >= 160
+                ) and hp_ratio >= 0.65 and mon_max_hp <= max(int(max_hp * 1.25), 40) and not is_afraid
+                if is_dangerous and not forced_breakthrough:
+                    # Only step away if an escape tile actually increases distance to >= 2
+                    # (never orbit a monster at dist==1 getting hit every turn!).
                     best_escape = None
                     best_score = -999
                     for dx, dy in DIR_INFO:
@@ -2438,9 +2750,14 @@ class PlaytestBot:
                         if sc > best_score:
                             best_score = sc
                             best_escape = (ex, ey)
-                    min_escape_score = 10 if (is_afraid or hp_ratio < 0.50) else 20
-                    if best_escape is not None and best_score >= min_escape_score:
+                    if best_escape is not None and best_score >= 20:
                         return self._step_command(mem, cur, best_escape)
+                    # If standing on stairs while cornered by a dangerous monster, escape via stairs!
+                    if cur in mem.down_stairs and depth < self.target_depth:
+                        return "GO_DOWN"
+                    if cur in mem.up_stairs and depth > 1:
+                        self.levels.pop(depth, None)
+                        return "GO_UP"
                 # Otherwise fight adjacent monster (unless afraid and we can fire/cast instead)
                 if not is_afraid:
                     move_cmd, _alter, _kp = DIR_INFO[(nx - px, ny - py)]
@@ -2450,7 +2767,8 @@ class PlaytestBot:
             if spells and 1 <= dist <= 7 and hp_ratio >= 0.45:
                 offense_kws = (
                     "magic missile", "bolt", "stinking cloud", "orb", "arrow",
-                    "spear", "blast", "shock", "smite", "lightning", "fire", "frost", "call light",
+                    "spear", "blast", "shock", "smite", "lightning", "fire", "frost",
+                    "dispel evil", "dispel undead",
                 )
                 for sp in spells:
                     sp_idx, _bidx, _slv, smana, sp_fail, sp_flags, sp_name, _sinfo = sp
@@ -2462,8 +2780,8 @@ class PlaytestBot:
                             return f"CAST {int(sp_idx)} {kp} {nx} {ny}"
                         return f"CAST {int(sp_idx)} {kp}"
 
-            # Ranged attack if launcher+ammo equipped and enemy in medium range
-            if has_launcher and (not is_dangerous or is_afraid) and 1 <= dist <= 6 and hp_ratio >= 0.50:
+            # Ranged attack if launcher+ammo equipped and enemy in range (especially great vs dangerous eyes/jellies!)
+            if has_launcher and 1 <= dist <= 6 and hp_ratio >= 0.50:
                 inv = st.get("inventory", [])
                 if any((i[3] & ITEM_FLAG_AMMO) for i in inv):
                     step_dx = 0 if nx == px else (1 if nx > px else -1)
@@ -2471,8 +2789,11 @@ class PlaytestBot:
                     _mc, _ac, kp = DIR_INFO[(step_dx, step_dy)]
                     return f"FIRE -1 {kp} {nx} {ny}"
 
-            # Engage moderate nearby monster to earn XP & clear rooms
-            if not is_dangerous and dist <= 4 and hp_ratio >= 0.65 and mem.turns_spent < self.max_turns_per_level - 80:
+            # Engage moderate nearby monster to earn XP & clear rooms (focus on leveling early;
+            # on deeper levels, prioritize safe frontier exploration once adequately leveled).
+            hero_lv = int(pstats[2])
+            want_xp_fight = (depth <= 5 and hero_lv < depth + 3) or (depth <= 10 and hero_lv < depth + 1)
+            if not is_dangerous and want_xp_fight and dist <= 4 and hp_ratio >= 0.72 and mem.turns_spent < self.max_turns_per_level - 80:
                 res = self._bfs_first_step(
                     mem,
                     cur,
@@ -2500,8 +2821,9 @@ class PlaytestBot:
                 return "AUTOPICKUP"
 
         # 7. Check if level exploration goal is met -> head to STAIRS_DOWN (or finish if on target depth!)
+        is_recalling = bool(sflags & (1 << 23))  # ABFP_STATUS_RECALL
         if depth == 0:
-            # In Town, visit up to 7 distinct shops to audit shop stock & gear up, then descend
+            # In Town, visit up to 7 distinct shops to audit shop stock & gear up, then descend or recall back deep!
             want_more_shops = len(mem.visited_shops) < 7 and mem.turns_spent < 220
             if want_more_shops:
                 unvisited_shops = mem.shops - mem.visited_shops
@@ -2509,7 +2831,23 @@ class PlaytestBot:
                     res = self._bfs_first_step(mem, cur, lambda p: p in unvisited_shops, avoid_coords=monster_coords)
                     if res:
                         return self._step_command(mem, cur, res[0])
-            # Once shops sampled (or town explored), take down stairs
+            # Once shops sampled: if we recalled from deep dungeon, Word of Recall straight back down!
+            if not want_more_shops and self.max_depth_this_life >= 5:
+                if is_recalling:
+                    # CMD_HOLD (WAIT) on a TERRAIN_SHOP tile re-enters the store for 0 turns! Step onto street first.
+                    if mem.terrain.get(cur) == TERRAIN_SHOP:
+                        for dx, dy in DIR_INFO:
+                            adj = (px + dx, py + dy)
+                            if mem.terrain.get(adj) == TERRAIN_FLOOR and adj not in monster_coords:
+                                return self._step_command(mem, cur, adj)
+                    return "WAIT"
+                turn_now = int(st.get("turn", 0))
+                for item in st.get("inventory", []):
+                    idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                    cand = f"READ {idx}"
+                    if not eq and (flags & ITEM_FLAG_SCROLL) and "word of recall" in name.lower() and self._can_try(cand, turn_now):
+                        return cand
+            # Otherwise take down stairs into DL 1
             if mem.down_stairs and not want_more_shops:
                 if cur in mem.down_stairs:
                     return "GO_DOWN"
@@ -2517,14 +2855,62 @@ class PlaytestBot:
                 if res:
                     return self._step_command(mem, cur, res[0])
         else:
-            explored_enough = (
-                len(mem.visited) >= self.min_explore_tiles
-                or mem.turns_spent >= self.max_turns_per_level
-                or (mem.stagnant_turns >= 45 and len(mem.visited) >= 35 and bool(mem.down_stairs))
+            # Mid-dungeon Word of Recall restock ONLY if we hold >= 2 Word of Recall scrolls
+            # (guarantees an immediate recall return straight back to our deepest depth!)
+            gold_now = int(pstats[3])
+            cur_ac = int(pstats[9])
+            if (
+                6 <= depth < self.target_depth
+                and gold_now >= 650
+                and self.recalls_done < 2
+                and not is_recalling
+                and not monsters
+            ):
+                inv_now = st.get("inventory", [])
+                recall_n = sum(int(i[4]) for i in inv_now if "word of recall" in i[9].lower())
+                phase_n = sum(int(i[4]) for i in inv_now if any(k in i[9].lower() for k in ("phase door", "teleportation")))
+                heal_n = sum(int(i[4]) for i in inv_now if any(k in i[9].lower() for k in ("cure light", "cure serious", "cure critical", "healing")))
+                food_n = sum(int(i[4]) for i in inv_now if (i[3] & ITEM_FLAG_FOOD))
+                if recall_n >= 2 and (phase_n <= 1 or heal_n <= 1 or food_n <= 1 or cur_ac < 24):
+                    turn_now = int(st.get("turn", 0))
+                    for item in inv_now:
+                        idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                        cand = f"READ {idx}"
+                        if not eq and (flags & ITEM_FLAG_SCROLL) and "word of recall" in name.lower() and self._can_try(cand, turn_now):
+                            self.recalls_done += 1
+                            return cand
+            if is_recalling and not monsters and hp_ratio >= 0.70:
+                return "WAIT"
+            effective_min_tiles = (
+                self.min_explore_tiles
+                if (depth < 4 or depth >= self.target_depth)
+                else (min(self.min_explore_tiles, 12) if depth < 7 else min(self.min_explore_tiles, 6))
             )
-            # Don't rush a squishy Lv-1 hero (<= 16 max HP) into DL 2 before grabbing Lv 2 on DL 1
-            if depth == 1 and max_hp <= 16 and int(pstats[2]) < 2 and mem.turns_spent < 320 and mem.stagnant_turns < 45:
+            explored_enough = (
+                len(mem.visited) >= effective_min_tiles
+                or mem.turns_spent >= self.max_turns_per_level
+                or (mem.stagnant_turns >= 40 and len(mem.visited) >= 10 and bool(mem.down_stairs))
+                or (depth >= 5 and depth < self.target_depth and bool(dangerous_coords) and bool(mem.down_stairs) and len(mem.visited) >= 5)
+            )
+            # Use Scroll of Deep Descent on mid-levels when explored enough (authentic Angband 4.2.6 dive mechanic!)
+            if 5 <= depth <= self.target_depth - 2 and explored_enough and not monsters:
+                turn_now = int(st.get("turn", 0))
+                for item in st.get("inventory", []):
+                    idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                    cand = f"READ {idx}"
+                    if not eq and (flags & ITEM_FLAG_SCROLL) and "deep descent" in name.lower() and self._can_try(cand, turn_now):
+                        return cand
+            # Don't rush a squishy Lv-1 hero into DL 2 before grabbing Lv 2 (~34+ HP) on DL 1
+            if depth == 1 and max_hp <= 24 and int(pstats[2]) < 2 and mem.turns_spent < 220 and mem.stagnant_turns < 45:
                 explored_enough = False
+            # Also don't step into danger when standing right next to a dangerous ranged/breathing enemy: step away!
+            if depth >= 6 and dangerous_coords and hp_ratio < 0.72 and cur not in mem.down_stairs:
+                for kw in ("teleportation", "phase door"):
+                    for item in st.get("inventory", []):
+                        idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                        cand = f"READ {idx}"
+                        if not eq and (flags & ITEM_FLAG_SCROLL) and kw in name.lower() and self._can_try(cand, int(st.get("turn", 0))):
+                            return cand
             # On target depth (e.g. DL 10): once explored enough (and saved), we're DONE!
             if depth >= self.target_depth and explored_enough:
                 if not mem.saved_once:
@@ -2536,8 +2922,9 @@ class PlaytestBot:
             # If we've explored enough on DL 1..N-1 and know where down stairs are, descend!
             if depth < self.target_depth and explored_enough and mem.down_stairs:
                 if cur in mem.down_stairs:
-                    if not mem.saved_once:
+                    if not mem.saved_once or (self.checkpoint_resume and not mem.saved_on_stairs and hp_ratio >= 0.65):
                         mem.saved_once = True
+                        mem.saved_on_stairs = True
                         return "SAVE"
                     return "GO_DOWN"
                 res = self._bfs_first_step(
@@ -2548,15 +2935,19 @@ class PlaytestBot:
                 if res:
                     return self._step_command(mem, cur, res[0])
 
-        # 8. Walk over to nearby visible floor items (exercises pickup + uncovers stacks)
+        # 8. Walk over to nearby visible floor items (exercises pickup + uncovers stacks;
+        # on deeper levels focus on consumables/gold/jewelry so we don't detour into danger for junk)
         pack_count = sum(1 for i in st.get("inventory", []) if not i[2] and not (i[3] & ITEM_FLAG_QUIVER))
-        if depth > 0 and pack_count < 18 and hp_ratio >= 0.65:
+        if depth > 0 and pack_count < 18 and hp_ratio >= 0.72:
+            max_item_dist = 6 if depth <= 5 else 4
+            useful_deep_tvals = {19, 20, 21, 22, 24, 25, 26, 28, 35}
             item_targets = {
                 (int(e[1]), int(e[2]))
                 for e in floor_items
                 if (int(e[1]), int(e[2])) not in mem.failed_pickups
                 and (int(e[1]), int(e[2])) not in mem.visited_item_tiles
-                and max(abs(int(e[1]) - px), abs(int(e[2]) - py)) <= 7
+                and max(abs(int(e[1]) - px), abs(int(e[2]) - py)) <= max_item_dist
+                and (depth <= 5 or int(e[5]) in useful_deep_tvals)
             }
             if item_targets:
                 res = self._bfs_first_step(
@@ -2567,12 +2958,13 @@ class PlaytestBot:
                         mem.visited_item_tiles.add(res[1])
                     return self._step_command(mem, cur, res[0])
 
-        # 9. Detect oscillation or prolonged stagnation and break out via stairs
+        # 9. Detect oscillation or prolonged stagnation and break out via down stairs (or teleport if truly wedged).
+        # Never prematurely bounce UP stairs while unexplored frontier still exists!
         oscillating = (
-            len(mem.recent_positions) >= 10
+            len(mem.recent_positions) >= 12
             and len(set(mem.recent_positions)) <= 3
         )
-        stagnant = mem.stagnant_turns >= 60
+        stagnant = mem.stagnant_turns >= 65
         if (oscillating or stagnant) and depth > 0:
             if mem.down_stairs and depth < self.target_depth:
                 if cur in mem.down_stairs:
@@ -2580,7 +2972,14 @@ class PlaytestBot:
                 res = self._bfs_first_step(mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_coords)
                 if res:
                     return self._step_command(mem, cur, res[0])
-            if mem.up_stairs:
+            if mem.stagnant_turns >= 75:
+                turn_now = int(st.get("turn", 0))
+                for item in st.get("inventory", []):
+                    idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
+                    cand = f"READ {idx}"
+                    if not eq and (flags & ITEM_FLAG_SCROLL) and any(w in name.lower() for w in ("teleportation", "phase door", "deep descent")) and self._can_try(cand, turn_now):
+                        return cand
+            if mem.stagnant_turns >= 120 and mem.up_stairs:
                 if cur in mem.up_stairs:
                     self.levels.pop(depth, None)
                     return "GO_UP"
@@ -2621,7 +3020,7 @@ class PlaytestBot:
         res = self._bfs_first_step(
             mem,
             cur,
-            lambda p: mem.terrain.get(p) == TERRAIN_DOOR_CLOSED and mem.door_attempts[p] < 8,
+            lambda p: mem.terrain.get(p) == TERRAIN_DOOR_CLOSED and mem.door_attempts[p] < 24,
             avoid_coords=avoid,
             allow_doors=True,
         )
@@ -2632,7 +3031,7 @@ class PlaytestBot:
         res = self._bfs_first_step(
             mem,
             cur,
-            lambda p: mem.terrain.get(p) == TERRAIN_RUBBLE and mem.rubble_attempts[p] < 8,
+            lambda p: mem.terrain.get(p) == TERRAIN_RUBBLE and mem.rubble_attempts[p] < 30,
             avoid_coords=avoid,
             allow_doors=True,
             allow_rubble=True,
@@ -2653,15 +3052,20 @@ class PlaytestBot:
             self.target_depth_explored = True
             return None
 
-        # 16. Stuck in an isolated room with no stairs: read Phase Door/Teleport or bounce up-stairs to regen!
+        # 16. Stuck in an isolated room with no reachable stairs: read Phase Door/Teleport/Deep Descent or bounce up-stairs!
         turn = int(st.get("turn", 0))
         for item in st.get("inventory", []):
             idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
             cand = f"READ {idx}"
-            if not eq and (flags & ITEM_FLAG_SCROLL) and any(w in name.lower() for w in ("phase door", "teleport")) and self._can_try(cand, turn):
+            if not eq and (flags & ITEM_FLAG_SCROLL) and any(w in name.lower() for w in ("teleportation", "phase door", "deep descent")) and self._can_try(cand, turn):
+                return cand
+        for item in st.get("inventory", []):
+            idx, _lbl, eq, flags, _qty, cat, _var, _sp, _slot, name = item
+            cand = f"USE {idx}"
+            if not eq and cat == 22 and (flags & ITEM_FLAG_USABLE) and "teleport" in name.lower() and "(0 charges)" not in name.lower() and self._can_try(cand, turn):
                 return cand
 
-        if mem.up_stairs and depth > 0 and mem.wall_hug_attempts >= 6:
+        if mem.up_stairs and depth > 0 and mem.wall_hug_attempts >= 4:
             if cur in mem.up_stairs:
                 # Reset this depth's map so regenerated level is freshly mapped
                 self.levels.pop(depth, None)
@@ -2670,8 +3074,34 @@ class PlaytestBot:
             if res:
                 return self._step_command(mem, cur, res[0])
 
-        # Passive secret-door search fallback: wait/step near walls
+        # 17. Truly trapped in an isolated pocket: dig through doors/rubble/veins (or granite ONLY with a digger!)
         mem.wall_hug_attempts += 1
+        if mem.wall_hug_attempts >= 6:
+            has_digger = any(i[2] and int(i[5]) == 6 for i in st.get("inventory", []))
+            diggable = (TERRAIN_DOOR_CLOSED, TERRAIN_RUBBLE, TERRAIN_VEIN, TERRAIN_WALL) if has_digger else (TERRAIN_DOOR_CLOSED, TERRAIN_RUBBLE, TERRAIN_VEIN)
+            wall_cands = []
+            for dx, dy in DIR_INFO:
+                nx, ny = px + dx, py + dy
+                t = mem.terrain.get((nx, ny), TERRAIN_UNKNOWN)
+                if t in diggable:
+                    pri = 0 if t == TERRAIN_DOOR_CLOSED else (1 if t == TERRAIN_RUBBLE else (2 if t == TERRAIN_VEIN else 3))
+                    dist_center = abs(nx - 66) + abs(ny - 22)
+                    wall_cands.append((pri, dist_center, dx, dy))
+            if wall_cands:
+                wall_cands.sort()
+                _pri, _dc, dx, dy = wall_cands[0]
+                return DIR_INFO[(dx, dy)][1]  # ALTER (bash/tunnel)
+            # If blocked only by a stationary/dangerous monster preventing exit, approach it to force breakthrough!
+            if monsters and mem.stagnant_turns >= 80:
+                nearest_m = min(monsters, key=lambda m: max(abs(int(m[1]) - px), abs(int(m[2]) - py)))
+                mx, my = int(nearest_m[1]), int(nearest_m[2])
+                res = self._bfs_first_step(
+                    mem, cur, lambda p: max(abs(p[0] - mx), abs(p[1] - my)) <= 1, avoid_coords=set()
+                )
+                if res:
+                    return self._step_command(mem, cur, res[0])
+
+        # Passive secret-door search fallback: step near walls
         for dx, dy in DIR_INFO:
             cand = (px + dx, py + dy)
             if mem.terrain.get(cand) in WALKABLE_TERRAINS and cand not in monster_coords:
@@ -2689,10 +3119,14 @@ class PlaytestBot:
             st = self._do_birth(st)
 
         last_depth = int(st.get("depth", 0))
+        last_game_turn = int(st.get("turn", 0))
+        zero_turn_streak = 0
         while self.total_commands < self.max_total_commands:
             if st.get("birth"):
                 st = self._do_birth(st, suffix=f"_{self.deaths_count + 1}")
                 last_depth = int(st.get("depth", 0))
+                last_game_turn = int(st.get("turn", 0))
+                zero_turn_streak = 0
                 continue
 
             depth = int(st["depth"])
@@ -2725,12 +3159,61 @@ class PlaytestBot:
                     )
                     break
 
-                # Exercise post-death recovery: try NEW_CHAR (always works even after permadeath)
+                # Exercise post-death recovery: if --checkpoint-resume is enabled and we have a clean
+                # Angband SAVE checkpoint, restore the real savefile and LOAD it to continue deep exploration!
                 self._archive_levels()
+                loaded_ckpt = False
+                if self.checkpoint_resume and self.save_dir is not None and self.checkpoints:
+                    for ck_depth in sorted(self.checkpoints.keys(), reverse=True):
+                        ck_hero, ck_files, ck_retries = self.checkpoints[ck_depth]
+                        # If we just died on the same floor we saved on, prefer the checkpoint 1 floor above
+                        # (standing on STAIRS_DOWN) so descending generates a fresh dungeon layout!
+                        if ck_depth == depth and (ck_depth - 1) in self.checkpoints:
+                            self.checkpoints.pop(ck_depth, None)
+                            continue
+                        if ck_retries >= 3:
+                            self.checkpoints.pop(ck_depth, None)
+                            continue
+                        self.checkpoints[ck_depth] = (ck_hero, ck_files, ck_retries + 1)
+                        self.save_dir.mkdir(parents=True, exist_ok=True)
+                        for fname, raw_bytes in ck_files.items():
+                            (self.save_dir / fname).write_bytes(raw_bytes)
+                        self._log(
+                            f"[BOT] Reloading real Angband SAVE checkpoint '{ck_hero}' at DL{ck_depth} "
+                            f"(retry #{ck_retries + 1}) via LOAD"
+                        )
+                        st = self._send(f"LOAD {ck_hero}")
+                        if not st.get("birth") and not bool(st["player_stats"][6]):
+                            # Advance 1..3 safe turns after reload so descending rolls a fresh dungeon layout
+                            for _ in range(min(4, ck_retries + 1)):
+                                if st.get("birth") or bool(st["player_stats"][6]):
+                                    break
+                                if any(e[3] == ENTITY_MONSTER for e in st.get("entities", [])):
+                                    break
+                                st = self._send("WAIT")
+                            self.levels.clear()
+                            last_depth = int(st.get("depth", 0))
+                            last_game_turn = int(st.get("turn", 0))
+                            zero_turn_streak = 0
+                            # Mark current depth already saved so reloading doesn't overwrite our clean checkpoint
+                            mem_ck = self._get_level_mem(last_depth, last_game_turn)
+                            mem_ck.saved_once = True
+                            mem_ck.saved_on_stairs = True
+                            loaded_ckpt = True
+                        break
+                if loaded_ckpt:
+                    continue
+
                 st = self._send("NEW_CHAR")
                 self.levels.clear()
+                self.checkpoints.clear()
                 self.bought_items_in_town = 0
+                self.max_depth_this_life = 0
+                self.recalls_done = 0
                 continue
+
+            if depth > self.max_depth_this_life:
+                self.max_depth_this_life = depth
 
             if depth != last_depth:
                 self._log(
@@ -2739,12 +3222,36 @@ class PlaytestBot:
                 )
                 # Fresh Angband level is generated whenever you change depth
                 self.levels.pop(depth, None)
+                if depth == 0 and last_depth > 0:
+                    self.bought_items_in_town = 0
                 last_depth = depth
 
             mem = self._update_memory(st)
             mem.turns_spent += 1
 
+            cur_game_turn = int(st.get("turn", 0))
+            if cur_game_turn == last_game_turn and depth == last_depth:
+                zero_turn_streak += 1
+            else:
+                zero_turn_streak = 0
+                last_game_turn = cur_game_turn
+
             cmd = self._choose_action(st, mem)
+            if cmd is not None and zero_turn_streak >= 10:
+                px_now, py_now = int(st["player"][0]), int(st["player"][1])
+                fallback_cmd = "WAIT"
+                if mem.terrain.get((px_now, py_now)) == TERRAIN_SHOP or cmd == "WAIT":
+                    for dx, dy in DIR_INFO:
+                        adj = (px_now + dx, py_now + dy)
+                        if mem.terrain.get(adj) in WALKABLE_TERRAINS and mem.terrain.get(adj) != TERRAIN_SHOP:
+                            fallback_cmd = DIR_INFO[(dx, dy)][0]
+                            break
+                self._log(
+                    f"[BOT] Breaking 0-turn spin at DL{depth} T{cur_game_turn} "
+                    f"(recent={list(self.cmd_history)[-6:]}) -> {fallback_cmd}"
+                )
+                cmd = fallback_cmd
+                zero_turn_streak = 0
             if cmd is None:
                 self._log(
                     f"[BOT] Target depth DL{self.target_depth} thoroughly explored "
@@ -2773,6 +3280,28 @@ class PlaytestBot:
                 )
                 self._log(f"[BOT] CRITICAL: {type(exc).__name__} on '{cmd}'! Recent: {list(self.cmd_history)[-6:]}")
                 break
+
+            # Snapshot the freshly written real Angband savefile after clean SAVE commands
+            if (
+                cmd == "SAVE"
+                and self.checkpoint_resume
+                and self.save_dir is not None
+                and not st.get("birth")
+                and not bool(st["player_stats"][6])
+            ):
+                cur_d = int(st.get("depth", 0))
+                cur_hp = int(st["player_stats"][0])
+                cur_mhp = max(1, int(st["player_stats"][1]))
+                cur_hero = str(st["player_meta"][3])
+                if cur_d >= 1 and cur_hp >= int(cur_mhp * 0.60) and cur_hero:
+                    files = {
+                        p.name: p.read_bytes()
+                        for p in self.save_dir.iterdir()
+                        if p.is_file()
+                    }
+                    if files:
+                        prev_retries = self.checkpoints[cur_d][2] if cur_d in self.checkpoints else 0
+                        self.checkpoints[cur_d] = (cur_hero, files, prev_retries)
 
             # Verify GO_DOWN actually descended when standing on STAIRS_DOWN
             if cmd == "GO_DOWN" and int(st.get("depth", 0)) == prev_depth_before and not bool(st["player_stats"][6]):
@@ -3247,6 +3776,7 @@ def main() -> int:
     parser.add_argument("--max-turns-per-level", type=int, default=550, help="Max commands per level before descending (default: 550)")
     parser.add_argument("--max-commands", type=int, default=4500, help="Hard cap on total commands (default: 4500)")
     parser.add_argument("--max-deaths", type=int, default=3, help="Max death recoveries before stopping (default: 3)")
+    parser.add_argument("--checkpoint-resume", action="store_true", help="Reload latest clean Angband SAVE checkpoint via LOAD on death for deep-level endurance audits")
     parser.add_argument("--runs", type=int, default=1, help="Number of full playthrough runs to aggregate (default: 1; >1 cycles Warrior/Ranger/Mage unless --race/--class specified)")
     parser.add_argument("--race", default=None, help="Hero race name (default: Dwarf for single run, or class-matched preset for --runs > 1)")
     parser.add_argument("--class", dest="hero_class", default=None, help="Hero class name (default: Warrior for single run, or Warrior/Ranger/Mage preset for --runs > 1)")
@@ -3369,6 +3899,8 @@ def main() -> int:
                     verbose=args.verbose,
                     host_proc=proc,
                     use_test_fe=use_test_fe,
+                    save_dir=(temp_user_dir / "save") if temp_user_dir is not None else None,
+                    checkpoint_resume=args.checkpoint_resume,
                 )
                 one = bot.run()
                 one["run_index"] = run_idx + 1

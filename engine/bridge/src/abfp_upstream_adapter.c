@@ -686,7 +686,7 @@ static abfp_terrain_type abfp_terrain_at(struct loc grid)
     if (!square_in_bounds(cave, grid))
         return ABFP_TERRAIN_UNKNOWN;
 
-    if (!square_isknown(cave, grid)) {
+    if (!square_isknown(cave, grid) && !square_isseen(cave, grid)) {
         /* Even in total darkness (burned-out light or blindness), the player can feel
          * the floor or staircase directly underfoot so the 3D view never renders a void. */
         if (player && loc_eq(grid, player->grid)) {

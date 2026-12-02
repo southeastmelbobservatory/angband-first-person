@@ -2,6 +2,7 @@
 #include "cmd-core.h"
 #include "cave.h"
 #include "game-event.h"
+#include "game-input.h"
 #include "game-world.h"
 #include "init.h"
 #include "option.h"
@@ -452,6 +453,34 @@ static bool abfp_host_seed_test_monster(void)
     return true;
 }
 
+/*
+ * Non-blocking headless handler for Angband's interactive get_check() prompts
+ * (e.g., walking into damaging lava, firing past max range, descending with
+ * confirm, or toggling Word of Recall). Prevents the hidden terminal frontend
+ * from blocking the 3D host socket waiting for a y/n keypress.
+ */
+static bool abfp_host_get_check(const char *prompt)
+{
+    if (!prompt) return false;
+    if (strstr(prompt, "want to descend") ||
+        strstr(prompt, "out of range") ||
+        strstr(prompt, "Attempt it anyway") ||
+        strstr(prompt, "Word of Recall") ||
+        strstr(prompt, "Set recall depth") ||
+        strstr(prompt, "Really take off") ||
+        strstr(prompt, "Replace existing file") ||
+        strstr(prompt, "Die?")) {
+        return true;
+    }
+    if (player && character_generated && !player->is_dead &&
+        (strstr(prompt, "lava") || strstr(prompt, "walk") ||
+         strstr(prompt, "step") || strstr(prompt, "run") ||
+         strstr(prompt, "trap") || strstr(prompt, "dangerous"))) {
+        msg("%s", prompt);
+    }
+    return false;
+}
+
 static errr abfp_host_get_command(cmd_context context)
 {
     abfp_command cmd;
@@ -463,8 +492,9 @@ static errr abfp_host_get_command(cmd_context context)
     /*
      * The 3D client receives authoritative state/events instead of reading
      * Angband's message line. Do not block the game thread on a terminal
-     * "-more-" acknowledgement after messages such as "no staircase here".
+     * "-more-" acknowledgement or interactive get_check() y/n prompt.
      */
+    get_check_hook = abfp_host_get_check;
     if (player) {
         OPT(player, auto_more) = true;
         if (getenv("ABFP_TEST_FLOOR_ITEM"))
@@ -820,6 +850,7 @@ bool abfp_host_handle_game_end(void)
 void abfp_host_rebind_hooks(void)
 {
     cmd_get_hook = abfp_host_get_command;
+    get_check_hook = abfp_host_get_check;
     if (player) {
         OPT(player, auto_more) = true;
     }
@@ -829,6 +860,7 @@ bool abfp_host_install(uint16_t port)
 {
     if (!abfp_transport_start(port)) return false;
     cmd_get_hook = abfp_host_get_command;
+    get_check_hook = abfp_host_get_check;
     return true;
 }
 

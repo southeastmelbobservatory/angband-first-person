@@ -54,12 +54,38 @@ def test_visual_catalog_auditor() -> None:
     assert vis.creatures_seen["priest"]["resolved_mesh"] == "abfp_priest"
     vis.audit_creature("sorcerer", 220, depth=40, turn=120)
     assert vis.creatures_seen["sorcerer"]["resolved_mesh"] == "abfp_sorcerer"
+    # Phase 1 + Phase 8 sculpted PBR procedural creatures & collision-free Blacklock mage
+    sculpted_checks = [
+        ("green naga", "abfp_naga"),
+        ("moaning spirit", "abfp_spirit"),
+        ("air spirit", "abfp_spirit"),
+        ("green glutton ghost", "abfp_spirit"),
+        ("cave lizard", "cc0_reptile_croc"),
+        ("giant white rat", "cc0_giant_rat"),
+        ("giant white mouse", "cc0_mouse"),
+        ("fruit bat", "cc0_vampire_bat"),
+        ("crow", "cc0_raven"),
+        ("giant gold dragon fly", "cc0_hornet"),
+        ("killer stag beetle", "abfp_louse_beetle"),
+        ("minotaur", "cc0_auroch"),
+        ("old forest tree", "cc0_forest_monster"),
+        ("blacklock mage", "kaykit_mage"),
+    ]
+    for cname, expected_mesh in sculpted_checks:
+        vis.audit_creature(cname, 100, depth=8, turn=121)
+        assert vis.creatures_seen[cname]["resolved_mesh"] == expected_mesh, f"{cname} -> {vis.creatures_seen[cname]}"
     assert not any(f.code == "CREATURE_KEYWORD_COLLISION" for f in findings.values())
 
-    # Flying species now match bFloatingSpecies
-    for flyer in ("crow", "poltergeist", "white harpy"):
+    # Flying / ethereal species now match bFloatingSpecies
+    for flyer in ("crow", "poltergeist", "white harpy", "moaning spirit", "green glutton ghost"):
         vis.audit_creature(flyer, 52, depth=3, turn=118)
     assert not any(f.code == "FLYING_CREATURE_NOT_HOVERING" for f in findings.values())
+
+    # ViewModel archetypes include WHIP and FLAIL
+    vis.audit_item("a Whip (1d3) (+0,+0)", 30, 7, 1, "inventory", depth=2, turn=122)
+    vis.audit_item("a Morning Star (2d6) (+0,+0)", 31, 7, 2, "inventory", depth=2, turn=122)
+    assert "WHIP" in vis.viewmodels_seen
+    assert "FLAIL" in vis.viewmodels_seen
 
     # 2. Unknown exotic creature still triggers HIGH DEFAULT_CREATURE_FALLBACK
     vis.audit_creature("clockwork platypus", 999, depth=3, turn=120)
@@ -149,6 +175,39 @@ def test_gameplay_auditor() -> None:
     assert "ZERO_HP_GHOST_MONSTER" in codes
     assert "CELL_MONSTER_OCCUPANCY_DESYNC" in codes
     assert "ANOMALOUS_ENGINE_MESSAGE" in codes
+
+    # Lantern of Shadows (<-4> light) and ABFP_STATUS_BLIND must not trigger false ZERO_VISIBLE_CELLS
+    shadow_findings = {}
+    gp2 = agent.GameplayAuditor(shadow_findings)
+    shadow_state = {
+        "depth": 5,
+        "turn": 200,
+        "player": [10, 10],
+        "player_stats": [50, 50, 6, 100, 10, 10, 0, 100, 200, 14, 0, 90],
+        "player_meta": [0, 0, 0, "Hero", "Dwarf", "Paladin"],
+        "player_status": [0, 0, 500, 125, 16, 12, 15, 13, 17],
+        "inventory": [
+            [0, "f", 1, 0, 1, 19, 2, 0, "light", "a Lantern (7499 turns) <+1, -4> {??}"],
+        ],
+        "cells": [
+            [10, 10, agent.TERRAIN_FLOOR, 0, 0, 0, 0],
+        ],
+        "entities": [],
+        "messages": [],
+        "events": [],
+    }
+    gp2.audit_snapshot(shadow_state, "MOVE_EAST", None)
+    assert not any(f.code == "ZERO_VISIBLE_CELLS" for f in shadow_findings.values())
+
+    # Authoritative ABFP_STATUS_BLIND (bit 2) with lit normal torch must not trigger ZERO_VISIBLE_CELLS
+    blind_state = dict(shadow_state)
+    blind_state["turn"] = 201
+    blind_state["player_status"] = [1 << 2, 0, 500, 125, 16, 12, 15, 13, 17]
+    blind_state["inventory"] = [
+        [0, "f", 1, 0, 1, 19, 1, 0, "light", "a Wooden Torch (4000 turns)"],
+    ]
+    gp2.audit_snapshot(blind_state, "WAIT", None)
+    assert not any(f.code == "ZERO_VISIBLE_CELLS" for f in shadow_findings.values())
 
 
 def test_markdown_report_rendering() -> None:
