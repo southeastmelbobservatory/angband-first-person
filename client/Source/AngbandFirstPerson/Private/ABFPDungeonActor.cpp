@@ -264,11 +264,13 @@ void AABFPDungeonActor::EnsureRoomLightPool(int32 DesiredCount)
         const float SafeTorchIntensity = VisualCatalog ? FMath::Clamp(VisualCatalog->RoomTorchIntensity, 0.5f, 25.0f) : 5.5f;
         Light->SetIntensity(SafeTorchIntensity);
         Light->SetAttenuationRadius(VisualCatalog ? VisualCatalog->RoomTorchRadius : 1850.0f);
+        Light->SpecularScale = 0.45f;
         Light->SetLightColor(VisualCatalog ? VisualCatalog->RoomTorchColor : FLinearColor(1.0f, 0.65f, 0.32f));
         Light->SetVisibility(false);
         Light->RegisterComponent();
         RoomLights.Add(Light);
         RoomLightPhases.Add(static_cast<float>(Index) * 1.37f);
+        RoomLightBaseIntensities.Add(SafeTorchIntensity);
     }
 
     for (int32 Idx = DesiredCount; Idx < RoomLights.Num(); ++Idx)
@@ -377,7 +379,19 @@ void AABFPDungeonActor::ConfigureSingleLayer(
 
 void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
 {
-    const int32 DepthCategory = (DungeonDepth == 0) ? 0 : ((DungeonDepth < 5) ? 1 : 2);
+    /* 6-tier atmospheric dungeon progression:
+       0: DL 0      Sunlit Medieval Town
+       1: DL 1..4   Torchlit Stone Crypts
+       2: DL 5..9   Damp Mossy Catacombs
+       3: DL 10..14 Ancient Dwarven Halls
+       4: DL 15..19 Abyssal / Frostbound Caverns
+       5: DL 20+    Volcanic Depths of Angband */
+    const int32 DepthCategory =
+        (DungeonDepth <= 0)  ? 0 :
+        (DungeonDepth <= 4)  ? 1 :
+        (DungeonDepth <= 9)  ? 2 :
+        (DungeonDepth <= 14) ? 3 :
+        (DungeonDepth <= 19) ? 4 : 5;
     if (ConfiguredVisualDepthCategory == DepthCategory) return;
     ConfiguredVisualDepthCategory = DepthCategory;
 
@@ -391,49 +405,87 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     }
     if (AmbientSky)
     {
-        if (DepthCategory == 0)
+        switch (DepthCategory)
         {
-            AmbientSky->SetIntensity(1.35f);
-            AmbientSky->SetLightColor(FLinearColor(0.88f, 0.88f, 0.96f));
-            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.22f, 0.20f, 0.18f));
-        }
-        else if (DepthCategory == 1)
-        {
+        case 0: /* Sunlit Town */
+            AmbientSky->SetIntensity(1.38f);
+            AmbientSky->SetLightColor(FLinearColor(0.90f, 0.90f, 0.98f));
+            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.24f, 0.22f, 0.19f));
+            break;
+        case 1: /* Stone Crypts (DL 1-4) */
+            AmbientSky->SetIntensity(0.25f);
+            AmbientSky->SetLightColor(FLinearColor(0.54f, 0.62f, 0.80f));
+            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.012f, 0.014f, 0.020f));
+            break;
+        case 2: /* Damp Mossy Catacombs (DL 5-9) */
+            AmbientSky->SetIntensity(0.22f);
+            AmbientSky->SetLightColor(FLinearColor(0.36f, 0.66f, 0.56f));
+            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.008f, 0.018f, 0.014f));
+            break;
+        case 3: /* Ancient Dwarven Halls (DL 10-14) */
             AmbientSky->SetIntensity(0.24f);
-            AmbientSky->SetLightColor(FLinearColor(0.55f, 0.62f, 0.78f));
-            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.012f, 0.014f, 0.018f));
-        }
-        else
-        {
-            AmbientSky->SetIntensity(0.18f);
-            AmbientSky->SetLightColor(FLinearColor(0.75f, 0.45f, 0.36f));
-            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.015f, 0.008f, 0.008f));
+            AmbientSky->SetLightColor(FLinearColor(0.80f, 0.60f, 0.34f));
+            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.018f, 0.013f, 0.007f));
+            break;
+        case 4: /* Abyssal Caverns (DL 15-19) */
+            AmbientSky->SetIntensity(0.20f);
+            AmbientSky->SetLightColor(FLinearColor(0.38f, 0.62f, 0.94f));
+            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.008f, 0.014f, 0.024f));
+            break;
+        default: /* Volcanic Depths (DL 20+) */
+            AmbientSky->SetIntensity(0.20f);
+            AmbientSky->SetLightColor(FLinearColor(0.88f, 0.34f, 0.22f));
+            AmbientSky->SetLowerHemisphereColor(FLinearColor(0.024f, 0.008f, 0.006f));
+            break;
         }
     }
     if (DungeonFog)
     {
-        if (DepthCategory == 0)
+        switch (DepthCategory)
         {
-            DungeonFog->SetFogDensity(0.0014f);
-            DungeonFog->StartDistance = 450.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.28f, 0.26f, 0.24f));
-        }
-        else if (DepthCategory == 1)
-        {
+        case 0:
+            DungeonFog->SetFogDensity(0.0009f);
+            DungeonFog->StartDistance = 650.0f;
+            DungeonFog->SetFogInscatteringColor(FLinearColor(0.32f, 0.30f, 0.28f));
+            break;
+        case 1:
+            DungeonFog->SetFogDensity(0.0044f);
+            DungeonFog->StartDistance = 300.0f;
+            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0020f, 0.0026f, 0.0044f));
+            break;
+        case 2:
+            DungeonFog->SetFogDensity(0.0049f);
+            DungeonFog->StartDistance = 270.0f;
+            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0018f, 0.0046f, 0.0038f));
+            break;
+        case 3:
             DungeonFog->SetFogDensity(0.0046f);
-            DungeonFog->StartDistance = 280.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.002f, 0.0025f, 0.004f));
-        }
-        else
-        {
+            DungeonFog->StartDistance = 290.0f;
+            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0046f, 0.0034f, 0.0018f));
+            break;
+        case 4:
             DungeonFog->SetFogDensity(0.0052f);
             DungeonFog->StartDistance = 260.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.004f, 0.002f, 0.0025f));
+            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0018f, 0.0036f, 0.0068f));
+            break;
+        default:
+            DungeonFog->SetFogDensity(0.0058f);
+            DungeonFog->StartDistance = 240.0f;
+            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0066f, 0.0020f, 0.0016f));
+            break;
         }
+    }
+    switch (DepthCategory)
+    {
+    case 2:  ActiveBiomeTorchColor = FLinearColor(0.88f, 0.72f, 0.32f); break;
+    case 3:  ActiveBiomeTorchColor = FLinearColor(1.00f, 0.72f, 0.26f); break;
+    case 4:  ActiveBiomeTorchColor = FLinearColor(0.66f, 0.84f, 1.00f); break;
+    case 5:  ActiveBiomeTorchColor = FLinearColor(1.00f, 0.42f, 0.14f); break;
+    default: ActiveBiomeTorchColor = VisualCatalog ? VisualCatalog->RoomTorchColor : FLinearColor(1.0f, 0.64f, 0.28f); break;
     }
     if (AtmospherePostProcess)
     {
-        AtmospherePostProcess->Settings.AutoExposureMinBrightness = (DepthCategory == 0) ? 0.45f : 0.80f;
+        AtmospherePostProcess->Settings.AutoExposureMinBrightness = (DepthCategory == 0) ? 0.45f : 0.78f;
     }
 
     if (!VisualCatalog) return;
@@ -442,9 +494,16 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     const FABFPTerrainVisualSet& TerrainSet = VisualCatalog->GetTerrainSetForDepth(DungeonDepth);
     UMaterialInterface* RememberedMat = TerrainSet.RememberedMaterialOverride ?
         TerrainSet.RememberedMaterialOverride.Get() : FallbackMemoryWallMat.Get();
-    const FLinearColor RememberedTint = (DepthCategory == 0)
-        ? FLinearColor(0.42f, 0.44f, 0.50f, 1.0f)
-        : FLinearColor(0.26f, 0.28f, 0.34f, 1.0f);
+    FLinearColor RememberedTint(0.26f, 0.28f, 0.34f, 1.0f);
+    switch (DepthCategory)
+    {
+    case 0:  RememberedTint = FLinearColor(0.42f, 0.44f, 0.50f, 1.0f); break;
+    case 2:  RememberedTint = FLinearColor(0.22f, 0.30f, 0.28f, 1.0f); break;
+    case 3:  RememberedTint = FLinearColor(0.32f, 0.28f, 0.22f, 1.0f); break;
+    case 4:  RememberedTint = FLinearColor(0.22f, 0.28f, 0.38f, 1.0f); break;
+    case 5:  RememberedTint = FLinearColor(0.34f, 0.22f, 0.20f, 1.0f); break;
+    default: break;
+    }
 
     ConfigureMeshPool(CustomFloorPools, TerrainSet.FloorVariants, nullptr, false, TEXT("CustomFloor"));
     ConfigureMeshPool(CustomRememberedFloorPools, TerrainSet.FloorVariants, RememberedMat, false, TEXT("CustomMemFloor"), &RememberedTint);
@@ -515,11 +574,12 @@ void AABFPDungeonActor::UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
     TMap<UInstancedStaticMeshComponent*, TArray<FTransform>>& PendingBatches)
 {
     const bool bEnableTorches = !VisualCatalog || VisualCatalog->bSpawnLitRoomTorches;
-    const int32 DesiredLights = bEnableTorches ?
+    const int32 MaxTorches = bEnableTorches ?
         (VisualCatalog ? VisualCatalog->MaxDynamicRoomLights : 6) : 0;
+    const int32 DesiredLights = MaxTorches + 2; /* +2 reserved for visible stairwell beacons */
     EnsureRoomLightPool(DesiredLights);
 
-    if (!bEnableTorches || DesiredLights <= 0 || Snapshot.DungeonDepth == 0)
+    if (DesiredLights <= 0 || Snapshot.DungeonDepth == 0)
     {
         for (TObjectPtr<UPointLightComponent>& Light : RoomLights)
         {
@@ -531,8 +591,10 @@ void AABFPDungeonActor::UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
     const FABFPTerrainVisualSet* TerrainSet = VisualCatalog ?
         &VisualCatalog->GetTerrainSetForDepth(Snapshot.DungeonDepth) : nullptr;
     const bool bHasCustomTorchMesh = TerrainSet && TerrainSet->WallTorchProp.IsValid();
-    const FLinearColor DesiredColor = VisualCatalog ? VisualCatalog->RoomTorchColor : FLinearColor(1.0f, 0.62f, 0.28f);
+    const bool bHasSculptedFlame = VisualCatalog && VisualCatalog->TorchFlameMesh != nullptr;
+    const FLinearColor DesiredColor = ActiveBiomeTorchColor;
     const float DesiredRadius = VisualCatalog ? VisualCatalog->RoomTorchRadius : 1600.0f;
+    const float TorchIntensity = VisualCatalog ? FMath::Clamp(VisualCatalog->RoomTorchIntensity, 0.5f, 25.0f) : 5.5f;
 
     TArray<FIntPoint> PlacedCoords;
     int32 LightIndex = 0;
@@ -544,7 +606,7 @@ void AABFPDungeonActor::UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
 
     for (const FABFPCell& Cell : Snapshot.Cells)
     {
-        if (LightIndex >= RoomLights.Num()) break;
+        if (LightIndex >= MaxTorches || LightIndex >= RoomLights.Num()) break;
         if (!Cell.bVisible || !Cell.bLit) continue;
         if (Cell.Terrain != EABFPTerrain::Floor && Cell.Terrain != EABFPTerrain::DoorOpen) continue;
 
@@ -583,7 +645,7 @@ void AABFPDungeonActor::UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
 
         if (UPointLightComponent* Light = RoomLights[LightIndex])
         {
-            const FVector TargetLoc = Tile + SconceOffset - FVector(WallDir.X * 26.0f, WallDir.Y * 26.0f, -8.0f);
+            const FVector TargetLoc = Tile + SconceOffset - FVector(WallDir.X * 28.0f, WallDir.Y * 28.0f, -14.0f);
             if (!Light->GetComponentLocation().Equals(TargetLoc, 1.0f))
             {
                 Light->SetWorldLocation(TargetLoc);
@@ -595,6 +657,10 @@ void AABFPDungeonActor::UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
             if (FMath::Abs(Light->AttenuationRadius - DesiredRadius) > 1.0f)
             {
                 Light->SetAttenuationRadius(DesiredRadius);
+            }
+            if (RoomLightBaseIntensities.IsValidIndex(LightIndex))
+            {
+                RoomLightBaseIntensities[LightIndex] = TorchIntensity;
             }
             if (!Light->IsVisible())
             {
@@ -615,12 +681,57 @@ void AABFPDungeonActor::UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
         if (TorchFlames)
         {
             const FVector FlamePos = Tile + SconceOffset -
-                FVector(WallDir.X * 16.0f, WallDir.Y * 16.0f, -26.0f);
-            PendingBatches.FindOrAdd(TorchFlames).Add(FTransform(FRotator::ZeroRotator, FlamePos, FVector(0.14f, 0.14f, 0.22f)));
+                FVector(WallDir.X * 22.0f, WallDir.Y * 22.0f, -22.0f);
+            const FVector FlameScale = bHasSculptedFlame
+                ? FVector(0.85f, 0.85f, 1.05f)
+                : FVector(0.16f, 0.16f, 0.24f);
+            PendingBatches.FindOrAdd(TorchFlames).Add(FTransform(SconceRot, FlamePos, FlameScale));
         }
 
         PlacedCoords.Add(FIntPoint(Cell.X, Cell.Y));
         ++LightIndex;
+    }
+
+    /* Atmospheric stairwell beacons: eerie cyan glow rising from Stairs Down, warm daylight shaft on Stairs Up */
+    int32 StairLightsPlaced = 0;
+    for (const FABFPCell& Cell : Snapshot.Cells)
+    {
+        if (StairLightsPlaced >= 2 || LightIndex >= RoomLights.Num()) break;
+        if (!Cell.bVisible) continue;
+        if (Cell.Terrain != EABFPTerrain::StairsDown && Cell.Terrain != EABFPTerrain::StairsUp) continue;
+
+        if (UPointLightComponent* Light = RoomLights[LightIndex])
+        {
+            const bool bDown = (Cell.Terrain == EABFPTerrain::StairsDown);
+            const FVector BeaconLoc = GridToWorld(Cell.X, Cell.Y) + FVector(0.0f, 0.0f, bDown ? 75.0f : 225.0f);
+            const FLinearColor BeaconCol = bDown
+                ? FLinearColor(0.24f, 0.72f, 1.0f)
+                : FLinearColor(1.0f, 0.90f, 0.68f);
+            const float BeaconIntensity = bDown ? 4.8f : 5.4f;
+            if (!Light->GetComponentLocation().Equals(BeaconLoc, 1.0f))
+            {
+                Light->SetWorldLocation(BeaconLoc);
+            }
+            if (!Light->GetLightColor().Equals(BeaconCol, 0.004f))
+            {
+                Light->SetLightColor(BeaconCol);
+            }
+            if (FMath::Abs(Light->AttenuationRadius - 950.0f) > 1.0f)
+            {
+                Light->SetAttenuationRadius(950.0f);
+            }
+            if (RoomLightBaseIntensities.IsValidIndex(LightIndex))
+            {
+                RoomLightBaseIntensities[LightIndex] = BeaconIntensity;
+            }
+            Light->SetIntensity(BeaconIntensity);
+            if (!Light->IsVisible())
+            {
+                Light->SetVisibility(true);
+            }
+            ++LightIndex;
+            ++StairLightsPlaced;
+        }
     }
 
     for (int32 Idx = LightIndex; Idx < RoomLights.Num(); ++Idx)
@@ -676,7 +787,7 @@ void AABFPDungeonActor::EnsureProjectilePool(int32 PoolSize)
 
 void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
 {
-    EnsureProjectilePool(6);
+    EnsureProjectilePool(10);
     if (ActiveProjectiles.IsEmpty()) return;
 
     FABFPActiveProjectile* Chosen = nullptr;
@@ -690,7 +801,7 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
     }
     if (!Chosen)
     {
-        /* Recycle the oldest active slot if all 6 are busy. */
+        /* Recycle the oldest active slot if all 10 are busy. */
         Chosen = &ActiveProjectiles[0];
         for (FABFPActiveProjectile& Slot : ActiveProjectiles)
         {
@@ -702,16 +813,23 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
     const bool bIsPhysicalMissile = (Event.Value == 0);
     const int32 ProjIdx = bIsExplosion ? (Event.Value - 1000) : (bIsPhysicalMissile ? -1 : (Event.Value - 1));
 
-    /* Map Angband list-elements.h indices to vivid elemental colors. */
+    /* Full Angband 4.2.6 list-elements.h elemental VFX color palette */
     FLinearColor Color(0.55f, 0.72f, 1.0f);
-    if (bIsPhysicalMissile || ProjIdx == 24) Color = FLinearColor(1.0f, 0.84f, 0.45f);
-    else if (ProjIdx == 0 || ProjIdx == 4) Color = FLinearColor(0.22f, 0.95f, 0.30f);
-    else if (ProjIdx == 1) Color = FLinearColor(0.95f, 0.96f, 0.35f);
-    else if (ProjIdx == 2 || ProjIdx == 19 || ProjIdx == 20) Color = FLinearColor(1.0f, 0.36f, 0.08f);
-    else if (ProjIdx == 3 || ProjIdx == 13 || ProjIdx == 14) Color = FLinearColor(0.32f, 0.86f, 1.0f);
-    else if (ProjIdx == 5 || ProjIdx == 23) Color = FLinearColor(1.0f, 0.92f, 0.50f);
-    else if (ProjIdx == 6 || ProjIdx == 10) Color = FLinearColor(0.52f, 0.16f, 0.72f);
-    else if (ProjIdx == 21 || ProjIdx == 22) Color = FLinearColor(0.42f, 0.58f, 1.0f);
+    if (bIsPhysicalMissile || ProjIdx == 24)               Color = FLinearColor(1.00f, 0.86f, 0.46f); /* Arrow / Physical */
+    else if (ProjIdx == 0)                                 Color = FLinearColor(0.58f, 0.98f, 0.18f); /* Acid */
+    else if (ProjIdx == 1)                                 Color = FLinearColor(0.74f, 0.92f, 1.00f); /* Lightning */
+    else if (ProjIdx == 2 || ProjIdx == 19 || ProjIdx == 20) Color = FLinearColor(1.00f, 0.36f, 0.08f); /* Fire / Plasma / Meteor */
+    else if (ProjIdx == 3 || ProjIdx == 13 || ProjIdx == 14) Color = FLinearColor(0.32f, 0.88f, 1.00f); /* Cold / Water / Ice */
+    else if (ProjIdx == 4)                                 Color = FLinearColor(0.18f, 0.88f, 0.28f); /* Poison */
+    else if (ProjIdx == 5 || ProjIdx == 23)                Color = FLinearColor(1.00f, 0.94f, 0.56f); /* Light / Holy Orb */
+    else if (ProjIdx == 6 || ProjIdx == 10)                Color = FLinearColor(0.46f, 0.16f, 0.76f); /* Dark / Nether */
+    else if (ProjIdx == 7)                                 Color = FLinearColor(0.98f, 0.84f, 0.34f); /* Sound */
+    else if (ProjIdx == 8)                                 Color = FLinearColor(0.84f, 0.62f, 0.38f); /* Shards */
+    else if (ProjIdx == 9 || ProjIdx == 11)                Color = FLinearColor(0.96f, 0.24f, 0.84f); /* Nexus / Chaos */
+    else if (ProjIdx == 12)                                Color = FLinearColor(0.68f, 0.42f, 0.96f); /* Disenchant */
+    else if (ProjIdx == 15 || ProjIdx == 16 || ProjIdx == 17) Color = FLinearColor(0.74f, 0.78f, 0.88f); /* Gravity / Inertia / Force */
+    else if (ProjIdx == 18)                                Color = FLinearColor(0.42f, 0.96f, 0.86f); /* Time */
+    else if (ProjIdx == 21 || ProjIdx == 22)               Color = FLinearColor(0.46f, 0.58f, 1.00f); /* Missile / Mana */
 
     const FVector StartPos = GridToWorld(Event.FromX, Event.FromY) + FVector(0.0f, 0.0f, 145.0f);
     const FVector EndPos = GridToWorld(Event.ToX, Event.ToY) + FVector(0.0f, 0.0f, 128.0f);
@@ -722,8 +840,8 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
     const FVector BaseScale = bIsExplosion
         ? (bHasCustomSpell ? FVector(1.55f, 1.55f, 1.55f) : FVector(0.55f, 0.55f, 0.55f))
         : (bIsPhysicalMissile
-            ? (bHasCustomArrow ? FVector(1.15f, 1.15f, 1.15f) : FVector(0.75f, 0.07f, 0.07f))
-            : (bHasCustomSpell ? FVector(0.95f, 0.95f, 0.95f) : FVector(0.32f, 0.24f, 0.24f)));
+            ? (bHasCustomArrow ? FVector(1.15f, 1.15f, 1.15f) : FVector(0.82f, 0.07f, 0.07f))
+            : (bHasCustomSpell ? FVector(1.32f, 0.88f, 0.88f) : FVector(0.52f, 0.22f, 0.22f)));
 
     if (Chosen->Mesh)
     {
@@ -746,8 +864,8 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
     if (Chosen->Light)
     {
         Chosen->Light->SetLightColor(Color);
-        Chosen->Light->SetIntensity(bIsExplosion ? 14.0f : (bIsPhysicalMissile ? 3.5f : 8.5f));
-        const float DesiredRad = bIsExplosion ? 1200.0f : 650.0f;
+        Chosen->Light->SetIntensity(bIsExplosion ? 15.0f : (bIsPhysicalMissile ? 3.5f : 9.0f));
+        const float DesiredRad = bIsExplosion ? 1250.0f : 680.0f;
         if (FMath::Abs(Chosen->Light->AttenuationRadius - DesiredRad) > 1.0f)
         {
             Chosen->Light->SetAttenuationRadius(DesiredRad);
@@ -760,8 +878,68 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
     Chosen->EndPos = EndPos;
     Chosen->BaseScale = BaseScale;
     Chosen->Elapsed = 0.0f;
-    Chosen->Duration = bIsExplosion ? 0.34f : FMath::Clamp(Delta.Size() / 4200.0f, 0.14f, 0.32f);
+    Chosen->Duration = bIsExplosion ? 0.36f : FMath::Clamp(Delta.Size() / 4200.0f, 0.14f, 0.32f);
     Chosen->bIsExplosion = bIsExplosion;
+    Chosen->bActive = true;
+}
+
+void AABFPDungeonActor::SpawnImpactFlash(const FVector& WorldPos, const FLinearColor& Color,
+    float MaxRadiusScale, float Duration, float LightIntensity)
+{
+    EnsureProjectilePool(10);
+    if (ActiveProjectiles.IsEmpty()) return;
+
+    FABFPActiveProjectile* Chosen = nullptr;
+    for (FABFPActiveProjectile& Slot : ActiveProjectiles)
+    {
+        if (!Slot.bActive)
+        {
+            Chosen = &Slot;
+            break;
+        }
+    }
+    if (!Chosen)
+    {
+        Chosen = &ActiveProjectiles[0];
+        for (FABFPActiveProjectile& Slot : ActiveProjectiles)
+        {
+            if (Slot.Elapsed > Chosen->Elapsed) Chosen = &Slot;
+        }
+    }
+
+    const FVector BaseScale(MaxRadiusScale * 0.32f);
+    if (Chosen->Mesh)
+    {
+        UStaticMesh* FlashMesh = (VisualCatalog && VisualCatalog->ProjectileSpellMesh)
+            ? VisualCatalog->ProjectileSpellMesh.Get() : FallbackSphereMesh.Get();
+        if (FlashMesh && Chosen->Mesh->GetStaticMesh() != FlashMesh)
+        {
+            Chosen->Mesh->SetStaticMesh(FlashMesh);
+        }
+        Chosen->Mesh->SetWorldLocation(WorldPos);
+        Chosen->Mesh->SetWorldRotation(FRotator::ZeroRotator);
+        Chosen->Mesh->SetWorldScale3D(BaseScale);
+        Chosen->Mesh->SetVisibility(true);
+    }
+    if (Chosen->Material)
+    {
+        Chosen->Material->SetVectorParameterValue(TEXT("Color"), Color);
+    }
+    if (Chosen->Light)
+    {
+        Chosen->Light->SetLightColor(Color);
+        Chosen->Light->SetIntensity(LightIntensity);
+        Chosen->Light->SetAttenuationRadius(750.0f);
+        Chosen->Light->SetWorldLocation(WorldPos);
+        Chosen->Light->SetVisibility(true);
+    }
+
+    Chosen->StartPos = WorldPos;
+    Chosen->EndPos = WorldPos;
+    Chosen->BaseScale = BaseScale;
+    Chosen->Elapsed = 0.0f;
+    Chosen->Duration = FMath::Max(0.10f, Duration);
+    Chosen->bIsExplosion = true;
     Chosen->bActive = true;
 }
 
@@ -811,11 +989,13 @@ void AABFPDungeonActor::Tick(float DeltaSeconds)
     if (FlickerUpdateAccum < 0.066f) return;
     FlickerUpdateAccum = 0.0f;
 
-    const float BaseIntensity = VisualCatalog ? FMath::Clamp(VisualCatalog->RoomTorchIntensity, 0.5f, 25.0f) : 5.5f;
+    const float DefaultBaseIntensity = VisualCatalog ? FMath::Clamp(VisualCatalog->RoomTorchIntensity, 0.5f, 25.0f) : 5.5f;
     for (int32 Idx = 0; Idx < RoomLights.Num(); ++Idx)
     {
         UPointLightComponent* Light = RoomLights[Idx];
         if (!Light || !Light->IsVisible()) continue;
+        const float BaseIntensity = RoomLightBaseIntensities.IsValidIndex(Idx)
+            ? RoomLightBaseIntensities[Idx] : DefaultBaseIntensity;
         const float Phase = RoomLightPhases.IsValidIndex(Idx) ? RoomLightPhases[Idx] : 0.0f;
         const float Flicker = 1.0f +
             FMath::Sin(FlickerElapsed * 7.3f + Phase) * 0.06f +
@@ -1695,7 +1875,11 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             if (TObjectPtr<AActor>* Target = SpawnedEntities.Find(Event.TargetId))
             {
                 if (AABFPCreatureActor* Creature = Cast<AABFPCreatureActor>(Target->Get()))
+                {
                     Creature->PlayHitReaction(Event.Value);
+                    const FVector HitPos = Creature->GetActorLocation() + FVector(0.0f, 0.0f, 110.0f);
+                    SpawnImpactFlash(HitPos, FLinearColor(1.0f, 0.72f, 0.24f), 0.75f, 0.16f, 8.5f);
+                }
             }
         }
         else if (Event.Type == EABFPEventType::Attack && Event.SubjectId != 1)
@@ -1711,7 +1895,11 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             if (TObjectPtr<AActor>* Target = SpawnedEntities.Find(Event.SubjectId))
             {
                 if (AABFPCreatureActor* Creature = Cast<AABFPCreatureActor>(Target->Get()))
+                {
+                    const FVector DeathPos = Creature->GetActorLocation() + FVector(0.0f, 0.0f, 95.0f);
+                    SpawnImpactFlash(DeathPos, FLinearColor(1.0f, 0.34f, 0.14f), 1.45f, 0.32f, 13.0f);
                     Creature->PlayDeathReaction();
+                }
                 SpawnedEntities.Remove(Event.SubjectId);
                 LastMonsterGrids.Remove(Event.SubjectId);
                 LastMonsterFacings.Remove(Event.SubjectId);

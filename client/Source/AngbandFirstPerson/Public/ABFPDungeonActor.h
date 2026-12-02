@@ -93,6 +93,8 @@ private:
     void EnsureRoomLightPool(int32 DesiredCount);
     void EnsureProjectilePool(int32 PoolSize);
     void SpawnProjectileEffect(const FABFPEvent& Event);
+    void SpawnImpactFlash(const FVector& WorldPos, const FLinearColor& Color,
+        float MaxRadiusScale, float Duration, float LightIntensity = 10.0f);
     void TickActiveProjectiles(float DeltaSeconds);
 
     UPROPERTY() TObjectPtr<USceneComponent> SceneRoot;
@@ -138,6 +140,8 @@ private:
     UPROPERTY() TObjectPtr<UPostProcessComponent> AtmospherePostProcess;
     UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RoomLights;
     UPROPERTY(Transient) TArray<float> RoomLightPhases;
+    TArray<float> RoomLightBaseIntensities;
+    FLinearColor ActiveBiomeTorchColor = FLinearColor(1.0f, 0.62f, 0.28f);
 
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> FallbackCubeMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> FallbackSphereMesh;
