@@ -17,6 +17,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UTexture2D;
 class UABFPVisualCatalog;
 struct FABFPMeshVariant;
 
@@ -87,6 +88,11 @@ private:
         UMaterialInterface* FallbackMat,
         UMaterialInterface* OverrideMat);
     void ApplyTerrainVisualsForDepth(int32 DungeonDepth);
+    void EnsureLightFieldTexture();
+    UMaterialInterface* WrapLightFieldMaterial(UMaterialInterface* BaseMat);
+    void SyncLightFieldMaterialParams();
+    void UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
+        const TMap<FIntPoint, const FABFPCell*>& CellMap);
     void UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
         const TMap<FIntPoint, const FABFPCell*>& CellMap,
         TMap<UInstancedStaticMeshComponent*, TArray<FTransform>>& PendingBatches);
@@ -122,6 +128,15 @@ private:
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DarknessBridgeCeilings;
 
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> DynamicPoolMaterials;
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> LightFieldTexture;
+    UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> LightFieldMaterials;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DarknessShroudDynamicMat;
+    TMap<const UMaterialInterface*, UMaterialInstanceDynamic*> LightFieldMidLookup;
+    FLinearColor ActiveBiomeShadowTint = FLinearColor(0.76f, 0.86f, 1.15f, 1.0f);
+    FLinearColor ActiveBiomeFogColor = FLinearColor(0.0020f, 0.0026f, 0.0044f, 1.0f);
+    int32 LightFieldOriginX = 0;
+    int32 LightFieldOriginY = 0;
+    bool bLightFieldShaderActive = false;
 
     UPROPERTY(Transient) TArray<FABFPMeshPoolEntry> CustomFloorPools;
     UPROPERTY(Transient) TArray<FABFPMeshPoolEntry> CustomRememberedFloorPools;

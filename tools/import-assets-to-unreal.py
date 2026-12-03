@@ -17,6 +17,7 @@ import json
 import os
 import struct
 import traceback
+import zlib
 from pathlib import Path
 
 import unreal
@@ -144,7 +145,183 @@ def connect_rgb_to_property(mel, from_node, mat_prop, label=""):
     return False
 
 
-def build_pbr_material(mat_name: str, tex_dir: Path, unreal_tex_folder: str, unreal_mat_folder: str, uv_tiling: float = 2.0):
+def write_solid_rgba_png(path: Path, width: int, height: int, rgba=(255, 255, 255, 255)) -> None:
+    """Write a minimal valid RGBA8 PNG using stdlib zlib (zero external dependencies)."""
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    raw_rows = b"".join(b"\x00" + bytes(rgba) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw_rows, 9))
+        + _chunk(b"IEND", b"")
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png_bytes)
+
+
+def ensure_default_lightfield_texture(raw_root: Path):
+    """Create and import a tiny 4x4 linear white mask texture used as the default parameter value
+    for ABFP_LightField on dungeon materials so SM5/TC_Masks validation succeeds cleanly."""
+    tex_folder = "/Game/Assets/Materials/Textures"
+    tex_name = "T_ABFP_DefaultLightField"
+    png_path = raw_root / "terrain" / "_abfp_default_lightfield.png"
+    try:
+        write_solid_rgba_png(png_path, 4, 4, (255, 255, 255, 255))
+        paths = import_asset(png_path, tex_folder, asset_name=tex_name)
+        tex = find_asset_in_paths_or_folder(paths, tex_folder, unreal.Texture2D, tex_name)
+        if isinstance(tex, unreal.Texture2D):
+            tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+            tex.set_editor_property("srgb", False)
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+            return tex
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] Could not create {tex_name}: {exc}")
+    return None
+
+
+def wire_world_light_field(
+    mel,
+    mat,
+    color_node,
+    color_pin: str,
+    default_lf_tex,
+    label: str = "",
+    wire_specular: bool = True,
+) -> bool:
+    """Modulate a dungeon/terrain material's BaseColor (and optionally Specular) using the
+    runtime 64x64 bilinear world-space light/visibility field (ABFP_LightField) driven by
+    ABFPDungeonActor. Keeps materials 100% Opaque (bright-green Shader Complexity) and defaults
+    ABFP_UseLightField=0.0 so asset thumbnails stay full-bright."""
+    if not default_lf_tex or not color_node:
+        return False
+    try:
+        use_lf = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, 120, -620)
+        use_lf.set_editor_property("parameter_name", "ABFP_UseLightField")
+        use_lf.set_editor_property("default_value", 0.0)
+
+        bounds_p = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -780, -760)
+        bounds_p.set_editor_property("parameter_name", "ABFP_LightBounds")
+        bounds_p.set_editor_property("default_value", unreal.LinearColor(0.0, 0.0, 1.0 / 12800.0, 1.0))
+
+        shadow_tint = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -260, -820)
+        shadow_tint.set_editor_property("parameter_name", "ABFP_ShadowTint")
+        shadow_tint.set_editor_property("default_value", unreal.LinearColor(0.76, 0.86, 1.15, 1.0))
+
+        world_pos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -780, -960)
+        wp_xy = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -580, -960)
+        wp_xy.set_editor_property("r", True)
+        wp_xy.set_editor_property("g", True)
+        wp_xy.set_editor_property("b", False)
+        wp_xy.set_editor_property("a", False)
+        connect_single_input(mel, world_pos, "", wp_xy)
+
+        origin_uv = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -580, -820)
+        origin_uv.set_editor_property("r", True)
+        origin_uv.set_editor_property("g", True)
+        origin_uv.set_editor_property("b", False)
+        origin_uv.set_editor_property("a", False)
+        connect_single_input(mel, bounds_p, "", origin_uv)
+
+        uv_scale = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -580, -700)
+        uv_scale.set_editor_property("r", False)
+        uv_scale.set_editor_property("g", False)
+        uv_scale.set_editor_property("b", True)
+        uv_scale.set_editor_property("a", False)
+        connect_single_input(mel, bounds_p, "", uv_scale)
+
+        wp_scaled = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, -900)
+        mel.connect_material_expressions(wp_xy, "", wp_scaled, "A")
+        mel.connect_material_expressions(uv_scale, "", wp_scaled, "B")
+
+        lf_uv = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -240, -900)
+        mel.connect_material_expressions(wp_scaled, "", lf_uv, "A")
+        mel.connect_material_expressions(origin_uv, "", lf_uv, "B")
+
+        lf_sample = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -60, -900)
+        lf_sample.set_editor_property("parameter_name", "ABFP_LightField")
+        lf_sample.texture = default_lf_tex
+        lf_sample.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+        connect_uv_to_sampler(mel, lf_uv, lf_sample)
+
+        # Smooth nonlinear toe: LightMul = L * (0.22 + 0.78 * L)
+        c_slope = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, 120, -980)
+        c_slope.set_editor_property("r", 0.78)
+        c_bias = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, 240, -980)
+        c_bias.set_editor_property("r", 0.22)
+
+        l_scaled = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 240, -900)
+        mel.connect_material_expressions(lf_sample, "R", l_scaled, "A")
+        mel.connect_material_expressions(c_slope, "", l_scaled, "B")
+
+        l_term = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, 360, -900)
+        mel.connect_material_expressions(l_scaled, "", l_term, "A")
+        mel.connect_material_expressions(c_bias, "", l_term, "B")
+
+        light_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 480, -900)
+        mel.connect_material_expressions(lf_sample, "R", light_mul, "A")
+        mel.connect_material_expressions(l_term, "", light_mul, "B")
+
+        white_c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, 120, -760)
+        white_c.set_editor_property("constant", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+
+        tint_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 320, -760)
+        mel.connect_material_expressions(shadow_tint, "", tint_lerp, "A")
+        mel.connect_material_expressions(white_c, "", tint_lerp, "B")
+        mel.connect_material_expressions(lf_sample, "G", tint_lerp, "Alpha")
+
+        field_rgb = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 600, -780)
+        mel.connect_material_expressions(tint_lerp, "", field_rgb, "A")
+        mel.connect_material_expressions(light_mul, "", field_rgb, "B")
+
+        gated_mul = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 740, -640)
+        mel.connect_material_expressions(white_c, "", gated_mul, "A")
+        mel.connect_material_expressions(field_rgb, "", gated_mul, "B")
+        mel.connect_material_expressions(use_lf, "", gated_mul, "Alpha")
+
+        final_base = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 880, -320)
+        if not (
+            mel.connect_material_expressions(color_node, color_pin, final_base, "A")
+            and mel.connect_material_expressions(gated_mul, "", final_base, "B")
+            and mel.connect_material_property(final_base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        ):
+            return False
+
+        if wire_specular:
+            spec_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, 120, -500)
+            spec_k.set_editor_property("r", 1.6)
+            spec_r = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 260, -500)
+            mel.connect_material_expressions(lf_sample, "R", spec_r, "A")
+            mel.connect_material_expressions(spec_k, "", spec_r, "B")
+            spec_sat = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, 400, -500)
+            connect_single_input(mel, spec_r, "", spec_sat)
+            spec_half = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, 400, -420)
+            spec_half.set_editor_property("r", 0.5)
+            spec_scaled = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 560, -480)
+            mel.connect_material_expressions(spec_sat, "", spec_scaled, "A")
+            mel.connect_material_expressions(spec_half, "", spec_scaled, "B")
+            final_spec = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 720, -460)
+            mel.connect_material_expressions(spec_half, "", final_spec, "A")
+            mel.connect_material_expressions(spec_scaled, "", final_spec, "B")
+            mel.connect_material_expressions(use_lf, "", final_spec, "Alpha")
+            mel.connect_material_property(final_spec, "", unreal.MaterialProperty.MP_SPECULAR)
+
+        return True
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] World light-field node fallback on {label}: {exc}")
+        return False
+
+
+def build_pbr_material(
+    mat_name: str,
+    tex_dir: Path,
+    unreal_tex_folder: str,
+    unreal_mat_folder: str,
+    uv_tiling: float = 2.0,
+    default_lf_tex=None,
+):
     """Import Poly Haven 2K Diffuse, DirectX Normal, and ARM maps and wire a UE PBR Material."""
     diff_file = next(tex_dir.glob("*_diff_*"), None)
     nor_file = next(tex_dir.glob("*_nor_dx_*"), None)
@@ -199,7 +376,7 @@ def build_pbr_material(mat_name: str, tex_dir: Path, unreal_tex_folder: str, unr
         node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -420, -240)
         node.texture = diff_tex
         connect_uv_to_sampler(mel, uv_node, node)
-        wired_tint = False
+        base_color_expr = node
         try:
             tint_param = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -420, -440)
             tint_param.set_editor_property("parameter_name", "Tint")
@@ -208,13 +385,17 @@ def build_pbr_material(mat_name: str, tex_dir: Path, unreal_tex_folder: str, unr
             if (
                 mel.connect_material_expressions(node, "", mul_node, "A")
                 and mel.connect_material_expressions(tint_param, "", mul_node, "B")
-                and mel.connect_material_property(mul_node, "", unreal.MaterialProperty.MP_BASE_COLOR)
             ):
-                wired_tint = True
+                base_color_expr = mul_node
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Tint node fallback on {mat_name}: {exc}")
-        if not wired_tint:
-            connect_rgb_to_property(mel, node, unreal.MaterialProperty.MP_BASE_COLOR, f"{mat_name}.BaseColor")
+
+        if not wire_world_light_field(mel, mat, base_color_expr, "", default_lf_tex, label=mat_name, wire_specular=True):
+            if base_color_expr is not node:
+                if not mel.connect_material_property(base_color_expr, "", unreal.MaterialProperty.MP_BASE_COLOR):
+                    connect_rgb_to_property(mel, node, unreal.MaterialProperty.MP_BASE_COLOR, f"{mat_name}.BaseColor")
+            else:
+                connect_rgb_to_property(mel, node, unreal.MaterialProperty.MP_BASE_COLOR, f"{mat_name}.BaseColor")
 
     if nor_tex:
         node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -420, 40)
@@ -237,7 +418,12 @@ def build_pbr_material(mat_name: str, tex_dir: Path, unreal_tex_folder: str, unr
     return mat
 
 
-def build_forged_steel_material(tex_dir: Path, unreal_tex_folder: str, unreal_mat_folder: str):
+def build_forged_steel_material(
+    tex_dir: Path,
+    unreal_tex_folder: str,
+    unreal_mat_folder: str,
+    default_lf_tex=None,
+):
     """Build an ISM-safe 2K PBR dark forged-steel material (M_DungeonDoor_Steel) for door
     banding, hinge straps, rivets, grates, and iron ring pulls using the 2K hammered metal
     normal/ARM maps with a cool gunmetal metallic finish (Metallic=0.88, Roughness=0.28..0.56)."""
@@ -298,7 +484,8 @@ def build_forged_steel_material(tex_dir: Path, unreal_tex_folder: str, unreal_ma
         color_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -80, -260)
         mel.connect_material_expressions(steel_color, "", color_mul, "A")
         mel.connect_material_expressions(patina_lerp, "", color_mul, "B")
-        mel.connect_material_property(color_mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        if not wire_world_light_field(mel, mat, color_mul, "", default_lf_tex, label=mat_name, wire_specular=False):
+            mel.connect_material_property(color_mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
         # Crisp forged-steel roughness range (0.28 brushed highlights -> 0.56 hammered pits)
         rough_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -180, 300)
@@ -308,7 +495,8 @@ def build_forged_steel_material(tex_dir: Path, unreal_tex_folder: str, unreal_ma
         mel.connect_material_property(rough_lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
         mel.connect_material_property(arm_node, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     else:
-        mel.connect_material_property(steel_color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        if not wire_world_light_field(mel, mat, steel_color, "", default_lf_tex, label=mat_name, wire_specular=False):
+            mel.connect_material_property(steel_color, "", unreal.MaterialProperty.MP_BASE_COLOR)
         rough_c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -200, 260)
         rough_c.set_editor_property("r", 0.38)
         mel.connect_material_property(rough_c, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -350,7 +538,7 @@ def extract_glb_embedded_png(glb_path: Path, out_png: Path) -> bool:
         return False
 
 
-def build_kaykit_dungeon_material(raw_root: Path, unreal_mat_folder: str):
+def build_kaykit_dungeon_material(raw_root: Path, unreal_mat_folder: str, default_lf_tex=None):
     """Build a single ISM-safe Material using KayKit Dungeon's embedded palette texture
     so every KayKit prop (doors, pillars, torches, banners, barrels, crates, candles)
     renders with full medieval colors and zero InstancedStaticMeshes warnings."""
@@ -395,7 +583,8 @@ def build_kaykit_dungeon_material(raw_root: Path, unreal_mat_folder: str):
 
     tex_node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -420, -140)
     tex_node.texture = palette_tex
-    connect_rgb_to_property(mel, tex_node, unreal.MaterialProperty.MP_BASE_COLOR, "KayKitDungeon.BaseColor")
+    if not wire_world_light_field(mel, mat, tex_node, "", default_lf_tex, label="KayKitDungeon", wire_specular=True):
+        connect_rgb_to_property(mel, tex_node, unreal.MaterialProperty.MP_BASE_COLOR, "KayKitDungeon.BaseColor")
 
     rough_const = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 140)
     rough_const.set_editor_property("r", 0.78)
@@ -441,8 +630,9 @@ def build_remembered_material(unreal_mat_folder: str):
         rough_one.set_editor_property("r", 1.0)
         mel.connect_material_property(rough_one, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
-    col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, -100)
-    col.set_editor_property("constant", unreal.LinearColor(0.002, 0.0025, 0.004, 1.0))
+    col = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -360, -100)
+    col.set_editor_property("parameter_name", "FogColor")
+    col.set_editor_property("default_value", unreal.LinearColor(0.002, 0.0025, 0.004, 1.0))
     mel.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
     mel.recompile_material(mat)
@@ -494,7 +684,7 @@ def enable_instanced_mesh_usage_in_folder(folder_path: str) -> int:
     return len(updated_paths)
 
 
-def build_instanced_master_material(unreal_mat_folder: str):
+def build_instanced_master_material(unreal_mat_folder: str, default_lf_tex=None):
     """Build a lightweight ISM-safe master Material for glTF/KayKit terrain meshes so they
     never reference Interchange base materials that lack bUsedWithInstancedStaticMeshes."""
     if not unreal.EditorAssetLibrary.does_directory_exist(unreal_mat_folder):
@@ -521,7 +711,8 @@ def build_instanced_master_material(unreal_mat_folder: str):
         mat, unreal.MaterialExpressionTextureSampleParameter2D, -420, -140
     )
     tex_param.set_editor_property("parameter_name", "BaseColorTexture")
-    connect_rgb_to_property(mel, tex_param, unreal.MaterialProperty.MP_BASE_COLOR, "InstancedMaster.BaseColor")
+    if not wire_world_light_field(mel, mat, tex_param, "", default_lf_tex, label="InstancedMaster", wire_specular=True):
+        connect_rgb_to_property(mel, tex_param, unreal.MaterialProperty.MP_BASE_COLOR, "InstancedMaster.BaseColor")
 
     rough_const = mel.create_material_expression(
         mat, unreal.MaterialExpressionConstant, -320, 140
@@ -1508,8 +1699,9 @@ def main():
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     # 1. Build Poly Haven 2K PBR Materials + ISM-safe KayKit, Remembered & Flame materials
-    instanced_master_mat = build_instanced_master_material("/Game/Assets/Materials")
-    kaykit_dungeon_mat = build_kaykit_dungeon_material(raw_root, "/Game/Assets/Materials")
+    default_lightfield_tex = ensure_default_lightfield_texture(raw_root)
+    instanced_master_mat = build_instanced_master_material("/Game/Assets/Materials", default_lf_tex=default_lightfield_tex)
+    kaykit_dungeon_mat = build_kaykit_dungeon_material(raw_root, "/Game/Assets/Materials", default_lf_tex=default_lightfield_tex)
     remembered_mat = build_remembered_material("/Game/Assets/Materials")
     torch_flame_mat = build_torch_flame_material("/Game/Assets/Materials")
     materials_by_name = {}
@@ -1526,6 +1718,7 @@ def main():
                 f"/Game/Assets/Materials/Textures/{entry['id']}",
                 "/Game/Assets/Materials",
                 uv_tiling=float(entry.get("uv_tiling", 1.5)),
+                default_lf_tex=default_lightfield_tex,
             )
             if mat:
                 materials_by_name[mat_name] = mat
@@ -1537,6 +1730,7 @@ def main():
             raw_root / "materials" / "rusty_metal_02",
             "/Game/Assets/Materials/Textures/rusty_metal_02",
             "/Game/Assets/Materials",
+            default_lf_tex=default_lightfield_tex,
         )
         if steel_mat:
             materials_by_name["M_DungeonDoor_Steel"] = steel_mat

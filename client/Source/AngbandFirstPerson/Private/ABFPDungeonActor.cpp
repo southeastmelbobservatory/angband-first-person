@@ -12,13 +12,26 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Sound/SoundBase.h"
+#include "TextureResource.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
 {
+    constexpr int32 ABFP_LightFieldGridTiles = 32;
+    constexpr int32 ABFP_LightFieldTexSize = ABFP_LightFieldGridTiles * 2; /* 64x64: 2x2 sub-texels per tile */
+
+    bool IsOpenSightTerrain(EABFPTerrain T)
+    {
+        return T != EABFPTerrain::Unknown &&
+            T != EABFPTerrain::Wall &&
+            T != EABFPTerrain::Vein &&
+            T != EABFPTerrain::Door;
+    }
     uint32 DeterministicCellHash(int32 X, int32 Y, int32 Salt)
     {
         uint32 H = static_cast<uint32>(X) * 73856093u ^
@@ -329,10 +342,27 @@ void AABFPDungeonActor::ConfigureMeshPool(
         }
         if (ChosenMat)
         {
+            if (!DynamicTint)
+            {
+                ChosenMat = WrapLightFieldMaterial(ChosenMat);
+            }
             const int32 NumMats = FMath::Max(1, Comp->GetNumMaterials());
             for (int32 MatIdx = 0; MatIdx < NumMats; ++MatIdx)
             {
                 Comp->SetMaterial(MatIdx, ChosenMat);
+            }
+        }
+        else if (!DynamicTint)
+        {
+            const int32 NumMats = Comp->GetNumMaterials();
+            for (int32 MatIdx = 0; MatIdx < NumMats; ++MatIdx)
+            {
+                UMaterialInterface* SlotMat = Comp->GetMaterial(MatIdx);
+                UMaterialInterface* Wrapped = WrapLightFieldMaterial(SlotMat);
+                if (Wrapped && Wrapped != SlotMat)
+                {
+                    Comp->SetMaterial(MatIdx, Wrapped);
+                }
             }
         }
         Comp->RegisterComponent();
@@ -375,6 +405,469 @@ void AABFPDungeonActor::ConfigureSingleLayer(
         if (FallbackMesh) Component->SetStaticMesh(FallbackMesh);
         if (FallbackMat) Component->SetMaterial(0, FallbackMat);
     }
+
+    const int32 NumMats = Component->GetNumMaterials();
+    for (int32 MatIdx = 0; MatIdx < NumMats; ++MatIdx)
+    {
+        UMaterialInterface* SlotMat = Component->GetMaterial(MatIdx);
+        UMaterialInterface* Wrapped = WrapLightFieldMaterial(SlotMat);
+        if (Wrapped && Wrapped != SlotMat)
+        {
+            Component->SetMaterial(MatIdx, Wrapped);
+        }
+    }
+}
+
+void AABFPDungeonActor::EnsureLightFieldTexture()
+{
+    if (LightFieldTexture) return;
+
+    LightFieldTexture = UTexture2D::CreateTransient(
+        ABFP_LightFieldTexSize, ABFP_LightFieldTexSize, PF_B8G8R8A8);
+    if (!LightFieldTexture) return;
+
+    LightFieldTexture->SRGB = false;
+    LightFieldTexture->CompressionSettings = TC_Masks;
+    LightFieldTexture->Filter = TF_Bilinear;
+    LightFieldTexture->AddressX = TA_Clamp;
+    LightFieldTexture->AddressY = TA_Clamp;
+    LightFieldTexture->NeverStream = true;
+
+    if (FTexturePlatformData* PlatformData = LightFieldTexture->GetPlatformData())
+    {
+        if (PlatformData->Mips.Num() > 0)
+        {
+            FTexture2DMipMap& Mip = PlatformData->Mips[0];
+            constexpr int32 TotalPixels = ABFP_LightFieldTexSize * ABFP_LightFieldTexSize;
+            const int64 ExpectedBytes = static_cast<int64>(TotalPixels) * static_cast<int64>(sizeof(FColor));
+            if (void* Dest = Mip.BulkData.Lock(LOCK_READ_WRITE))
+            {
+                if (Mip.BulkData.GetBulkDataSize() >= ExpectedBytes)
+                {
+                    FColor* Pixels = static_cast<FColor*>(Dest);
+                    for (int32 i = 0; i < TotalPixels; ++i)
+                    {
+                        Pixels[i] = FColor(255, 255, 255, 255);
+                    }
+                }
+                Mip.BulkData.Unlock();
+            }
+        }
+    }
+    LightFieldTexture->UpdateResource();
+}
+
+UMaterialInterface* AABFPDungeonActor::WrapLightFieldMaterial(UMaterialInterface* BaseMat)
+{
+    if (!BaseMat) return nullptr;
+
+    if (UMaterialInstanceDynamic** Cached = LightFieldMidLookup.Find(BaseMat))
+    {
+        if (IsValid(*Cached))
+        {
+            return *Cached;
+        }
+    }
+
+    /* Runtime backwards-compatibility probe: only wrap materials built with the
+       world-space light-field shader parameters (ABFP_UseLightField). Legacy assets
+       before re-running setup-assets.ps1 fall back cleanly to split Remembered pools. */
+    float DummyUseLF = 0.0f;
+    if (!BaseMat->GetScalarParameterValue(
+            FHashedMaterialParameterInfo(FName(TEXT("ABFP_UseLightField"))), DummyUseLF))
+    {
+        return BaseMat;
+    }
+
+    EnsureLightFieldTexture();
+    UMaterialInstanceDynamic* DynMat = UMaterialInstanceDynamic::Create(BaseMat, this);
+    if (!DynMat) return BaseMat;
+
+    DynMat->SetScalarParameterValue(TEXT("ABFP_UseLightField"), 1.0f);
+    if (LightFieldTexture)
+    {
+        DynMat->SetTextureParameterValue(TEXT("ABFP_LightField"), LightFieldTexture.Get());
+    }
+    DynMat->SetVectorParameterValue(TEXT("ABFP_ShadowTint"), ActiveBiomeShadowTint);
+
+    LightFieldMaterials.Add(DynMat);
+    LightFieldMidLookup.Add(BaseMat, DynMat);
+    LightFieldMidLookup.Add(DynMat, DynMat);
+    bLightFieldShaderActive = true;
+    return DynMat;
+}
+
+void AABFPDungeonActor::SyncLightFieldMaterialParams()
+{
+    const float SafeCellSize = FMath::Max(CellSize, 1.0f);
+    const float GridTilesF = static_cast<float>(ABFP_LightFieldGridTiles);
+    const float UVScale = 1.0f / (SafeCellSize * GridTilesF);
+    const float UVOffsetX = (static_cast<float>(LightFieldOriginX) - 0.5f) / GridTilesF;
+    const float UVOffsetY = (static_cast<float>(LightFieldOriginY) - 0.5f) / GridTilesF;
+    const FLinearColor LightBounds(UVOffsetX, UVOffsetY, UVScale, 1.0f);
+
+    for (TObjectPtr<UMaterialInstanceDynamic>& DynMat : LightFieldMaterials)
+    {
+        if (!DynMat) continue;
+        DynMat->SetScalarParameterValue(TEXT("ABFP_UseLightField"), 1.0f);
+        if (LightFieldTexture)
+        {
+            DynMat->SetTextureParameterValue(TEXT("ABFP_LightField"), LightFieldTexture.Get());
+        }
+        DynMat->SetVectorParameterValue(TEXT("ABFP_LightBounds"), LightBounds);
+        DynMat->SetVectorParameterValue(TEXT("ABFP_ShadowTint"), ActiveBiomeShadowTint);
+    }
+}
+
+void AABFPDungeonActor::UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
+    const TMap<FIntPoint, const FABFPCell*>& CellMap)
+{
+    EnsureLightFieldTexture();
+    if (!LightFieldTexture) return;
+
+    constexpr int32 GridSize = ABFP_LightFieldGridTiles;
+    constexpr int32 GridCells = GridSize * GridSize;
+    constexpr int32 HalfGrid = GridSize / 2;
+
+    LightFieldOriginX = Snapshot.PlayerX - HalfGrid;
+    LightFieldOriginY = Snapshot.PlayerY - HalfGrid;
+    const bool bIsTown = (Snapshot.DungeonDepth <= 0);
+
+    TArray<EABFPTerrain> GridTerrain;
+    GridTerrain.Init(EABFPTerrain::Unknown, GridCells);
+    TArray<uint8> GridFlags; /* bit 0 = bVisible, bit 1 = bLit */
+    GridFlags.Init(0, GridCells);
+    /* Role: 0 = Known, 1 = DarknessBridge, 2 = FrontierUnknown, 3 = FlankUnknown, 4 = BuriedRock */
+    TArray<uint8> GridRole;
+    GridRole.Init(4, GridCells);
+
+    auto Idx = [](int32 GX, int32 GY) -> int32 { return GY * ABFP_LightFieldGridTiles + GX; };
+    auto InGrid = [](int32 GX, int32 GY) -> bool
+    {
+        return GX >= 0 && GX < ABFP_LightFieldGridTiles && GY >= 0 && GY < ABFP_LightFieldGridTiles;
+    };
+
+    for (const FABFPCell& Cell : Snapshot.Cells)
+    {
+        const int32 GX = Cell.X - LightFieldOriginX;
+        const int32 GY = Cell.Y - LightFieldOriginY;
+        if (!InGrid(GX, GY)) continue;
+        const int32 I = Idx(GX, GY);
+        GridTerrain[I] = Cell.Terrain;
+        GridFlags[I] = (Cell.bVisible ? 1u : 0u) | (Cell.bLit ? 2u : 0u);
+        if (Cell.Terrain != EABFPTerrain::Unknown)
+        {
+            GridRole[I] = 0;
+        }
+    }
+
+    auto HasKnownWalkableAlong = [&CellMap](int32 StartX, int32 StartY, int32 StepX, int32 StepY) -> bool
+    {
+        for (int32 Dist = 1; Dist <= 6; ++Dist)
+        {
+            const FABFPCell* const* Found = CellMap.Find(FIntPoint(StartX + StepX * Dist, StartY + StepY * Dist));
+            if (Found && *Found)
+            {
+                const EABFPTerrain T = (*Found)->Terrain;
+                if (T == EABFPTerrain::Wall || T == EABFPTerrain::Vein) return false;
+                if (T != EABFPTerrain::Unknown) return true;
+            }
+        }
+        return false;
+    };
+
+    static const int32 OrthDX[4] = { 1, -1, 0, 0 };
+    static const int32 OrthDY[4] = { 0, 0, 1, -1 };
+
+    /* Pass 1: Classify unknown cells into DarknessBridge, True Frontier, Frontier Flank, or Buried Rock. */
+    if (!bIsTown)
+    {
+        for (int32 GY = 0; GY < GridSize; ++GY)
+        {
+            for (int32 GX = 0; GX < GridSize; ++GX)
+            {
+                const int32 I = Idx(GX, GY);
+                if (GridRole[I] == 0) continue;
+
+                bool bAdjOpenSight = false;
+                for (int32 d = 0; d < 4; ++d)
+                {
+                    const int32 NX = GX + OrthDX[d];
+                    const int32 NY = GY + OrthDY[d];
+                    if (InGrid(NX, NY) && IsOpenSightTerrain(GridTerrain[Idx(NX, NY)]))
+                    {
+                        bAdjOpenSight = true;
+                        break;
+                    }
+                }
+                if (!bAdjOpenSight) continue;
+
+                const int32 WX = LightFieldOriginX + GX;
+                const int32 WY = LightFieldOriginY + GY;
+                const bool bBridgeNS = HasKnownWalkableAlong(WX, WY, 0, -1) &&
+                    HasKnownWalkableAlong(WX, WY, 0, 1);
+                const bool bBridgeEW = HasKnownWalkableAlong(WX, WY, -1, 0) &&
+                    HasKnownWalkableAlong(WX, WY, 1, 0);
+                GridRole[I] = (bBridgeNS || bBridgeEW) ? 1 : 2;
+            }
+        }
+
+        /* Flanking unknown tiles next to a frontier void (corridor walls meeting DarknessShroud)
+           also fade to darkness so floor, walls, and ceiling dim in lockstep at the shroud edge. */
+        for (int32 GY = 0; GY < GridSize; ++GY)
+        {
+            for (int32 GX = 0; GX < GridSize; ++GX)
+            {
+                const int32 I = Idx(GX, GY);
+                if (GridRole[I] != 4) continue;
+
+                bool bAdjFrontierOrBridge = false;
+                for (int32 d = 0; d < 4; ++d)
+                {
+                    const int32 NX = GX + OrthDX[d];
+                    const int32 NY = GY + OrthDY[d];
+                    if (InGrid(NX, NY))
+                    {
+                        const uint8 NR = GridRole[Idx(NX, NY)];
+                        if (NR == 2 || NR == 1)
+                        {
+                            bAdjFrontierOrBridge = true;
+                            break;
+                        }
+                    }
+                }
+                if (!bAdjFrontierOrBridge) continue;
+
+                bool bAdjOpen8 = false;
+                for (int32 DY = -1; DY <= 1 && !bAdjOpen8; ++DY)
+                {
+                    for (int32 DX = -1; DX <= 1; ++DX)
+                    {
+                        if (DX == 0 && DY == 0) continue;
+                        const int32 NX = GX + DX;
+                        const int32 NY = GY + DY;
+                        if (InGrid(NX, NY) && IsOpenSightTerrain(GridTerrain[Idx(NX, NY)]))
+                        {
+                            bAdjOpen8 = true;
+                            break;
+                        }
+                    }
+                }
+                if (bAdjOpen8)
+                {
+                    GridRole[I] = 3;
+                }
+            }
+        }
+    }
+
+    /* Pass 2: Base light (L) and visibility tint blend (V) per tile. */
+    TArray<float> BaseL;
+    TArray<float> BaseV;
+    BaseL.Init(0.0f, GridCells);
+    BaseV.Init(0.0f, GridCells);
+
+    for (int32 GY = 0; GY < GridSize; ++GY)
+    {
+        for (int32 GX = 0; GX < GridSize; ++GX)
+        {
+            const int32 I = Idx(GX, GY);
+            const uint8 Role = GridRole[I];
+            if (Role == 0)
+            {
+                const bool bVis = (GridFlags[I] & 1u) != 0;
+                const bool bLit = (GridFlags[I] & 2u) != 0;
+                if (bIsTown)
+                {
+                    BaseL[I] = bVis ? 1.0f : 0.62f;
+                    BaseV[I] = bVis ? 1.0f : 0.25f;
+                }
+                else if (bVis && bLit)
+                {
+                    BaseL[I] = 1.0f;
+                    BaseV[I] = 1.0f;
+                }
+                else if (bVis)
+                {
+                    BaseL[I] = 0.76f;
+                    BaseV[I] = 0.68f;
+                }
+                else
+                {
+                    BaseL[I] = 0.48f;
+                    BaseV[I] = 0.16f;
+                }
+            }
+            else if (Role == 1) /* DarknessBridge: dark corridor gap between known sections */
+            {
+                BaseL[I] = 0.20f;
+                BaseV[I] = 0.06f;
+            }
+            else if (Role == 2 || Role == 3) /* Frontier / Flank Unknown: solid fog-of-war */
+            {
+                BaseL[I] = 0.0f;
+                BaseV[I] = 0.0f;
+            }
+            else if (bIsTown) /* Town outer unknown blends softly into horizon fog */
+            {
+                BaseL[I] = 0.48f;
+                BaseV[I] = 0.15f;
+            }
+        }
+    }
+
+    /* Buried rock behind known walls / sealed room corners inherits 94% of adjacent known wall
+       light so lit room corners stay clean and natural without dark fog-of-war smudges. */
+    if (!bIsTown)
+    {
+        for (int32 GY = 0; GY < GridSize; ++GY)
+        {
+            for (int32 GX = 0; GX < GridSize; ++GX)
+            {
+                const int32 I = Idx(GX, GY);
+                if (GridRole[I] != 4) continue;
+
+                float SumL = 0.0f;
+                float SumV = 0.0f;
+                int32 Count = 0;
+                for (int32 d = 0; d < 4; ++d)
+                {
+                    const int32 NX = GX + OrthDX[d];
+                    const int32 NY = GY + OrthDY[d];
+                    if (InGrid(NX, NY) && GridRole[Idx(NX, NY)] == 0)
+                    {
+                        SumL += BaseL[Idx(NX, NY)];
+                        SumV += BaseV[Idx(NX, NY)];
+                        ++Count;
+                    }
+                }
+                if (Count == 0)
+                {
+                    for (int32 DY = -1; DY <= 1; DY += 2)
+                    {
+                        for (int32 DX = -1; DX <= 1; DX += 2)
+                        {
+                            const int32 NX = GX + DX;
+                            const int32 NY = GY + DY;
+                            if (InGrid(NX, NY) && GridRole[Idx(NX, NY)] == 0)
+                            {
+                                SumL += BaseL[Idx(NX, NY)];
+                                SumV += BaseV[Idx(NX, NY)];
+                                ++Count;
+                            }
+                        }
+                    }
+                }
+                if (Count > 0)
+                {
+                    const float Inv = 0.94f / static_cast<float>(Count);
+                    BaseL[I] = SumL * Inv;
+                    BaseV[I] = SumV * Inv;
+                }
+            }
+        }
+    }
+
+    /* Pass 3: Generate 2x2 sub-texels per tile (64x64) with smooth cross-tile diffusion and
+       velvety dark falloff into true unexplored frontiers so DarknessShroud has zero hard edge. */
+    TArray<FColor> Pixels;
+    Pixels.SetNumZeroed(ABFP_LightFieldTexSize * ABFP_LightFieldTexSize);
+
+    auto IsDarkFrontier = [&](int32 GX, int32 GY) -> bool
+    {
+        if (bIsTown || !InGrid(GX, GY)) return false;
+        const uint8 R = GridRole[Idx(GX, GY)];
+        return (R == 2 || R == 3);
+    };
+
+    for (int32 GY = 0; GY < GridSize; ++GY)
+    {
+        for (int32 GX = 0; GX < GridSize; ++GX)
+        {
+            const int32 I = Idx(GX, GY);
+            const float L0 = BaseL[I];
+            const float V0 = BaseV[I];
+            const bool bSelfVoid = IsDarkFrontier(GX, GY);
+            const bool bIsWall = (GridTerrain[I] == EABFPTerrain::Wall ||
+                GridTerrain[I] == EABFPTerrain::Vein);
+
+            for (int32 SY = 0; SY < 2; ++SY)
+            {
+                const int32 DY = (SY == 0) ? -1 : 1;
+                const int32 TY = GY * 2 + SY;
+                for (int32 SX = 0; SX < 2; ++SX)
+                {
+                    const int32 DX = (SX == 0) ? -1 : 1;
+                    const int32 TX = GX * 2 + SX;
+
+                    float OutL = 0.0f;
+                    float OutV = 0.0f;
+                    if (!bSelfVoid)
+                    {
+                        const int32 NX = GX + DX;
+                        const int32 NY = GY + DY;
+                        const bool bVoidX = IsDarkFrontier(NX, GY);
+                        const bool bVoidY = IsDarkFrontier(GX, NY);
+                        const bool bVoidD = IsDarkFrontier(NX, NY);
+
+                        if (bVoidX || bVoidY)
+                        {
+                            /* Far quarter of tile touching DarknessShroud: drop steeply so the exact
+                               seam hits ~0.01..0.02 and vanishes smoothly into the fog shroud. */
+                            OutL = L0 * 0.16f;
+                            OutV = V0 * 0.14f;
+                        }
+                        else if (bVoidD && !bIsWall)
+                        {
+                            OutL = L0 * 0.42f;
+                            OutV = V0 * 0.36f;
+                        }
+                        else
+                        {
+                            const float LX = InGrid(NX, GY) ? BaseL[Idx(NX, GY)] : L0;
+                            const float VX = InGrid(NX, GY) ? BaseV[Idx(NX, GY)] : V0;
+                            const float LY = InGrid(GX, NY) ? BaseL[Idx(GX, NY)] : L0;
+                            const float VY = InGrid(GX, NY) ? BaseV[Idx(GX, NY)] : V0;
+                            const float LD = InGrid(NX, NY) ? BaseL[Idx(NX, NY)] : L0;
+                            const float VD = InGrid(NX, NY) ? BaseV[Idx(NX, NY)] : V0;
+
+                            OutL = 0.68f * L0 + 0.13f * LX + 0.13f * LY + 0.06f * LD;
+                            OutV = 0.68f * V0 + 0.13f * VX + 0.13f * VY + 0.06f * VD;
+
+                            if (IsDarkFrontier(GX - DX, GY) || IsDarkFrontier(GX, GY - DY))
+                            {
+                                OutL *= 0.90f;
+                                OutV *= 0.90f;
+                            }
+                        }
+                    }
+
+                    const uint8 ByteL = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(OutL * 255.0f), 0, 255));
+                    const uint8 ByteV = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(OutV * 255.0f), 0, 255));
+                    Pixels[TY * ABFP_LightFieldTexSize + TX] = FColor(ByteL, ByteV, 255, 255);
+                }
+            }
+        }
+    }
+
+    if (FTexturePlatformData* PlatformData = LightFieldTexture->GetPlatformData())
+    {
+        if (PlatformData->Mips.Num() > 0)
+        {
+            FTexture2DMipMap& Mip = PlatformData->Mips[0];
+            const int64 ExpectedBytes = static_cast<int64>(Pixels.Num()) * static_cast<int64>(sizeof(FColor));
+            if (void* Dest = Mip.BulkData.Lock(LOCK_READ_WRITE))
+            {
+                if (Mip.BulkData.GetBulkDataSize() >= ExpectedBytes)
+                {
+                    FMemory::Memcpy(Dest, Pixels.GetData(), static_cast<SIZE_T>(ExpectedBytes));
+                }
+                Mip.BulkData.Unlock();
+            }
+        }
+    }
+    LightFieldTexture->UpdateResource();
+    SyncLightFieldMaterialParams();
 }
 
 void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
@@ -439,6 +932,33 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
             break;
         }
     }
+    switch (DepthCategory)
+    {
+    case 0:
+        ActiveBiomeFogColor = FLinearColor(0.32f, 0.30f, 0.28f, 1.0f);
+        ActiveBiomeShadowTint = FLinearColor(0.84f, 0.88f, 1.04f, 1.0f);
+        break;
+    case 1:
+        ActiveBiomeFogColor = FLinearColor(0.0020f, 0.0026f, 0.0044f, 1.0f);
+        ActiveBiomeShadowTint = FLinearColor(0.76f, 0.86f, 1.15f, 1.0f);
+        break;
+    case 2:
+        ActiveBiomeFogColor = FLinearColor(0.0018f, 0.0046f, 0.0038f, 1.0f);
+        ActiveBiomeShadowTint = FLinearColor(0.72f, 1.08f, 0.96f, 1.0f);
+        break;
+    case 3:
+        ActiveBiomeFogColor = FLinearColor(0.0046f, 0.0034f, 0.0018f, 1.0f);
+        ActiveBiomeShadowTint = FLinearColor(1.06f, 0.90f, 0.72f, 1.0f);
+        break;
+    case 4:
+        ActiveBiomeFogColor = FLinearColor(0.0018f, 0.0036f, 0.0068f, 1.0f);
+        ActiveBiomeShadowTint = FLinearColor(0.68f, 0.88f, 1.22f, 1.0f);
+        break;
+    default:
+        ActiveBiomeFogColor = FLinearColor(0.0066f, 0.0020f, 0.0016f, 1.0f);
+        ActiveBiomeShadowTint = FLinearColor(1.18f, 0.72f, 0.66f, 1.0f);
+        break;
+    }
     if (DungeonFog)
     {
         switch (DepthCategory)
@@ -446,34 +966,29 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
         case 0:
             DungeonFog->SetFogDensity(0.0009f);
             DungeonFog->StartDistance = 650.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.32f, 0.30f, 0.28f));
             break;
         case 1:
             DungeonFog->SetFogDensity(0.0044f);
             DungeonFog->StartDistance = 300.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0020f, 0.0026f, 0.0044f));
             break;
         case 2:
             DungeonFog->SetFogDensity(0.0049f);
             DungeonFog->StartDistance = 270.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0018f, 0.0046f, 0.0038f));
             break;
         case 3:
             DungeonFog->SetFogDensity(0.0046f);
             DungeonFog->StartDistance = 290.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0046f, 0.0034f, 0.0018f));
             break;
         case 4:
             DungeonFog->SetFogDensity(0.0052f);
             DungeonFog->StartDistance = 260.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0018f, 0.0036f, 0.0068f));
             break;
         default:
             DungeonFog->SetFogDensity(0.0058f);
             DungeonFog->StartDistance = 240.0f;
-            DungeonFog->SetFogInscatteringColor(FLinearColor(0.0066f, 0.0020f, 0.0016f));
             break;
         }
+        DungeonFog->SetFogInscatteringColor(ActiveBiomeFogColor);
     }
     switch (DepthCategory)
     {
@@ -491,6 +1006,12 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     if (!VisualCatalog) return;
 
     DynamicPoolMaterials.Empty();
+    LightFieldMaterials.Empty();
+    LightFieldMidLookup.Empty();
+    DarknessShroudDynamicMat = nullptr;
+    bLightFieldShaderActive = false;
+    EnsureLightFieldTexture();
+
     const FABFPTerrainVisualSet& TerrainSet = VisualCatalog->GetTerrainSetForDepth(DungeonDepth);
     UMaterialInterface* RememberedMat = TerrainSet.RememberedMaterialOverride ?
         TerrainSet.RememberedMaterialOverride.Get() : FallbackMemoryWallMat.Get();
@@ -549,18 +1070,60 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     {
         UMaterialInterface* VoidMat = TerrainSet.RememberedMaterialOverride ?
             TerrainSet.RememberedMaterialOverride.Get() : DarknessShroudMat.Get();
+        UMaterialInterface* ShroudMatToUse = VoidMat;
         if (VoidMat)
         {
-            DarknessShroud->SetMaterial(0, VoidMat);
-            DarknessBridgeCeilings->SetMaterial(0, VoidMat);
+            DarknessShroudDynamicMat = UMaterialInstanceDynamic::Create(VoidMat, this);
+            if (DarknessShroudDynamicMat)
+            {
+                const FLinearColor ShroudColor(
+                    ActiveBiomeFogColor.R * 0.70f,
+                    ActiveBiomeFogColor.G * 0.70f,
+                    ActiveBiomeFogColor.B * 0.70f,
+                    1.0f);
+                DarknessShroudDynamicMat->SetVectorParameterValue(TEXT("FogColor"), ShroudColor);
+                DarknessShroudDynamicMat->SetVectorParameterValue(TEXT("Color"), ShroudColor);
+                ShroudMatToUse = DarknessShroudDynamicMat;
+            }
+            DarknessShroud->SetMaterial(0, ShroudMatToUse);
         }
-        UMaterialInterface* BridgeFloorMat = (CustomRememberedFloorPools.Num() > 0 && CustomRememberedFloorPools[0].Component)
-            ? CustomRememberedFloorPools[0].Component->GetMaterial(0)
-            : FallbackMemoryFloorMat.Get();
-        if (BridgeFloorMat)
+
+        if (bLightFieldShaderActive)
         {
-            DarknessBridgeFloors->SetMaterial(0, BridgeFloorMat);
+            UMaterialInterface* BridgeFloorMat = (CustomFloorPools.Num() > 0 && CustomFloorPools[0].Component)
+                ? CustomFloorPools[0].Component->GetMaterial(0)
+                : FallbackMemoryFloorMat.Get();
+            if (BridgeFloorMat)
+            {
+                DarknessBridgeFloors->SetMaterial(0, BridgeFloorMat);
+            }
+            UMaterialInterface* BridgeCeilingMat = (CustomCeilingPools.Num() > 0 && CustomCeilingPools[0].Component)
+                ? CustomCeilingPools[0].Component->GetMaterial(0)
+                : ShroudMatToUse;
+            if (BridgeCeilingMat)
+            {
+                DarknessBridgeCeilings->SetMaterial(0, BridgeCeilingMat);
+            }
         }
+        else
+        {
+            if (ShroudMatToUse)
+            {
+                DarknessBridgeCeilings->SetMaterial(0, ShroudMatToUse);
+            }
+            UMaterialInterface* BridgeFloorMat = (CustomRememberedFloorPools.Num() > 0 && CustomRememberedFloorPools[0].Component)
+                ? CustomRememberedFloorPools[0].Component->GetMaterial(0)
+                : FallbackMemoryFloorMat.Get();
+            if (BridgeFloorMat)
+            {
+                DarknessBridgeFloors->SetMaterial(0, BridgeFloorMat);
+            }
+        }
+    }
+
+    if (bLightFieldShaderActive)
+    {
+        SyncLightFieldMaterialParams();
     }
 }
 
@@ -1046,7 +1609,9 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
        When only monsters/items move (e.g. a pack of creatures moving while the player fights or waits),
        the terrain signature is identical — skip tearing down and rebuilding 1,500+ ISM instances! */
     uint64 TerrainSignature = static_cast<uint64>(Snapshot.DungeonDepth) * 0x9E3779B97F4A7C15ULL ^
-        static_cast<uint64>(Snapshot.Cells.Num());
+        static_cast<uint64>(Snapshot.Cells.Num()) ^
+        (static_cast<uint64>(static_cast<uint32>(Snapshot.PlayerX)) << 24) ^
+        (static_cast<uint64>(static_cast<uint32>(Snapshot.PlayerY)) << 8);
     for (const FABFPCell& Cell : Snapshot.Cells)
     {
         const uint64 Packed =
@@ -1081,6 +1646,11 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
     for (const FABFPCell& Cell : Snapshot.Cells)
     {
         CellMap.Add(FIntPoint(Cell.X, Cell.Y), &Cell);
+    }
+
+    if (bLightFieldShaderActive)
+    {
+        UpdateLightFieldTexture(Snapshot, CellMap);
     }
 
     auto IsWallAt = [&CellMap](int32 X, int32 Y) -> bool
@@ -1161,8 +1731,9 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
     {
         if (!bSkipFloor)
         {
+            const bool bUsePrimaryFloor = bLightFieldShaderActive || TargetCell.bVisible;
             const TArray<FABFPMeshPoolEntry>& FloorPool =
-                TargetCell.bVisible ? CustomFloorPools : CustomRememberedFloorPools;
+                bUsePrimaryFloor ? CustomFloorPools : CustomRememberedFloorPools;
             if (FloorPool.Num() > 0)
             {
                 const FABFPMeshPoolEntry& Pick = FloorPool[static_cast<int32>(TargetHash % static_cast<uint32>(FloorPool.Num()))];
@@ -1212,10 +1783,11 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         if (Cell.Terrain == EABFPTerrain::Wall || Cell.Terrain == EABFPTerrain::Vein)
         {
             const bool bIsVein = (Cell.Terrain == EABFPTerrain::Vein);
+            const bool bUsePrimaryWall = bLightFieldShaderActive || Cell.bVisible;
             const TArray<FABFPMeshPoolEntry>& Pool =
-                (bIsVein && Cell.bVisible && CustomVeinPools.Num() > 0) ? CustomVeinPools :
-                (bIsVein && !Cell.bVisible && CustomRememberedVeinPools.Num() > 0) ? CustomRememberedVeinPools :
-                (Cell.bVisible ? CustomWallPools : CustomRememberedWallPools);
+                (bIsVein && bUsePrimaryWall && CustomVeinPools.Num() > 0) ? CustomVeinPools :
+                (bIsVein && !bUsePrimaryWall && CustomRememberedVeinPools.Num() > 0) ? CustomRememberedVeinPools :
+                (bUsePrimaryWall ? CustomWallPools : CustomRememberedWallPools);
 
             const bool bOpenW = IsOpenPassableAt(Cell.X - 1, Cell.Y);
             const bool bOpenE = IsOpenPassableAt(Cell.X + 1, Cell.Y);
