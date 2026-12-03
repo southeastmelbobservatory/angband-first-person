@@ -672,8 +672,8 @@ void AABFPDungeonActor::UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
         for (int32 GX = 0; GX < GridSize; ++GX)
         {
             const int32 I = Idx(GX, GY);
-            const uint8 Role = GridRole[I];
-            if (Role == 0)
+            const uint8 CellRole = GridRole[I];
+            if (CellRole == 0)
             {
                 const bool bVis = (GridFlags[I] & 1u) != 0;
                 const bool bLit = (GridFlags[I] & 2u) != 0;
@@ -698,12 +698,12 @@ void AABFPDungeonActor::UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
                     BaseV[I] = 0.16f;
                 }
             }
-            else if (Role == 1) /* DarknessBridge: dark corridor gap between known sections */
+            else if (CellRole == 1) /* DarknessBridge: dark corridor gap between known sections */
             {
                 BaseL[I] = 0.20f;
                 BaseV[I] = 0.06f;
             }
-            else if (Role == 2 || Role == 3) /* Frontier / Flank Unknown: solid fog-of-war */
+            else if (CellRole == 2 || CellRole == 3) /* Frontier / Flank Unknown: solid fog-of-war */
             {
                 BaseL[I] = 0.0f;
                 BaseV[I] = 0.0f;
