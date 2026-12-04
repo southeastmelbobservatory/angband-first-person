@@ -134,6 +134,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DarknessShroudDynamicMat;
     TMap<const UMaterialInterface*, UMaterialInstanceDynamic*> LightFieldMidLookup;
     FLinearColor ActiveBiomeShadowTint = FLinearColor(0.76f, 0.86f, 1.15f, 1.0f);
+    FLinearColor ActiveBiomeStoneTint = FLinearColor(0.96f, 0.94f, 0.90f, 1.0f);
     FLinearColor ActiveBiomeFogColor = FLinearColor(0.0020f, 0.0026f, 0.0044f, 1.0f);
     int32 LightFieldOriginX = 0;
     int32 LightFieldOriginY = 0;

@@ -276,9 +276,38 @@ def wire_world_light_field(
         mel.connect_material_expressions(tint_lerp, "", field_rgb, "A")
         mel.connect_material_expressions(light_mul, "", field_rgb, "B")
 
+        # Ultra-cheap world-space macro stone variation (+-7% organic weathering wave over ~5 tiles,
+        # zero extra texture fetches so Shader Complexity stays bright green).
+        varied_rgb = field_rgb
+        try:
+            macro_freq = mel.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -400, -1080)
+            macro_freq.set_editor_property("r", 0.00055)
+            macro_freq.set_editor_property("g", 0.00037)
+            macro_dot = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -200, -1080)
+            mel.connect_material_expressions(wp_xy, "", macro_dot, "A")
+            mel.connect_material_expressions(macro_freq, "", macro_dot, "B")
+            macro_sin = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -20, -1080)
+            connect_single_input(mel, macro_dot, "", macro_sin)
+            macro_amp = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, 120, -1120)
+            macro_amp.set_editor_property("r", 0.07)
+            macro_bias = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, 260, -1120)
+            macro_bias.set_editor_property("r", 0.96)
+            macro_sc = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 260, -1060)
+            mel.connect_material_expressions(macro_sin, "", macro_sc, "A")
+            mel.connect_material_expressions(macro_amp, "", macro_sc, "B")
+            macro_val = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, 420, -1060)
+            mel.connect_material_expressions(macro_sc, "", macro_val, "A")
+            mel.connect_material_expressions(macro_bias, "", macro_val, "B")
+            macro_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 660, -900)
+            mel.connect_material_expressions(field_rgb, "", macro_mul, "A")
+            mel.connect_material_expressions(macro_val, "", macro_mul, "B")
+            varied_rgb = macro_mul
+        except Exception:
+            varied_rgb = field_rgb
+
         gated_mul = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 740, -640)
         mel.connect_material_expressions(white_c, "", gated_mul, "A")
-        mel.connect_material_expressions(field_rgb, "", gated_mul, "B")
+        mel.connect_material_expressions(varied_rgb, "", gated_mul, "B")
         mel.connect_material_expressions(use_lf, "", gated_mul, "Alpha")
 
         final_base = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 880, -320)
@@ -412,6 +441,21 @@ def build_pbr_material(
         mel.connect_material_property(node, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
         mel.connect_material_property(node, "G", unreal.MaterialProperty.MP_ROUGHNESS)
         mel.connect_material_property(node, "B", unreal.MaterialProperty.MP_METALLIC)
+
+        # Subtle warm golden mineral fleck shimmer on diggable treasure veins (M_DungeonVein_Rock)
+        if mat_name == "M_DungeonVein_Rock":
+            try:
+                v_pow = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, 440)
+                mel.connect_material_expressions(node, "R", v_pow, "A")
+                mel.connect_material_expressions(node, "R", v_pow, "B")
+                v_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -180, 540)
+                v_col.set_editor_property("constant", unreal.LinearColor(0.11, 0.075, 0.018, 1.0))
+                v_em = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 40, 480)
+                mel.connect_material_expressions(v_pow, "", v_em, "A")
+                mel.connect_material_expressions(v_col, "", v_em, "B")
+                mel.connect_material_property(v_em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+            except Exception as exc:
+                unreal.log_warning(f"[ABFP] Vein glimmer skipped on {mat_name}: {exc}")
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_asset_path, only_if_is_dirty=False)

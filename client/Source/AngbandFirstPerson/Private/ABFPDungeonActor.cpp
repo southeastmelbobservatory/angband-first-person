@@ -942,29 +942,35 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     }
     switch (DepthCategory)
     {
-    case 0:
+    case 0: /* Sunlit Town */
         ActiveBiomeFogColor = FLinearColor(0.32f, 0.30f, 0.28f, 1.0f);
         ActiveBiomeShadowTint = FLinearColor(0.84f, 0.88f, 1.04f, 1.0f);
+        ActiveBiomeStoneTint = FLinearColor(1.00f, 0.98f, 0.94f, 1.0f);
         break;
-    case 1:
+    case 1: /* Stone Crypts (DL 1-4) */
         ActiveBiomeFogColor = FLinearColor(0.0020f, 0.0026f, 0.0044f, 1.0f);
         ActiveBiomeShadowTint = FLinearColor(0.76f, 0.86f, 1.15f, 1.0f);
+        ActiveBiomeStoneTint = FLinearColor(0.96f, 0.94f, 0.90f, 1.0f);
         break;
-    case 2:
+    case 2: /* Damp Mossy Catacombs (DL 5-9) */
         ActiveBiomeFogColor = FLinearColor(0.0018f, 0.0046f, 0.0038f, 1.0f);
         ActiveBiomeShadowTint = FLinearColor(0.72f, 1.08f, 0.96f, 1.0f);
+        ActiveBiomeStoneTint = FLinearColor(0.76f, 0.94f, 0.80f, 1.0f);
         break;
-    case 3:
+    case 3: /* Ancient Dwarven Halls (DL 10-14) */
         ActiveBiomeFogColor = FLinearColor(0.0046f, 0.0034f, 0.0018f, 1.0f);
         ActiveBiomeShadowTint = FLinearColor(1.06f, 0.90f, 0.72f, 1.0f);
+        ActiveBiomeStoneTint = FLinearColor(1.04f, 0.90f, 0.74f, 1.0f);
         break;
-    case 4:
+    case 4: /* Abyssal Caverns (DL 15-19) */
         ActiveBiomeFogColor = FLinearColor(0.0018f, 0.0036f, 0.0068f, 1.0f);
         ActiveBiomeShadowTint = FLinearColor(0.68f, 0.88f, 1.22f, 1.0f);
+        ActiveBiomeStoneTint = FLinearColor(0.72f, 0.86f, 1.06f, 1.0f);
         break;
-    default:
+    default: /* Volcanic Depths (DL 20+) */
         ActiveBiomeFogColor = FLinearColor(0.0066f, 0.0020f, 0.0016f, 1.0f);
         ActiveBiomeShadowTint = FLinearColor(1.18f, 0.72f, 0.66f, 1.0f);
+        ActiveBiomeStoneTint = FLinearColor(0.88f, 0.62f, 0.56f, 1.0f);
         break;
     }
     if (DungeonFog)
@@ -1132,6 +1138,35 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     if (bLightFieldShaderActive)
     {
         SyncLightFieldMaterialParams();
+    }
+
+    /* Apply per-biome stone albedo tinting across architecture pools + harmonize the paler
+       worn-stone secondary floor variant so adjacent tiles never checkerboard harshly. */
+    auto ApplyBiomeTintToPool = [](TArray<FABFPMeshPoolEntry>& Pool, const FLinearColor& TintCol, bool bHarmonizeAltFloor)
+    {
+        for (int32 Idx = 0; Idx < Pool.Num(); ++Idx)
+        {
+            UInstancedStaticMeshComponent* Comp = Pool[Idx].Component;
+            if (!Comp) continue;
+            const FLinearColor UseTint = (bHarmonizeAltFloor && Idx > 0)
+                ? FLinearColor(TintCol.R * 0.90f, TintCol.G * 0.82f, TintCol.B * 0.72f, 1.0f)
+                : TintCol;
+            if (UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(Comp->GetMaterial(0)))
+            {
+                MID->SetVectorParameterValue(TEXT("Tint"), UseTint);
+            }
+        }
+    };
+    ApplyBiomeTintToPool(CustomFloorPools, ActiveBiomeStoneTint, DepthCategory > 0);
+    ApplyBiomeTintToPool(CustomCeilingPools, ActiveBiomeStoneTint, false);
+    ApplyBiomeTintToPool(CustomWallPools, ActiveBiomeStoneTint, false);
+    ApplyBiomeTintToPool(CustomVeinPools, ActiveBiomeStoneTint, false);
+    if (DoorFrames)
+    {
+        if (UMaterialInstanceDynamic* FrameMID = Cast<UMaterialInstanceDynamic>(DoorFrames->GetMaterial(0)))
+        {
+            FrameMID->SetVectorParameterValue(TEXT("Tint"), ActiveBiomeStoneTint);
+        }
     }
 
     if (DungeonAmbientAudio)
