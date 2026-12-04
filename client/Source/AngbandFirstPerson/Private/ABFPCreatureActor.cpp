@@ -255,9 +255,10 @@ void AABFPCreatureActor::RefreshContactShadowSize()
         MeshTopZ = BaseCustomLocation.Z + (Bounds.Origin.Z + Bounds.BoxExtent.Z) * FMath::Abs(BaseCustomScale.Z);
     }
 
+    CachedMeshTopZ = FMath::Clamp(MeshTopZ * VariantScaleMul.Z, 64.0f, 290.0f);
     if (HealthBarRoot)
     {
-        const float BarZ = FMath::Clamp(MeshTopZ * VariantScaleMul.Z + 22.0f, 76.0f, 268.0f);
+        const float BarZ = FMath::Clamp(CachedMeshTopZ + 22.0f, 76.0f, 296.0f);
         HealthBarRoot->SetRelativeLocation(FVector(0.0f, 0.0f, BarZ));
     }
 
@@ -421,7 +422,8 @@ void AABFPCreatureActor::RefreshTickState()
     const bool bHealthBarVisible = HealthBarBg && HealthBarBg->IsVisible();
     const bool bHasStatusVisual = bStatusAsleep || bStatusAfraid || bStatusConfused || bStatusStunned || bStatusHeld;
     const bool bNeedIdleCustom = bUsingCustomVisual && (bIdleAnimActive || bHasStatusVisual) &&
-        (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss || bHasStatusVisual);
+        (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss ||
+         bHasStatusVisual || AccessoryKind != 0);
     const bool bNeedTick = !bUsingCustomVisual || bNeedIdleCustom || bInterpolating || bTurning || bDying ||
         DamageFlashSeconds > 0.0f || AttackLungeSeconds > 0.0f || bHealthBarVisible;
     SetActorTickEnabled(bNeedTick);
@@ -672,6 +674,14 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
             }
 
             const float TintAmt = bVariantHasTint ? (bAttrClear ? 0.52f : 0.82f) : 0.0f;
+            const bool bStationaryFlora = Lower.Contains(TEXT("mold")) || Lower.Contains(TEXT("mushroom")) ||
+                Lower.Contains(TEXT("shrieker")) || Lower.Contains(TEXT("statue")) || Lower.Contains(TEXT("golem"));
+            const float VertexAnimAmp = bStatusHeld ? 0.0f
+                : (bStatusAsleep ? 0.70f : (bUsingSkeletalVisual ? 0.85f : (bStationaryFlora ? 1.05f : 2.65f)));
+            const float VertexWingAmp = (bWingedSpecies && !bStatusAsleep && !bStatusHeld) ? 6.2f : 0.0f;
+            const float VertexAnimSpeed = bStatusAsleep ? 0.18f
+                : (bWingedSpecies ? 0.72f : (bFloatingSpecies ? 0.48f : 0.36f));
+            const float VertexAnimPhase = AnimPhaseOffset / 6.283185f;
             for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
             {
                 if (!DMI) continue;
@@ -679,9 +689,14 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
                 DMI->SetScalarParameterValue(TEXT("TintStrength"), TintAmt);
                 DMI->SetVectorParameterValue(TEXT("RimColor"), BaseRimColor);
                 DMI->SetScalarParameterValue(TEXT("RimStrength"), BaseRimStrength);
+                DMI->SetScalarParameterValue(TEXT("AnimAmp"), VertexAnimAmp);
+                DMI->SetScalarParameterValue(TEXT("AnimWingAmp"), VertexWingAmp);
+                DMI->SetScalarParameterValue(TEXT("AnimSpeed"), VertexAnimSpeed);
+                DMI->SetScalarParameterValue(TEXT("AnimPhase"), VertexAnimPhase);
             }
         }
         RefreshContactShadowSize();
+        ConfigureCreatureAccessory(Lower);
     }
     else if (bVariantHasTint && CreatureMaterial)
     {
@@ -690,6 +705,155 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
     }
 
     RefreshTickState();
+}
+
+void AABFPCreatureActor::ConfigureCreatureAccessory(const FString& LowerName)
+{
+    uint8 DesiredKind = 0;
+    if (bUsingCustomVisual && !bDying)
+    {
+        const bool bHasSculptedCrown = LowerName.Contains(TEXT("morgoth")) || LowerName.Contains(TEXT("sauron")) ||
+            LowerName.Contains(TEXT("archlich")) || LowerName.Contains(TEXT("witch-king")) ||
+            LowerName.Contains(TEXT("nazg")) || LowerName.Contains(TEXT("ringwraith"));
+        const bool bIsRoyaltyOrBoss = bIsUniqueBoss || LowerName.Contains(TEXT("king")) ||
+            LowerName.Contains(TEXT("queen")) || LowerName.Contains(TEXT("emperor")) ||
+            LowerName.Contains(TEXT("chieftain")) || LowerName.Contains(TEXT("overlord")) ||
+            LowerName.Contains(TEXT("lord"));
+        const bool bIsSpellcaster = LowerName.Contains(TEXT("mage")) || LowerName.Contains(TEXT("wizard")) ||
+            LowerName.Contains(TEXT("sorcerer")) || LowerName.Contains(TEXT("shaman")) ||
+            LowerName.Contains(TEXT("priest")) || LowerName.Contains(TEXT("druid")) ||
+            LowerName.Contains(TEXT("necromancer")) || LowerName.Contains(TEXT("illusionist")) ||
+            LowerName.Contains(TEXT("mystic")) || LowerName.Contains(TEXT("conjurer")) ||
+            LowerName.Contains(TEXT("warlock")) || LowerName.Contains(TEXT("acolyte")) ||
+            LowerName.Contains(TEXT("apprentice")) || LowerName.Contains(TEXT("witch")) ||
+            LowerName.Contains(TEXT("lich"));
+        const bool bIsArmoredElite = LowerName.Contains(TEXT("knight")) || LowerName.Contains(TEXT("paladin")) ||
+            LowerName.Contains(TEXT("captain")) || LowerName.Contains(TEXT("warlord")) ||
+            LowerName.Contains(TEXT("champion")) || LowerName.Contains(TEXT("guard")) ||
+            LowerName.Contains(TEXT("berserker")) || LowerName.Contains(TEXT("uruk")) ||
+            LowerName.Contains(TEXT("veteran")) || LowerName.Contains(TEXT("gladiator"));
+
+        if (bIsRoyaltyOrBoss && !bHasSculptedCrown)
+        {
+            DesiredKind = 1; /* Radiant golden boss/monarch halo crown */
+        }
+        else if (bIsSpellcaster)
+        {
+            DesiredKind = 2; /* Orbiting elemental spell-focus orb */
+        }
+        else if (bIsArmoredElite)
+        {
+            DesiredKind = 3; /* Forged-steel heraldic buckler crest */
+        }
+    }
+
+    AccessoryKind = DesiredKind;
+    if (AccessoryKind == 0)
+    {
+        if (AccessoryRoot) AccessoryRoot->SetVisibility(false, true);
+        return;
+    }
+    if (!GetWorld() || !CachedBasicMat || !CachedSphereMesh || !CachedCylinderMesh || !CachedCubeMesh || !CachedConeMesh)
+    {
+        return;
+    }
+
+    if (!AccessoryRoot)
+    {
+        AccessoryRoot = NewObject<USceneComponent>(this, TEXT("AccessoryRoot"));
+        AccessoryRoot->SetupAttachment(SceneRoot);
+        AccessoryRoot->RegisterComponent();
+    }
+    if (!AccessoryMat)
+    {
+        AccessoryMat = UMaterialInstanceDynamic::Create(CachedBasicMat.Get(), this);
+    }
+
+    while (AccessoryParts.Num() < 4)
+    {
+        UStaticMeshComponent* AccPart = NewObject<UStaticMeshComponent>(this);
+        AccPart->SetupAttachment(AccessoryRoot);
+        AccPart->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        AccPart->SetGenerateOverlapEvents(false);
+        AccPart->SetCanEverAffectNavigation(false);
+        AccPart->SetCastShadow(false);
+        if (AccessoryMat) AccPart->SetMaterial(0, AccessoryMat.Get());
+        AccPart->RegisterComponent();
+        AccessoryParts.Add(AccPart);
+    }
+
+    if (AccessoryKind == 1)
+    {
+        /* Floating 3-spike radiant gold crown/halo centered cleanly above the boss's head. */
+        BaseAccessoryLocation = FVector(0.0f, 0.0f, CachedMeshTopZ + 11.0f);
+        if (AccessoryMat) AccessoryMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.80f, 0.22f));
+        AccessoryParts[0]->SetStaticMesh(CachedCylinderMesh.Get());
+        AccessoryParts[0]->SetRelativeLocation(FVector::ZeroVector);
+        AccessoryParts[0]->SetRelativeRotation(FRotator::ZeroRotator);
+        AccessoryParts[0]->SetRelativeScale3D(FVector(0.38f, 0.38f, 0.045f));
+        AccessoryParts[0]->SetVisibility(true);
+        for (int32 SpIdx = 0; SpIdx < 3; ++SpIdx)
+        {
+            const float Ang = static_cast<float>(SpIdx) * (2.0f * PI / 3.0f);
+            UStaticMeshComponent* Spike = AccessoryParts[SpIdx + 1];
+            Spike->SetStaticMesh(CachedConeMesh.Get());
+            Spike->SetRelativeLocation(FVector(FMath::Cos(Ang) * 16.0f, FMath::Sin(Ang) * 16.0f, 9.0f));
+            Spike->SetRelativeRotation(FRotator::ZeroRotator);
+            Spike->SetRelativeScale3D(FVector(0.075f, 0.075f, 0.14f));
+            Spike->SetVisibility(true);
+        }
+    }
+    else if (AccessoryKind == 2)
+    {
+        /* Luminous orbiting spell-focus crystal orb + twin hovering rune shards beside casting hand. */
+        BaseAccessoryLocation = FVector(24.0f, 48.0f * VariantScaleMul.Y, FMath::Clamp(CachedMeshTopZ * 0.62f, 52.0f, 165.0f));
+        FLinearColor OrbCol = bVariantHasTint ? VariantTintColor : FLinearColor(0.36f, 0.82f, 1.0f);
+        OrbCol.R = FMath::Clamp(OrbCol.R * 1.15f + 0.16f, 0.18f, 1.0f);
+        OrbCol.G = FMath::Clamp(OrbCol.G * 1.15f + 0.16f, 0.18f, 1.0f);
+        OrbCol.B = FMath::Clamp(OrbCol.B * 1.15f + 0.20f, 0.22f, 1.0f);
+        if (AccessoryMat) AccessoryMat->SetVectorParameterValue(TEXT("Color"), OrbCol);
+        AccessoryParts[0]->SetStaticMesh(CachedSphereMesh.Get());
+        AccessoryParts[0]->SetRelativeLocation(FVector::ZeroVector);
+        AccessoryParts[0]->SetRelativeRotation(FRotator::ZeroRotator);
+        AccessoryParts[0]->SetRelativeScale3D(FVector(0.16f, 0.16f, 0.16f));
+        AccessoryParts[0]->SetVisibility(true);
+        AccessoryParts[1]->SetStaticMesh(CachedConeMesh.Get());
+        AccessoryParts[1]->SetRelativeLocation(FVector(14.0f, 0.0f, 4.0f));
+        AccessoryParts[1]->SetRelativeRotation(FRotator(0.0f, 0.0f, 25.0f));
+        AccessoryParts[1]->SetRelativeScale3D(FVector(0.045f, 0.045f, 0.095f));
+        AccessoryParts[1]->SetVisibility(true);
+        AccessoryParts[2]->SetStaticMesh(CachedConeMesh.Get());
+        AccessoryParts[2]->SetRelativeLocation(FVector(-14.0f, 0.0f, -4.0f));
+        AccessoryParts[2]->SetRelativeRotation(FRotator(180.0f, 0.0f, -25.0f));
+        AccessoryParts[2]->SetRelativeScale3D(FVector(0.045f, 0.045f, 0.095f));
+        AccessoryParts[2]->SetVisibility(true);
+        AccessoryParts[3]->SetVisibility(false);
+    }
+    else
+    {
+        /* Darkened steel + brass kite buckler emblem at off-hand flank for knights/captains/warlords. */
+        BaseAccessoryLocation = FVector(26.0f, -46.0f * VariantScaleMul.Y, FMath::Clamp(CachedMeshTopZ * 0.56f, 48.0f, 155.0f));
+        FLinearColor ShieldCol = bVariantHasTint
+            ? FLinearColor::LerpUsingHSV(FLinearColor(0.24f, 0.26f, 0.30f), VariantTintColor, 0.42f)
+            : FLinearColor(0.32f, 0.34f, 0.38f);
+        if (AccessoryMat) AccessoryMat->SetVectorParameterValue(TEXT("Color"), ShieldCol);
+        AccessoryParts[0]->SetStaticMesh(CachedCubeMesh.Get());
+        AccessoryParts[0]->SetRelativeLocation(FVector::ZeroVector);
+        AccessoryParts[0]->SetRelativeRotation(FRotator(0.0f, 14.0f, 0.0f));
+        AccessoryParts[0]->SetRelativeScale3D(FVector(0.055f, 0.34f, 0.44f));
+        AccessoryParts[0]->SetVisibility(true);
+        AccessoryParts[1]->SetStaticMesh(CachedSphereMesh.Get());
+        AccessoryParts[1]->SetRelativeLocation(FVector(4.0f, 0.0f, 2.0f));
+        AccessoryParts[1]->SetRelativeRotation(FRotator::ZeroRotator);
+        AccessoryParts[1]->SetRelativeScale3D(FVector(0.06f, 0.11f, 0.11f));
+        AccessoryParts[1]->SetVisibility(true);
+        AccessoryParts[2]->SetVisibility(false);
+        AccessoryParts[3]->SetVisibility(false);
+    }
+
+    AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation);
+    AccessoryRoot->SetRelativeRotation(FRotator::ZeroRotator);
+    AccessoryRoot->SetVisibility(true, false);
 }
 
 void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId)
@@ -726,6 +890,23 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         Lower.Contains(TEXT("angel")) || Lower.Contains(TEXT("seraph")) ||
         Lower.Contains(TEXT("sylph")) || Lower.Contains(TEXT("fairy")) ||
         Lower.Contains(TEXT("pixie")) || Lower.Contains(TEXT("gargoyle"));
+    bWingedSpecies = Lower.Contains(TEXT("bat")) || Lower.Contains(TEXT("dragon")) ||
+        Lower.Contains(TEXT("drake")) || Lower.Contains(TEXT("wyrm")) ||
+        Lower.Contains(TEXT("wyvern")) || Lower.Contains(TEXT("balrog")) ||
+        Lower.Contains(TEXT("eagle")) || Lower.Contains(TEXT("raven")) ||
+        Lower.Contains(TEXT("bird")) || Lower.Contains(TEXT("crow")) ||
+        Lower.Contains(TEXT("hawk")) || Lower.Contains(TEXT("falcon")) ||
+        Lower.Contains(TEXT("owl")) || Lower.Contains(TEXT("harpy")) ||
+        Lower.Contains(TEXT("griffin")) || Lower.Contains(TEXT("griffon")) ||
+        Lower.Contains(TEXT("hippogriff")) || Lower.Contains(TEXT("wasp")) ||
+        Lower.Contains(TEXT("bee")) || Lower.Contains(TEXT("hornet")) ||
+        Lower.Contains(TEXT("mosquito")) || Lower.Contains(TEXT("moth")) ||
+        Lower.Contains(TEXT("dragonfly")) || Lower.Contains(TEXT("flies")) ||
+        Lower.Contains(TEXT("butterfly")) || Lower.Contains(TEXT("hummerhorn")) ||
+        Lower.Contains(TEXT("phoenix")) || Lower.Contains(TEXT("imp")) ||
+        Lower.Contains(TEXT("angel")) || Lower.Contains(TEXT("seraph")) ||
+        Lower.Contains(TEXT("gargoyle")) || Lower.Contains(TEXT("fairy")) ||
+        Lower.Contains(TEXT("pixie"));
     RefreshContactShadowSize();
     RefreshTickState();
 
@@ -821,6 +1002,7 @@ void AABFPCreatureActor::PlayDeathReaction()
     if (bDying) return;
     bDying = true;
     if (ContactShadowComp) ContactShadowComp->SetVisibility(false);
+    if (AccessoryRoot) AccessoryRoot->SetVisibility(false, true);
     UpdateHealthBar();
     RefreshTickState();
     DeathSeconds = 0.0f;
@@ -1117,8 +1299,31 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             }
         }
 
+        if (AccessoryKind != 0 && AccessoryRoot && AccessoryRoot->IsVisible())
+        {
+            if (AccessoryKind == 1)
+            {
+                const float CrownBob = FMath::Sin(Phase * 2.4f) * 4.5f;
+                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + FVector(Offset.X * 0.5f, 0.0f, Offset.Z + CrownBob));
+                AccessoryRoot->SetRelativeRotation(FRotator(0.0f, FMath::Fmod(Phase * 42.0f, 360.0f), 0.0f));
+            }
+            else if (AccessoryKind == 2)
+            {
+                const float OrbBob = FMath::Sin(Phase * 3.4f) * 6.5f;
+                const float OrbOrbit = FMath::Cos(Phase * 1.9f) * 5.0f;
+                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + FVector(Offset.X + OrbOrbit, 0.0f, Offset.Z + OrbBob));
+                AccessoryRoot->SetRelativeRotation(FRotator(0.0f, FMath::Fmod(Phase * 78.0f, 360.0f), FMath::Sin(Phase * 2.0f) * 14.0f));
+            }
+            else
+            {
+                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + Offset);
+                AccessoryRoot->SetRelativeRotation(FRotator(RotDelta.Pitch * 0.6f, RotDelta.Yaw, RotDelta.Roll * 0.6f));
+            }
+        }
+
         const bool bNeedIdleCustom = (bIdleAnimActive || bHasStatusVisual) &&
-            (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss || bHasStatusVisual);
+            (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss ||
+             bHasStatusVisual || AccessoryKind != 0);
         if (!bNeedIdleCustom && DamageFlashSeconds <= 0.0f && AttackLungeSeconds <= 0.0f &&
             !bCustomRimDirty && !bInterpolating && !bTurning && !(HealthBarBg && HealthBarBg->IsVisible()))
         {

@@ -645,6 +645,54 @@
       ]
     },
     {
+      "id": "abfp_archlich",
+      "source": "procedural",
+      "license": "CC0-1.0",
+      "dest": "creatures/abfp_archlich.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Archlich",
+      "rigged": false,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0,
+        0,
+        18
+      ],
+      "target_height_cm": 215,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_bone",
+      "death_sound": "sfx_death_bone",
+      "keywords": [
+        "archlich",
+        "master lich",
+        "monastic lich",
+        "demilich",
+        "ringwraith",
+        "nazgul",
+        "nazgûl",
+        "witch-king",
+        "feagwath",
+        "khamûl",
+        "khamul",
+        "dreadlord",
+        "vecna",
+        "emperor wight"
+      ]
+    },
+    {
       "id": "abfp_lich",
       "source": "procedural",
       "license": "CC0",
@@ -667,20 +715,10 @@
       "death_sound": "sfx_death_bone",
       "keywords": [
         "lich",
-        "demilich",
-        "archlich",
         "necromancer",
         "wraith",
-        "ringwraith",
-        "nazgul",
-        "nazgûl",
-        "witch-king",
-        "feagwath",
-        "khamûl",
-        "khamul",
         "undead sorcerer",
-        "death knight",
-        "dreadlord"
+        "death knight"
       ]
     },
     {
@@ -976,6 +1014,46 @@
       ]
     },
     {
+      "id": "abfp_beholder",
+      "source": "procedural",
+      "dest": "creatures/abfp_beholder.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Beholder",
+      "rigged": false,
+      "keywords": [
+        "beholder",
+        "eye tyrant",
+        "spectator",
+        "gauth",
+        "elder orb",
+        "hive-mother"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0,
+        0,
+        58
+      ],
+      "target_height_cm": 162,
+      "hit_sound": "imp_hurt",
+      "death_sound": "imp_death",
+      "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ]
+    },
+    {
       "id": "abfp_floating_eye",
       "source": "procedural",
       "dest": "creatures/abfp_floating_eye.glb",
@@ -983,10 +1061,7 @@
       "rigged": false,
       "keywords": [
         "eye",
-        "eyeball",
-        "beholder",
-        "spectator",
-        "gauth"
+        "eyeball"
       ],
       "scale": [
         1.0,
@@ -2100,6 +2175,75 @@
       ]
     },
     {
+      "id": "abfp_morgoth",
+      "source": "procedural",
+      "license": "CC0-1.0",
+      "dest": "creatures/abfp_morgoth.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Morgoth",
+      "rigged": false,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "target_height_cm": 285,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_roar",
+      "keywords": [
+        "morgoth",
+        "sauron",
+        "lord of darkness",
+        "dark lord",
+        "melkor",
+        "mouth of sauron",
+        "black reaver"
+      ]
+    },
+    {
+      "id": "abfp_balrog",
+      "source": "procedural",
+      "license": "CC0-1.0",
+      "dest": "creatures/abfp_balrog.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Balrog",
+      "rigged": false,
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "target_height_cm": 268,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "hit_sound": "sfx_hit_flesh",
+      "death_sound": "sfx_death_roar",
+      "keywords": [
+        "balrog",
+        "gothmog",
+        "lungorthin",
+        "flame demon"
+      ]
+    },
+    {
       "id": "abfp_greater_demon",
       "source": "procedural",
       "license": "CC0",
@@ -2121,10 +2265,7 @@
       "hit_sound": "sfx_hit_flesh",
       "death_sound": "sfx_death_roar",
       "keywords": [
-        "balrog",
         "pit fiend",
-        "gothmog",
-        "morgoth",
         "vrock",
         "hezrou",
         "glabrezu",
@@ -2135,8 +2276,7 @@
         "bloodthirster",
         "cyberdemon",
         "major demon",
-        "mephistopheles",
-        "sauron"
+        "mephistopheles"
       ]
     },
     {
@@ -2619,14 +2759,46 @@
       "source": "procedural"
     },
     {
+      "id": "abfp_hydra",
+      "source": "procedural",
+      "dest": "creatures/abfp_hydra.glb",
+      "unreal_dest": "/Game/Assets/Creatures/HydraSculpt",
+      "rigged": false,
+      "keywords": [
+        "hydra",
+        "kavlax",
+        "multi-headed",
+        "dracolisk",
+        "jabberwock"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 255,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ]
+    },
+    {
       "id": "cc0_hydra",
       "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/hydra/preview.glb",
       "dest": "creatures/hydra.glb",
       "unreal_dest": "/Game/Assets/Creatures/Hydra",
       "rigged": false,
       "keywords": [
-        "hydra",
-        "kavlax",
         "basilisk",
         "chimera"
       ],
@@ -2736,7 +2908,6 @@
       "unreal_dest": "/Game/Assets/Creatures/HorrorMonster",
       "rigged": false,
       "keywords": [
-        "beholder",
         "mind flayer",
         "dread",
         "horror",

@@ -90,6 +90,7 @@ private:
     void RefreshTickState();
     void UpdateHealthBar();
     void ApplyVariantMetadata(const FString& Name, int32 VariantId, int32 CategoryId);
+    void ConfigureCreatureAccessory(const FString& LowerName);
 
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedSphereMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedCylinderMesh;
@@ -102,6 +103,9 @@ private:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HealthBarBg;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HealthBarFill;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> HealthBarFillMat;
+    UPROPERTY(Transient) TObjectPtr<USceneComponent> AccessoryRoot;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> AccessoryParts;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> AccessoryMat;
 
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Body;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Head;
@@ -149,7 +153,11 @@ private:
     bool bUsingSkeletalVisual = false;
     bool bIdleAnimActive = false;
     bool bFloatingSpecies = false;
+    bool bWingedSpecies = false;
     bool bHasContactShadowMat = false;
+    uint8 AccessoryKind = 0; /* 0=None, 1=BossCrownHalo, 2=ArcaneSpellOrb, 3=EliteShieldCrest */
+    float CachedMeshTopZ = 185.0f;
+    FVector BaseAccessoryLocation = FVector::ZeroVector;
     FVector BaseCustomLocation = FVector::ZeroVector;
     FRotator BaseCustomRotation = FRotator::ZeroRotator;
     FVector BaseCustomScale = FVector::OneVector;

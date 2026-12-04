@@ -897,6 +897,126 @@ def build_creature_textured_material(entry_id: str, tex_path: Path, roughness: f
     return mat
 
 
+def wire_creature_vertex_motion(mel, mat, tag: str):
+    """Attach lightweight GPU WorldPositionOffset breathing + wing-flutter motion to creature
+    master materials. Driven per-instance by AnimAmp (cm), AnimWingAmp (cm), AnimSpeed (Hz),
+    and AnimPhase (0..1). Defaults to 0 amplitude so unconfigured meshes stay static.
+    Feet near Z=0 remain pinned via Saturate((WorldPos.Z - ObjPos.Z) * 0.0085)."""
+    try:
+        anim_amp = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 860)
+        anim_amp.set_editor_property("parameter_name", "AnimAmp")
+        anim_amp.set_editor_property("default_value", 0.0)
+
+        anim_wing_amp = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 950)
+        anim_wing_amp.set_editor_property("parameter_name", "AnimWingAmp")
+        anim_wing_amp.set_editor_property("default_value", 0.0)
+
+        anim_speed = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 1040)
+        anim_speed.set_editor_property("parameter_name", "AnimSpeed")
+        anim_speed.set_editor_property("default_value", 0.42)
+
+        anim_phase = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 1130)
+        anim_phase.set_editor_property("parameter_name", "AnimPhase")
+        anim_phase.set_editor_property("default_value", 0.0)
+
+        wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1180, 740)
+        opos = mel.create_material_expression(mat, unreal.MaterialExpressionObjectPositionWS, -1180, 840)
+        rel_pos = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -960, 760)
+        mel.connect_material_expressions(wpos, "", rel_pos, "A")
+        mel.connect_material_expressions(opos, "", rel_pos, "B")
+
+        rel_z = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -760, 740)
+        rel_z.set_editor_property("r", False)
+        rel_z.set_editor_property("g", False)
+        rel_z.set_editor_property("b", True)
+        rel_z.set_editor_property("a", False)
+        connect_single_input(mel, rel_pos, "", rel_z)
+
+        h_scale = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -760, 820)
+        h_scale.set_editor_property("r", 0.0085)
+        h_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 760)
+        mel.connect_material_expressions(rel_z, "", h_mul, "A")
+        mel.connect_material_expressions(h_scale, "", h_mul, "B")
+        h_weight = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, -420, 760)
+        connect_single_input(mel, h_mul, "", h_weight)
+
+        # Primary breathing + subtle torso sway wave
+        t_node = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -760, 1020)
+        t_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 1020)
+        mel.connect_material_expressions(t_node, "", t_mul, "A")
+        mel.connect_material_expressions(anim_speed, "", t_mul, "B")
+        t_phase = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -420, 1040)
+        mel.connect_material_expressions(t_mul, "", t_phase, "A")
+        mel.connect_material_expressions(anim_phase, "", t_phase, "B")
+
+        wave = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -260, 1040)
+        connect_single_input(mel, t_phase, "", wave)
+
+        breath_amp = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, 860)
+        mel.connect_material_expressions(anim_amp, "", breath_amp, "A")
+        mel.connect_material_expressions(h_weight, "", breath_amp, "B")
+
+        breath_s = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 920)
+        mel.connect_material_expressions(wave, "", breath_s, "A")
+        mel.connect_material_expressions(breath_amp, "", breath_s, "B")
+
+        breath_dir = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -100, 820)
+        breath_dir.set_editor_property("constant", unreal.LinearColor(0.24, 0.18, 1.0, 1.0))
+        breath_vec = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 80, 860)
+        mel.connect_material_expressions(breath_dir, "", breath_vec, "A")
+        mel.connect_material_expressions(breath_s, "", breath_vec, "B")
+
+        # Secondary symmetric wing-flutter wave driven by radial XY distance^2 from spine
+        xy_mask = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -760, 1180)
+        xy_mask.set_editor_property("constant", unreal.LinearColor(1.0, 1.0, 0.0, 1.0))
+        rel_xy = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 1180)
+        mel.connect_material_expressions(rel_pos, "", rel_xy, "A")
+        mel.connect_material_expressions(xy_mask, "", rel_xy, "B")
+
+        rad_sq = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -420, 1180)
+        mel.connect_material_expressions(rel_xy, "", rad_sq, "A")
+        mel.connect_material_expressions(rel_xy, "", rad_sq, "B")
+
+        rad_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -420, 1270)
+        rad_k.set_editor_property("r", 0.00018)
+        rad_sc = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, 1200)
+        mel.connect_material_expressions(rad_sq, "", rad_sc, "A")
+        mel.connect_material_expressions(rad_k, "", rad_sc, "B")
+        wing_mask = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, -100, 1200)
+        connect_single_input(mel, rad_sc, "", wing_mask)
+
+        wing_freq_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -580, 1100)
+        wing_freq_k.set_editor_property("r", 2.15)
+        wing_phase = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -420, 1110)
+        mel.connect_material_expressions(t_phase, "", wing_phase, "A")
+        mel.connect_material_expressions(wing_freq_k, "", wing_phase, "B")
+        wing_wave = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -260, 1110)
+        connect_single_input(mel, wing_phase, "", wing_wave)
+
+        wing_w1 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 1080)
+        mel.connect_material_expressions(anim_wing_amp, "", wing_w1, "A")
+        mel.connect_material_expressions(wing_mask, "", wing_w1, "B")
+        wing_w2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 40, 1080)
+        mel.connect_material_expressions(wing_w1, "", wing_w2, "A")
+        mel.connect_material_expressions(h_weight, "", wing_w2, "B")
+        wing_s = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 180, 1080)
+        mel.connect_material_expressions(wing_w2, "", wing_s, "A")
+        mel.connect_material_expressions(wing_wave, "", wing_s, "B")
+
+        up_vec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, 180, 980)
+        up_vec.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
+        wing_vec = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 320, 1020)
+        mel.connect_material_expressions(up_vec, "", wing_vec, "A")
+        mel.connect_material_expressions(wing_s, "", wing_vec, "B")
+
+        total_wpo = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, 460, 920)
+        mel.connect_material_expressions(breath_vec, "", total_wpo, "A")
+        mel.connect_material_expressions(wing_vec, "", total_wpo, "B")
+        mel.connect_material_property(total_wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] {tag} vertex motion WPO skipped: {exc}")
+
+
 def build_creature_pbr_master_material(raw_root: Path):
     """Build ONE shared PBR Master Material for untextured/vertex-colored CC0 creatures
     (M_ABFP_CreaturePBRMaster) with object-local organic micro-detail Normal + Roughness/AO
@@ -1115,6 +1235,8 @@ def build_creature_pbr_master_material(raw_root: Path):
     except Exception as exc:
         unreal.log_warning(f"[ABFP] CreaturePBRMaster Fresnel rim skipped: {exc}")
 
+    wire_creature_vertex_motion(mel, mat, "CreaturePBRMaster")
+
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_asset_path, only_if_is_dirty=False)
     return mat
@@ -1279,6 +1401,8 @@ def build_creature_textured_master_material():
         mel.connect_material_property(rim_m2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     except Exception as exc:
         unreal.log_warning(f"[ABFP] CreatureTexturedMaster Fresnel rim skipped: {exc}")
+
+    wire_creature_vertex_motion(mel, mat, "CreatureTexturedMaster")
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_asset_path, only_if_is_dirty=False)
