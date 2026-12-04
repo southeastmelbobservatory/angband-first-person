@@ -40,6 +40,22 @@ AABFPFirstPersonPawn::AABFPFirstPersonPawn()
     Lantern->SpecularScale = 0.44f;
     Lantern->SetLightColor(FLinearColor(1.0f, 0.80f, 0.56f));
     Lantern->SetCastShadows(false);
+    Lantern->LightingChannels.bChannel0 = true;
+    Lantern->LightingChannels.bChannel1 = false;
+
+    ViewModelFillLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("ViewModelFillLight"));
+    ViewModelFillLight->SetupAttachment(Camera);
+    ViewModelFillLight->SetRelativeLocation(FVector(36.0f, -24.0f, 10.0f));
+    ViewModelFillLight->SetUseInverseSquaredFalloff(false);
+    ViewModelFillLight->SetLightFalloffExponent(1.25f);
+    ViewModelFillLight->SetIntensity(1.30f);
+    ViewModelFillLight->SetAttenuationRadius(220.0f);
+    ViewModelFillLight->SetSourceRadius(14.0f);
+    ViewModelFillLight->SpecularScale = 0.26f;
+    ViewModelFillLight->SetLightColor(FLinearColor(1.0f, 0.80f, 0.56f));
+    ViewModelFillLight->SetCastShadows(false);
+    ViewModelFillLight->LightingChannels.bChannel0 = false;
+    ViewModelFillLight->LightingChannels.bChannel1 = true;
 
     ViewModelMount = CreateDefaultSubobject<USceneComponent>(TEXT("ViewModelMount"));
     ViewModelMount->SetupAttachment(Camera);
@@ -49,6 +65,8 @@ AABFPFirstPersonPawn::AABFPFirstPersonPawn()
     HeldWeaponMesh->SetupAttachment(ViewModelMount);
     HeldWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     HeldWeaponMesh->SetCastShadow(false);
+    HeldWeaponMesh->LightingChannels.bChannel0 = false;
+    HeldWeaponMesh->LightingChannels.bChannel1 = true;
     HeldWeaponMesh->SetVisibility(false);
 
     LanternMount = CreateDefaultSubobject<USceneComponent>(TEXT("LanternMount"));
@@ -59,12 +77,16 @@ AABFPFirstPersonPawn::AABFPFirstPersonPawn()
     HeldLanternMesh->SetupAttachment(LanternMount);
     HeldLanternMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     HeldLanternMesh->SetCastShadow(false);
+    HeldLanternMesh->LightingChannels.bChannel0 = false;
+    HeldLanternMesh->LightingChannels.bChannel1 = true;
     HeldLanternMesh->SetVisibility(false);
 
     HeldTorchFlameMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeldTorchFlameMesh"));
     HeldTorchFlameMesh->SetupAttachment(HeldLanternMesh);
     HeldTorchFlameMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     HeldTorchFlameMesh->SetCastShadow(false);
+    HeldTorchFlameMesh->LightingChannels.bChannel0 = false;
+    HeldTorchFlameMesh->LightingChannels.bChannel1 = true;
     HeldTorchFlameMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 44.5f));
     HeldTorchFlameMesh->SetRelativeScale3D(FVector(0.095f, 0.095f, 0.155f));
     HeldTorchFlameMesh->SetVisibility(false);
@@ -806,6 +828,13 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         if (!DesiredColor.Equals(LastAppliedLanternColor, 0.004f))
         {
             Lantern->SetLightColor(DesiredColor);
+            if (ViewModelFillLight)
+            {
+                const FLinearColor FillCol = (CurrentSnapshot.DungeonDepth == 0)
+                    ? FLinearColor(1.0f, 0.94f, 0.84f)
+                    : DesiredColor;
+                ViewModelFillLight->SetLightColor(FillCol);
+            }
             LastAppliedLanternColor = DesiredColor;
         }
         const float EffectiveRadius = bPlayerBlind ? 540.0f : ActiveLightRadius;
@@ -835,6 +864,17 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             if (FMath::Abs(DesiredIntensity - LastAppliedLanternIntensity) > 0.02f)
             {
                 Lantern->SetIntensity(DesiredIntensity);
+                if (ViewModelFillLight)
+                {
+                    float FillIntensity = (CurrentSnapshot.DungeonDepth == 0)
+                        ? 1.15f
+                        : (bPlayerBlind ? 0.28f : (1.28f * Flicker));
+                    if (SpellCastFlashSeconds > 0.0f)
+                    {
+                        FillIntensity += (SpellCastFlashSeconds / 0.30f) * 0.55f;
+                    }
+                    ViewModelFillLight->SetIntensity(FillIntensity);
+                }
                 LastAppliedLanternIntensity = DesiredIntensity;
             }
         }

@@ -132,6 +132,11 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
     TObjectPtr<UPointLightComponent> Lantern;
 
+    /** Dedicated soft fill light on Lighting Channel 1 so held weapons/torches get rich
+     *  sculptural torchlight without blowing out pure white from the close high-intensity world Lantern. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+    TObjectPtr<UPointLightComponent> ViewModelFillLight;
+
     /** Mount point for the right-hand first-person weapon mesh. */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
     TObjectPtr<USceneComponent> ViewModelMount;
