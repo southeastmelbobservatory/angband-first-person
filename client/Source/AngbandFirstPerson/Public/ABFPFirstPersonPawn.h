@@ -181,6 +181,7 @@ private:
     void ToggleMonsterLore();
     void RequestInspectActiveTarget();
     void QuickQuaff();
+    void QuickEscape();
     void QuickEat();
     void RestTurn();
     void MenuConfirm();

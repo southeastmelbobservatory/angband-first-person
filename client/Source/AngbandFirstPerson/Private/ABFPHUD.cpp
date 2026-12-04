@@ -99,6 +99,7 @@ void AABFPHUD::DrawHUD()
             DrawCompassBar(Pawn, Snapshot);
             DrawCrosshair(Pawn, Snapshot);
             DrawTargetAndPrompt(Pawn, Snapshot);
+            DrawQuickActionBar(Pawn, Snapshot);
             DrawEventBanner(Pawn, Snapshot);
         }
         DrawControlsHelp(Pawn);
@@ -1088,12 +1089,13 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             if (SpLabel.Len() > 16) SpLabel = SpLabel.Left(15) + TEXT(".");
             ActionHint += FString::Printf(TEXT("[V] %s   "), *SpLabel);
         }
-        ActionHint += TEXT("[Tab] Cycle Target");
+        ActionHint += TEXT("[Tab] Cycle   [L] Lore");
         DrawText(ActionHint, FLinearColor(0.78f, 0.84f, 0.90f), PlateX + 10.0f, PlateY + 49.0f, SmallFont, 0.80f);
     }
 
-    /* Context action hint (active shop, underfoot items/stairs, or door/trap/rubble ahead). */
+    /* Context action hint (active shop, underfoot items/stairs, item ahead, or door/trap/rubble ahead). */
     FString Prompt;
+    FLinearColor PromptAccent(0.65f, 0.50f, 0.22f, 0.78f);
     if (Snapshot.Shop.bActive)
     {
         const FString ShopName = Snapshot.Shop.Name.IsEmpty() ? TEXT("Shop") : Snapshot.Shop.Name;
@@ -1104,20 +1106,34 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
     {
         FString FirstItemName;
         int32 UnderfootCount = 0;
+        int32 BestRarityMeta = 0;
         for (const FABFPEntity& Entity : Snapshot.Entities)
         {
             if (Entity.Type == EABFPEntityType::Object &&
                 Entity.X == Snapshot.PlayerX && Entity.Y == Snapshot.PlayerY)
             {
-                if (UnderfootCount == 0)
+                if (UnderfootCount == 0 || (Entity.VariantId & ABFPObjectMetaFlags::Artifact) != 0)
                 {
                     FirstItemName = Entity.Name.IsEmpty() ? TEXT("item") : Entity.Name;
+                    BestRarityMeta = Entity.VariantId;
                 }
                 ++UnderfootCount;
             }
         }
         if (UnderfootCount > 0)
         {
+            if (BestRarityMeta & ABFPObjectMetaFlags::Artifact)
+            {
+                PromptAccent = FLinearColor(1.0f, 0.84f, 0.22f, 0.96f);
+            }
+            else if (BestRarityMeta & ABFPObjectMetaFlags::EgoMagic)
+            {
+                PromptAccent = FLinearColor(0.36f, 0.76f, 1.0f, 0.92f);
+            }
+            else if (BestRarityMeta & ABFPObjectMetaFlags::Cursed)
+            {
+                PromptAccent = FLinearColor(0.92f, 0.26f, 0.34f, 0.92f);
+            }
             Prompt = UnderfootCount > 1
                 ? FString::Printf(TEXT("[E / G] Pick up %s (+%d more underfoot)"), *FirstItemName, UnderfootCount - 1)
                 : FString::Printf(TEXT("[E / G] Pick up %s"), *FirstItemName);
@@ -1147,6 +1163,29 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             else if (Ahead->Terrain == EABFPTerrain::Trap) Prompt = TEXT("[F] Disarm Trap");
             else if (Ahead->Terrain == EABFPTerrain::Rubble) Prompt = TEXT("[F] Clear Rubble");
         }
+        if (Prompt.IsEmpty())
+        {
+            FString AheadItem;
+            int32 AheadItemCount = 0;
+            for (const FABFPEntity& Entity : Snapshot.Entities)
+            {
+                if (Entity.Type == EABFPEntityType::Object && Entity.X == AheadX && Entity.Y == AheadY)
+                {
+                    if (AheadItemCount == 0)
+                    {
+                        AheadItem = Entity.Name.IsEmpty() ? TEXT("item") : Entity.Name;
+                    }
+                    ++AheadItemCount;
+                }
+            }
+            if (AheadItemCount > 0)
+            {
+                Prompt = AheadItemCount > 1
+                    ? FString::Printf(TEXT("Ahead: %s (+%d more)"), *AheadItem, AheadItemCount - 1)
+                    : FString::Printf(TEXT("Ahead: %s"), *AheadItem);
+                PromptAccent = FLinearColor(0.52f, 0.56f, 0.66f, 0.72f);
+            }
+        }
     }
 
     if (!Prompt.IsEmpty())
@@ -1157,9 +1196,126 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
         const float BoxH = TextH + 12.0f;
         const float BoxX = (Canvas->ClipX - BoxW) * 0.5f;
         const float BoxY = Canvas->ClipY * 0.62f;
-        DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.82f), BoxX, BoxY, BoxW, BoxH);
-        DrawRect(FLinearColor(0.65f, 0.50f, 0.22f, 0.70f), BoxX, BoxY, BoxW, 2.0f);
+        DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.84f), BoxX, BoxY, BoxW, BoxH);
+        DrawRect(PromptAccent, BoxX, BoxY, BoxW, 2.0f);
         DrawText(Prompt, FLinearColor(0.98f, 0.88f, 0.56f), BoxX + 12.0f, BoxY + 6.0f, SmallFont, 1.05f);
+    }
+}
+
+void AABFPHUD::DrawQuickActionBar(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
+{
+    if (Snapshot.Birth.bActive || Snapshot.bPlayerDead) return;
+    UFont* SmallFont = GEngine->GetSmallFont();
+
+    int32 HealCount = 0;
+    int32 EscapeCount = 0;
+    int32 FoodCount = 0;
+    int32 AmmoCount = 0;
+    for (const FABFPInventoryItem& It : Snapshot.Inventory)
+    {
+        if (It.bEquipped) continue;
+        const FString Low = It.Name.ToLower();
+        if ((It.Flags & ABFPItemFlags::Potion) != 0 &&
+            (Low.Contains(TEXT("cure")) || Low.Contains(TEXT("heal")) || Low.Contains(TEXT("restore life"))))
+        {
+            HealCount += FMath::Max(1, It.Quantity);
+        }
+        if ((It.Flags & ABFPItemFlags::Scroll) != 0 &&
+            (Low.Contains(TEXT("phase door")) || Low.Contains(TEXT("teleport"))))
+        {
+            EscapeCount += FMath::Max(1, It.Quantity);
+        }
+        if ((It.Flags & ABFPItemFlags::Food) != 0)
+        {
+            FoodCount += FMath::Max(1, It.Quantity);
+        }
+        if ((It.Flags & (ABFPItemFlags::Ammo | ABFPItemFlags::Quiver)) != 0)
+        {
+            AmmoCount += FMath::Max(1, It.Quantity);
+        }
+    }
+
+    struct FQuickSlot
+    {
+        FString Key;
+        FString Label;
+        FLinearColor Accent;
+        bool bAvailable = false;
+        bool bUrgent = false;
+    };
+    const float HpPct = (Snapshot.PlayerMaxHitPoints > 0)
+        ? static_cast<float>(Snapshot.PlayerHitPoints) / static_cast<float>(Snapshot.PlayerMaxHitPoints)
+        : 1.0f;
+
+    TArray<FQuickSlot> Slots;
+    Slots.Add({ TEXT("Q"), FString::Printf(TEXT("Heal x%d"), HealCount),
+        FLinearColor(0.92f, 0.30f, 0.28f), HealCount > 0, (HpPct < 0.45f && HealCount > 0) });
+    Slots.Add({ TEXT("T"), FString::Printf(TEXT("Escape x%d"), EscapeCount),
+        FLinearColor(0.38f, 0.80f, 1.0f), EscapeCount > 0, (HpPct < 0.30f && EscapeCount > 0) });
+    Slots.Add({ TEXT("X"), FString::Printf(TEXT("Food x%d"), FoodCount),
+        FLinearColor(0.94f, 0.74f, 0.30f), FoodCount > 0, (Snapshot.PlayerFoodPct < 30 && FoodCount > 0) });
+
+    if (const FABFPSpellEntry* QuickSp = Pawn->GetQuickCastSpell())
+    {
+        FString ShortName = QuickSp->Name;
+        if (ShortName.Len() > 11) ShortName = ShortName.Left(10) + TEXT(".");
+        const bool bCanCast = (QuickSp->Flags & ABFPSpellFlags::CanCast) != 0;
+        Slots.Add({ TEXT("V"), FString::Printf(TEXT("%s (%dm)"), *ShortName, QuickSp->Mana),
+            FLinearColor(0.56f, 0.68f, 1.0f), bCanCast, false });
+    }
+    else if (Snapshot.bHasLauncher)
+    {
+        Slots.Add({ TEXT("Z"), FString::Printf(TEXT("Fire x%d"), AmmoCount),
+            FLinearColor(0.96f, 0.82f, 0.40f), AmmoCount > 0, false });
+    }
+
+    const TArray<FABFPMessage>& History = Pawn->GetMessageHistory();
+    const int32 VisibleLines = FMath::Min(History.Num(), 7);
+    const float MsgPanelW = FMath::Min(620.0f, Canvas->ClipX * 0.48f);
+    const float MsgPanelH = (VisibleLines > 0) ? (VisibleLines * 18.0f + 18.0f) : 0.0f;
+    const float MsgRightX = Canvas->ClipX - 20.0f;
+    const float BarH = 26.0f;
+    const float BarY = (VisibleLines > 0)
+        ? (Canvas->ClipY - MsgPanelH - 20.0f - BarH - 6.0f)
+        : (Canvas->ClipY - BarH - 20.0f);
+
+    const float Gap = 6.0f;
+    float TotalW = 0.0f;
+    TArray<float> SlotWidths;
+    SlotWidths.Reserve(Slots.Num());
+    for (const FQuickSlot& S : Slots)
+    {
+        const FString Text = FString::Printf(TEXT("[%s] %s"), *S.Key, *S.Label);
+        float TW = 0.0f, TH = 0.0f;
+        GetTextSize(Text, TW, TH, SmallFont, 0.84f);
+        const float W = TW + 16.0f;
+        SlotWidths.Add(W);
+        TotalW += W;
+    }
+    if (Slots.Num() > 1) TotalW += Gap * (Slots.Num() - 1);
+
+    const float Now = GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds()) : 0.0f;
+    float CurX = FMath::Max(Canvas->ClipX - MsgPanelW - 20.0f, MsgRightX - TotalW);
+    for (int32 i = 0; i < Slots.Num(); ++i)
+    {
+        const FQuickSlot& S = Slots[i];
+        const float W = SlotWidths[i];
+        const float Pulse = S.bUrgent ? (0.55f + 0.45f * FMath::Sin(Now * 6.5f)) : 0.0f;
+        const FLinearColor Bg = S.bUrgent
+            ? FLinearColor(0.14f + 0.14f * Pulse, 0.06f, 0.06f, 0.90f)
+            : FLinearColor(0.04f, 0.045f, 0.062f, S.bAvailable ? 0.82f : 0.56f);
+        DrawRect(Bg, CurX, BarY, W, BarH);
+        const FLinearColor TopCol = S.bAvailable
+            ? FLinearColor(S.Accent.R, S.Accent.G, S.Accent.B, 0.85f)
+            : FLinearColor(0.32f, 0.34f, 0.38f, 0.48f);
+        DrawRect(TopCol, CurX, BarY, W, 2.0f);
+
+        const FLinearColor TxtCol = S.bAvailable
+            ? FLinearColor(0.94f, 0.93f, 0.88f)
+            : FLinearColor(0.50f, 0.52f, 0.56f);
+        DrawText(FString::Printf(TEXT("[%s] %s"), *S.Key, *S.Label),
+            TxtCol, CurX + 8.0f, BarY + 6.0f, SmallFont, 0.84f);
+        CurX += W + Gap;
     }
 }
 
@@ -2039,7 +2195,7 @@ void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
         TEXT("Tab / L        Target / Monster lore"),
         TEXT("I / C          Inventory / Equipment"),
         TEXT("B              Open Town Shop"),
-        TEXT("Q / X / R      Quaff / Eat / Rest"),
+        TEXT("Q / T / X / R  Heal / Escape / Eat / Rest"),
         TEXT("M / N          Full Map / New hero"),
         TEXT("P / O          Quick Save / Save & Load"),
         TEXT("Space          Wait 1 turn"),

@@ -1134,6 +1134,7 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
         PlayerInputComponent->BindKey(EKeys::O, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleSaves);
     }
     PlayerInputComponent->BindKey(EKeys::L, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleMonsterLore);
+    PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, this, &AABFPFirstPersonPawn::QuickEscape);
 }
 
 FIntPoint AABFPFirstPersonPawn::GetFacingGridDelta() const
@@ -2786,6 +2787,45 @@ void AABFPFirstPersonPawn::QuickQuaff()
     {
         CurrentSnapshot.PlayerHitPoints = CurrentSnapshot.PlayerMaxHitPoints;
         AddStatusMessage(FString::Printf(TEXT("You quaff %s."), *BestName));
+    }
+}
+
+void AABFPFirstPersonPawn::QuickEscape()
+{
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
+    if (ActiveMenu != EABFPMenuMode::None) return;
+    if (bIsRunning) StopRunning();
+
+    int32 BestIdx = INDEX_NONE;
+    int32 BestScore = -1;
+    FString BestName;
+    for (const FABFPInventoryItem& Item : CurrentSnapshot.Inventory)
+    {
+        if (Item.bEquipped || (Item.Flags & ABFPItemFlags::Scroll) == 0) continue;
+        const FString Low = Item.Name.ToLower();
+        int32 Score = 0;
+        if (Low.Contains(TEXT("phase door"))) Score = 100;
+        else if (Low.Contains(TEXT("teleport level"))) Score = 70;
+        else if (Low.Contains(TEXT("teleportation"))) Score = 85;
+        if (Score > BestScore)
+        {
+            BestScore = Score;
+            BestIdx = Item.Index;
+            BestName = Item.Name;
+        }
+    }
+    if (BestIdx == INDEX_NONE)
+    {
+        AddStatusMessage(TEXT("No Phase Door or Teleportation scrolls in your pack."));
+        return;
+    }
+    if (bLiveMode)
+    {
+        SendSimpleCommand(FString::Printf(TEXT("READ %d"), BestIdx));
+    }
+    else
+    {
+        AddStatusMessage(FString::Printf(TEXT("You read %s."), *BestName));
     }
 }
 

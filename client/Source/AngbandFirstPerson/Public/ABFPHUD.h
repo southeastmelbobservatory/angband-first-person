@@ -29,6 +29,7 @@ private:
     void DrawMessageLog(const AABFPFirstPersonPawn* Pawn);
     void DrawMinimap(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+    void DrawQuickActionBar(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawControlsHelp(const AABFPFirstPersonPawn* Pawn);
     void DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawSpellbookMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
