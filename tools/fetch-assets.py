@@ -178,10 +178,21 @@ def main() -> int:
                 continue
             tasks.append((entry["url"], raw_root / entry["dest"]))
         for entry in manifest.get("support_textures", []):
+            if entry.get("source") == "procedural" or not entry.get("url"):
+                continue
             tasks.append((entry["url"], raw_root / entry["dest"]))
 
     if include_cat("audio"):
+        audio_gen = repo_root / "tools" / "generate-dungeon-audio.py"
+        if audio_gen.is_file() and not args.dry_run:
+            spec = importlib.util.spec_from_file_location("abfp_gen_audio", str(audio_gen))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            n_audio = mod.generate_all(raw_root)
+            print(f"Generated {n_audio} procedural dungeon audio WAVs.")
         for entry in manifest.get("audio", []):
+            if entry.get("source") == "procedural" or not entry.get("url"):
+                continue
             tasks.append((entry["url"], raw_root / entry["dest"]))
 
     print(f"Resolved {len(tasks)} asset files targeting {raw_root}")
