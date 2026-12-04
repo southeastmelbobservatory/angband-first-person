@@ -53,7 +53,8 @@ typedef enum abfp_command_type {
     ABFP_COMMAND_BIRTH_ACCEPT,
     ABFP_COMMAND_SAVE_GAME,
     ABFP_COMMAND_LOAD_GAME,
-    ABFP_COMMAND_DELETE_SAVE
+    ABFP_COMMAND_DELETE_SAVE,
+    ABFP_COMMAND_INSPECT_MONSTER
 } abfp_command_type;
 
 typedef struct abfp_command {

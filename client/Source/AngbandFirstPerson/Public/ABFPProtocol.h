@@ -80,7 +80,8 @@ enum class EABFPMenuMode : uint8
     ShopSell = 4,
     Spellbook = 5,
     CharacterCreation = 6,
-    SaveLoad = 7
+    SaveLoad = 7,
+    MonsterLore = 8
 };
 
 UENUM(BlueprintType)
@@ -295,6 +296,25 @@ struct FABFPLevelMap
 };
 
 USTRUCT(BlueprintType)
+struct FABFPMonsterLore
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bActive = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bUnique = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 KindId = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Level = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Speed = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ArmorClass = -1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 AvgHitPoints = -1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Kills = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 TotalKills = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Deaths = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Body;
+};
+
+USTRUCT(BlueprintType)
 struct FABFPSnapshot
 {
     GENERATED_BODY()
@@ -337,4 +357,5 @@ struct FABFPSnapshot
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FABFPBirthState Birth;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPSaveEntry> Saves;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FABFPLevelMap LevelMap;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) FABFPMonsterLore MonsterLore;
 };

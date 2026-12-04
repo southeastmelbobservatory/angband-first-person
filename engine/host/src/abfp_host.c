@@ -17,7 +17,9 @@
 #include "savefile.h"
 #include "trap.h"
 #include "ui-game.h"
+#include "ui-mon-lore.h"
 #include "z-file.h"
+#include "z-textblock.h"
 #include "abfp_frontend.h"
 #include "abfp_transport.h"
 #include "abfp_host.h"
@@ -39,6 +41,63 @@ static bool birth_rolled_stats;
 static int birth_points_spent[ABFP_NUM_STATS];
 static int birth_points_inc[ABFP_NUM_STATS];
 static int birth_points_left;
+static abfp_monster_lore cached_monster_lore;
+
+static bool abfp_host_populate_monster_lore(int32_t ridx)
+{
+    const struct monster_race *race;
+    const struct monster_lore *lore;
+    textblock *tb;
+    const wchar_t *wtext;
+    size_t out_pos = 0;
+
+    memset(&cached_monster_lore, 0, sizeof(cached_monster_lore));
+    if (!z_info || !r_info || !l_list || ridx <= 0 || ridx >= z_info->r_max) {
+        return false;
+    }
+    race = &r_info[ridx];
+    lore = &l_list[ridx];
+    if (!race->name || !race->name[0]) {
+        return false;
+    }
+
+    cached_monster_lore.active = 1;
+    cached_monster_lore.is_unique = rf_has(race->flags, RF_UNIQUE) ? 1 : 0;
+    cached_monster_lore.kind_id = ridx;
+    cached_monster_lore.level = race->level;
+    cached_monster_lore.speed = race->speed - 110;
+    cached_monster_lore.ac = lore->armour_known ? race->ac : -1;
+    cached_monster_lore.avg_hp = lore->armour_known ? race->avg_hp : -1;
+    cached_monster_lore.kills = lore->pkills;
+    cached_monster_lore.total_kills = lore->tkills;
+    cached_monster_lore.deaths = lore->deaths;
+    strncpy(cached_monster_lore.name, race->name, sizeof(cached_monster_lore.name) - 1);
+
+    tb = textblock_new();
+    if (tb) {
+        lore_description(tb, race, lore, false);
+        wtext = textblock_text(tb);
+        if (wtext) {
+            size_t i;
+            for (i = 0; wtext[i] != L'\0' && out_pos + 1 < sizeof(cached_monster_lore.body); ++i) {
+                wchar_t wc = wtext[i];
+                if (wc == L'\r') continue;
+                if (wc == L'\n' || wc == L'\t' || (wc >= 32 && wc < 127)) {
+                    cached_monster_lore.body[out_pos++] = (char)wc;
+                } else if (wc >= 127) {
+                    cached_monster_lore.body[out_pos++] = ' ';
+                }
+            }
+            while (out_pos > 0 && (cached_monster_lore.body[out_pos - 1] == '\n' ||
+                    cached_monster_lore.body[out_pos - 1] == ' ')) {
+                --out_pos;
+            }
+            cached_monster_lore.body[out_pos] = '\0';
+        }
+        textblock_free(tb);
+    }
+    return true;
+}
 
 static void abfp_host_extract_clean_save_name(const char *path_or_fname,
     char *out_name, size_t out_len)
@@ -567,6 +626,12 @@ static errr abfp_host_get_command(cmd_context context)
             test_monster_killed = true;
         }
 
+        if (command == ABFP_COMMAND_INSPECT_MONSTER) {
+            (void)abfp_host_populate_monster_lore(cmd.arg1);
+            (void)abfp_host_publish_state(false);
+            continue;
+        }
+
         if (command == ABFP_COMMAND_SAVE_GAME) {
             (void)abfp_host_save_current(cmd.text[0] ? cmd.text : NULL, true);
             (void)abfp_frontend_refresh_snapshot();
@@ -937,7 +1002,9 @@ bool abfp_host_publish_state(bool initial_state)
     outgoing = *snapshot;
     outgoing.saves = cached_saves;
     outgoing.save_count = cached_save_count;
+    outgoing.monster_lore = cached_monster_lore.active ? &cached_monster_lore : NULL;
     published = abfp_transport_publish_state(&outgoing, events, count, initial_state);
+    cached_monster_lore.active = 0;
     free(events);
     if (published) abfp_bridge_clear_events();
     return published;

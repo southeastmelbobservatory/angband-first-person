@@ -76,6 +76,7 @@ public:
 
     const FABFPEntity* GetActiveRangedTarget(bool* OutIsManualLock = nullptr) const;
     const FABFPSpellEntry* GetQuickCastSpell() const;
+    const FABFPMonsterLore& GetActiveMonsterLore() const { return ActiveMonsterLore; }
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     FIntPoint GetFacingGridDelta() const;
@@ -177,6 +178,8 @@ private:
     void NewCharacter();
     void QuickSave();
     void ToggleSaves();
+    void ToggleMonsterLore();
+    void RequestInspectActiveTarget();
     void QuickQuaff();
     void QuickEat();
     void RestTurn();
@@ -239,6 +242,7 @@ private:
     UPROPERTY() TObjectPtr<AABFPDungeonActor> Dungeon;
 
     FABFPSnapshot CurrentSnapshot;
+    FABFPMonsterLore ActiveMonsterLore;
     TArray<FABFPMessage> MessageHistory;
     FVector TargetPawnLocation = FVector::ZeroVector;
     float TargetControlYaw = -90.0f;

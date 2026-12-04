@@ -753,6 +753,10 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                     }
                 }
             }
+            if (AuthoritativeSnapshot.MonsterLore.bActive)
+            {
+                ActiveMonsterLore = AuthoritativeSnapshot.MonsterLore;
+            }
             CurrentSnapshot = MoveTemp(AuthoritativeSnapshot);
 
             if (CurrentSnapshot.Birth.bActive)
@@ -1129,6 +1133,7 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     {
         PlayerInputComponent->BindKey(EKeys::O, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleSaves);
     }
+    PlayerInputComponent->BindKey(EKeys::L, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleMonsterLore);
 }
 
 FIntPoint AABFPFirstPersonPawn::GetFacingGridDelta() const
@@ -2173,6 +2178,77 @@ void AABFPFirstPersonPawn::ToggleSaves()
     ClampSelectedMenuIndex();
 }
 
+void AABFPFirstPersonPawn::RequestInspectActiveTarget()
+{
+    const FABFPEntity* Target = GetActiveRangedTarget(nullptr);
+    if (!Target)
+    {
+        int32 BestDistSq = MAX_int32;
+        for (const FABFPEntity& E : CurrentSnapshot.Entities)
+        {
+            if (E.Type != EABFPEntityType::Monster || E.HitPoints <= 0) continue;
+            const int32 DSq = FMath::Square(E.X - CurrentSnapshot.PlayerX) +
+                FMath::Square(E.Y - CurrentSnapshot.PlayerY);
+            if (DSq < BestDistSq)
+            {
+                BestDistSq = DSq;
+                Target = &E;
+            }
+        }
+    }
+    if (!Target)
+    {
+        AddStatusMessage(TEXT("No visible monster to inspect."));
+        ActiveMenu = EABFPMenuMode::None;
+        return;
+    }
+    LockedTargetId = Target->Id;
+    if (bLiveMode)
+    {
+        if (!ActiveMonsterLore.bActive || ActiveMonsterLore.KindId != Target->KindId)
+        {
+            ActiveMonsterLore = FABFPMonsterLore();
+            ActiveMonsterLore.bActive = true;
+            ActiveMonsterLore.KindId = Target->KindId;
+            ActiveMonsterLore.Name = Target->Name;
+            ActiveMonsterLore.Level = (Target->VariantId >> 16) & 0x7F;
+            ActiveMonsterLore.bUnique = (Target->VariantId & (1 << 8)) != 0;
+            ActiveMonsterLore.Body = TEXT("Consulting monster memory...");
+        }
+        SendSimpleCommand(FString::Printf(TEXT("INSPECT %d"), Target->KindId));
+    }
+    else
+    {
+        ActiveMonsterLore = FABFPMonsterLore();
+        ActiveMonsterLore.bActive = true;
+        ActiveMonsterLore.KindId = Target->KindId;
+        ActiveMonsterLore.Name = Target->Name;
+        ActiveMonsterLore.Level = FMath::Max(1, CurrentSnapshot.DungeonDepth);
+        ActiveMonsterLore.Speed = 0;
+        ActiveMonsterLore.ArmorClass = 16;
+        ActiveMonsterLore.AvgHitPoints = Target->MaxHitPoints;
+        ActiveMonsterLore.Body = FString::Printf(
+            TEXT("The %s\nOffline preview creature standing at (%d, %d) with %d/%d HP."),
+            *Target->Name, Target->X, Target->Y, Target->HitPoints, Target->MaxHitPoints);
+    }
+}
+
+void AABFPFirstPersonPawn::ToggleMonsterLore()
+{
+    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive) return;
+    if (ActiveMenu == EABFPMenuMode::MonsterLore)
+    {
+        ActiveMenu = EABFPMenuMode::None;
+        return;
+    }
+    if (ActiveMenu != EABFPMenuMode::None) return;
+    if (bIsRunning) StopRunning();
+
+    ActiveMenu = EABFPMenuMode::MonsterLore;
+    RequestInspectActiveTarget();
+}
+
 void AABFPFirstPersonPawn::MenuClose()
 {
     if (ActiveMenu == EABFPMenuMode::CharacterCreation)
@@ -2230,6 +2306,12 @@ void AABFPFirstPersonPawn::MenuTab()
     if (ActiveMenu == EABFPMenuMode::None)
     {
         CycleRangedTarget();
+        return;
+    }
+    if (ActiveMenu == EABFPMenuMode::MonsterLore)
+    {
+        CycleRangedTarget();
+        RequestInspectActiveTarget();
         return;
     }
     if (ActiveMenu == EABFPMenuMode::CharacterCreation)

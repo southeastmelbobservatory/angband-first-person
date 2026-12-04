@@ -231,6 +231,21 @@ typedef struct abfp_level_map {
     const uint8_t *tiles;
 } abfp_level_map;
 
+typedef struct abfp_monster_lore {
+    uint8_t active;
+    uint8_t is_unique;
+    int32_t kind_id;
+    int32_t level;
+    int32_t speed;
+    int32_t ac;
+    int32_t avg_hp;
+    int32_t kills;
+    int32_t total_kills;
+    int32_t deaths;
+    char name[64];
+    char body[1024];
+} abfp_monster_lore;
+
 typedef struct abfp_snapshot {
     uint64_t turn;
     int32_t dungeon_depth;
@@ -251,6 +266,7 @@ typedef struct abfp_snapshot {
     const abfp_save_entry* saves;
     uint32_t save_count;
     const abfp_level_map* level_map;
+    const abfp_monster_lore* monster_lore;
 } abfp_snapshot;
 
 #ifdef __cplusplus

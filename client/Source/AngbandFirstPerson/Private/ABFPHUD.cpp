@@ -1653,6 +1653,95 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
         FLinearColor(0.88f, 0.80f, 0.56f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.84f);
 }
 
+void AABFPHUD::DrawMonsterLoreMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
+{
+    UFont* SmallFont = GEngine->GetSmallFont();
+    UFont* MedFont = GEngine->GetMediumFont();
+    const FABFPMonsterLore& Lore = Pawn->GetActiveMonsterLore();
+
+    DrawRect(FLinearColor(0.01f, 0.012f, 0.02f, 0.48f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+
+    const float PanelW = FMath::Min(720.0f, Canvas->ClipX - 72.0f);
+    const float PanelH = FMath::Min(440.0f, Canvas->ClipY - 180.0f);
+    const float X = (Canvas->ClipX - PanelW) * 0.5f;
+    const float Y = FMath::Max(28.0f, (Canvas->ClipY - PanelH) * 0.42f);
+
+    DrawRect(FLinearColor(0.042f, 0.046f, 0.068f, 0.96f), X, Y, PanelW, PanelH);
+    const FLinearColor Accent = Lore.bUnique
+        ? FLinearColor(0.96f, 0.52f, 0.98f, 0.95f)
+        : FLinearColor(0.86f, 0.66f, 0.28f, 0.94f);
+    DrawRect(Accent, X, Y, PanelW, 3.0f);
+    DrawRect(FLinearColor(0.32f, 0.26f, 0.14f, 0.72f), X, Y + PanelH - 2.0f, PanelW, 2.0f);
+
+    const FString Header = Lore.bUnique
+        ? FString::Printf(TEXT("MONSTER LORE  -  * %s * (UNIQUE)"), *Lore.Name)
+        : FString::Printf(TEXT("MONSTER LORE  -  %s"), Lore.Name.IsEmpty() ? TEXT("Unknown Foe") : *Lore.Name);
+    DrawText(Header, Lore.bUnique ? FLinearColor(0.98f, 0.72f, 1.0f) : FLinearColor(0.98f, 0.86f, 0.46f),
+        X + 16.0f, Y + 12.0f, MedFont, 1.0f);
+
+    const FString SpdStr = (Lore.Speed == 0)
+        ? TEXT("Norm")
+        : FString::Printf(TEXT("%+d"), Lore.Speed);
+    const FString AcStr = (Lore.ArmorClass >= 0) ? FString::Printf(TEXT("%d"), Lore.ArmorClass) : TEXT("?");
+    const FString HpStr = (Lore.AvgHitPoints >= 0) ? FString::Printf(TEXT("~%d"), Lore.AvgHitPoints) : TEXT("?");
+    const FString StatBar = FString::Printf(
+        TEXT("Native Depth: DL %d (%dft)   |   Speed: %s   |   AC: %s   |   Avg HP: %s   |   Kills: %d (All: %d)"),
+        Lore.Level, Lore.Level * 50, *SpdStr, *AcStr, *HpStr, Lore.Kills, Lore.TotalKills);
+    DrawRect(FLinearColor(0.075f, 0.082f, 0.115f, 0.92f), X + 12.0f, Y + 40.0f, PanelW - 24.0f, 24.0f);
+    DrawText(StatBar, FLinearColor(0.86f, 0.90f, 0.94f), X + 20.0f, Y + 45.0f, SmallFont, 0.86f);
+    DrawRect(FLinearColor(0.30f, 0.26f, 0.16f, 0.65f), X + 12.0f, Y + 70.0f, PanelW - 24.0f, 1.0f);
+
+    /* Word-wrap Angband's spoiler-free monster recall text cleanly inside the panel */
+    const float TextMaxW = PanelW - 40.0f;
+    const float LineH = 19.0f;
+    const float FooterH = 34.0f;
+    float CurY = Y + 80.0f;
+    const float MaxY = Y + PanelH - FooterH - 8.0f;
+
+    TArray<FString> Paragraphs;
+    Lore.Body.ParseIntoArray(Paragraphs, TEXT("\n"), false);
+    for (int32 p = 0; p < Paragraphs.Num() && CurY + LineH <= MaxY; ++p)
+    {
+        const FString Para = Paragraphs[p].TrimStartAndEnd();
+        if (Para.IsEmpty())
+        {
+            CurY += 6.0f;
+            continue;
+        }
+        TArray<FString> Words;
+        Para.ParseIntoArrayWS(Words);
+        FString Line;
+        for (const FString& W : Words)
+        {
+            const FString Candidate = Line.IsEmpty() ? W : (Line + TEXT(" ") + W);
+            float CW = 0.0f, CH = 0.0f;
+            GetTextSize(Candidate, CW, CH, SmallFont, 0.92f);
+            if (!Line.IsEmpty() && CW > TextMaxW)
+            {
+                DrawText(Line, (p == 0) ? FLinearColor(0.96f, 0.88f, 0.62f) : FLinearColor(0.88f, 0.90f, 0.92f),
+                    X + 20.0f, CurY, SmallFont, 0.92f);
+                CurY += LineH;
+                if (CurY + LineH > MaxY) break;
+                Line = W;
+            }
+            else
+            {
+                Line = Candidate;
+            }
+        }
+        if (!Line.IsEmpty() && CurY + LineH <= MaxY)
+        {
+            DrawText(Line, (p == 0) ? FLinearColor(0.96f, 0.88f, 0.62f) : FLinearColor(0.88f, 0.90f, 0.92f),
+                X + 20.0f, CurY, SmallFont, 0.92f);
+            CurY += LineH;
+        }
+    }
+
+    DrawRect(FLinearColor(0.30f, 0.26f, 0.16f, 0.65f), X + 12.0f, Y + PanelH - FooterH, PanelW - 24.0f, 1.0f);
+    DrawText(TEXT("[Tab] Next Visible Monster   [L / Esc / Bksp] Close Recall"),
+        FLinearColor(0.88f, 0.80f, 0.56f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.86f);
+}
+
 void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
 {
     const EABFPMenuMode Mode = Pawn->GetActiveMenu();
@@ -1660,6 +1749,11 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
     if (Mode == EABFPMenuMode::SaveLoad)
     {
         DrawSaveLoadMenu(Pawn, Snapshot);
+        return;
+    }
+    if (Mode == EABFPMenuMode::MonsterLore)
+    {
+        DrawMonsterLoreMenu(Pawn, Snapshot);
         return;
     }
     if (Mode == EABFPMenuMode::Spellbook)
@@ -1942,7 +2036,7 @@ void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
         TEXT("E / G          Pick up item"),
         TEXT("Z              Fire bow / sling"),
         TEXT("S / V          Spells / Quick cast"),
-        TEXT("Tab            Cycle ranged target"),
+        TEXT("Tab / L        Target / Monster lore"),
         TEXT("I / C          Inventory / Equipment"),
         TEXT("B              Open Town Shop"),
         TEXT("Q / X / R      Quaff / Eat / Rest"),

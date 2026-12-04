@@ -75,7 +75,8 @@ bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
         {"BIRTH_BUY ", ABFP_COMMAND_BIRTH_BUY_STAT, false},
         {"BIRTH_SELL ", ABFP_COMMAND_BIRTH_SELL_STAT, false},
         {"BIRTH_RESET ", ABFP_COMMAND_BIRTH_RESET_STATS, false},
-        {"BIRTH_NO_SELLING ", ABFP_COMMAND_BIRTH_NO_SELLING, false}
+        {"BIRTH_NO_SELLING ", ABFP_COMMAND_BIRTH_NO_SELLING, false},
+        {"INSPECT ", ABFP_COMMAND_INSPECT_MONSTER, false}
     };
     static const struct { const char *prefix; abfp_command_type command; } text_names[] = {
         {"BIRTH_NAME ", ABFP_COMMAND_BIRTH_NAME},
@@ -131,7 +132,7 @@ bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
                 v = strtol(p, &end, 10);
                 if (end == p) return false;
                 if (nvals == 0) {
-                    if (v < min_first || v > 1000) return false;
+                    if (v < min_first || v > 4096) return false;
                 } else {
                     if (v < 0 || v > 999) return false;
                 }
@@ -635,9 +636,24 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
             }
             pos += run;
         }
-        if (!append_json(&cursor, &remaining, "\"]}\n")) goto done;
+        if (!append_json(&cursor, &remaining, "\"]")) goto done;
     } else {
-        if (!append_json(&cursor, &remaining, "],\"level_map\":null}\n")) goto done;
+        if (!append_json(&cursor, &remaining, "],\"level_map\":null")) goto done;
+    }
+
+    if (snapshot->monster_lore && snapshot->monster_lore->active) {
+        const abfp_monster_lore *ml = snapshot->monster_lore;
+        if (!append_json(&cursor, &remaining,
+                ",\"monster_lore\":{\"kind_id\":%d,\"unique\":%s,\"level\":%d,\"speed\":%d,\"ac\":%d,\"avg_hp\":%d,\"kills\":%d,\"total_kills\":%d,\"deaths\":%d,\"name\":",
+                ml->kind_id, ml->is_unique ? "true" : "false",
+                ml->level, ml->speed, ml->ac, ml->avg_hp,
+                ml->kills, ml->total_kills, ml->deaths) ||
+            !append_json_string(&cursor, &remaining, ml->name, sizeof(ml->name)) ||
+            !append_json(&cursor, &remaining, ",\"body\":") ||
+            !append_json_string(&cursor, &remaining, ml->body, sizeof(ml->body)) ||
+            !append_json(&cursor, &remaining, "}}\n")) goto done;
+    } else {
+        if (!append_json(&cursor, &remaining, ",\"monster_lore\":null}\n")) goto done;
     }
 
     pthread_mutex_lock(&send_mutex);

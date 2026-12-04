@@ -641,6 +641,24 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
         }
     }
 
+    const TSharedPtr<FJsonObject>* LoreObj = nullptr;
+    if (Root->TryGetObjectField(TEXT("monster_lore"), LoreObj) && LoreObj && LoreObj->IsValid())
+    {
+        Snapshot.MonsterLore.bActive = true;
+        (*LoreObj)->TryGetBoolField(TEXT("unique"), Snapshot.MonsterLore.bUnique);
+        double NumVal = 0.0;
+        if ((*LoreObj)->TryGetNumberField(TEXT("kind_id"), NumVal)) Snapshot.MonsterLore.KindId = static_cast<int32>(NumVal);
+        if ((*LoreObj)->TryGetNumberField(TEXT("level"), NumVal)) Snapshot.MonsterLore.Level = static_cast<int32>(NumVal);
+        if ((*LoreObj)->TryGetNumberField(TEXT("speed"), NumVal)) Snapshot.MonsterLore.Speed = static_cast<int32>(NumVal);
+        if ((*LoreObj)->TryGetNumberField(TEXT("ac"), NumVal)) Snapshot.MonsterLore.ArmorClass = static_cast<int32>(NumVal);
+        if ((*LoreObj)->TryGetNumberField(TEXT("avg_hp"), NumVal)) Snapshot.MonsterLore.AvgHitPoints = static_cast<int32>(NumVal);
+        if ((*LoreObj)->TryGetNumberField(TEXT("kills"), NumVal)) Snapshot.MonsterLore.Kills = static_cast<int32>(NumVal);
+        if ((*LoreObj)->TryGetNumberField(TEXT("total_kills"), NumVal)) Snapshot.MonsterLore.TotalKills = static_cast<int32>(NumVal);
+        if ((*LoreObj)->TryGetNumberField(TEXT("deaths"), NumVal)) Snapshot.MonsterLore.Deaths = static_cast<int32>(NumVal);
+        (*LoreObj)->TryGetStringField(TEXT("name"), Snapshot.MonsterLore.Name);
+        (*LoreObj)->TryGetStringField(TEXT("body"), Snapshot.MonsterLore.Body);
+    }
+
     OutSnapshot = MoveTemp(Snapshot);
     return true;
 }
