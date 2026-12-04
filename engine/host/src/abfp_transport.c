@@ -74,7 +74,8 @@ bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
         {"BIRTH_CLASS ", ABFP_COMMAND_BIRTH_CLASS, false},
         {"BIRTH_BUY ", ABFP_COMMAND_BIRTH_BUY_STAT, false},
         {"BIRTH_SELL ", ABFP_COMMAND_BIRTH_SELL_STAT, false},
-        {"BIRTH_RESET ", ABFP_COMMAND_BIRTH_RESET_STATS, false}
+        {"BIRTH_RESET ", ABFP_COMMAND_BIRTH_RESET_STATS, false},
+        {"BIRTH_NO_SELLING ", ABFP_COMMAND_BIRTH_NO_SELLING, false}
     };
     static const struct { const char *prefix; abfp_command_type command; } text_names[] = {
         {"BIRTH_NAME ", ABFP_COMMAND_BIRTH_NAME},
@@ -524,8 +525,9 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
     }
     if (snapshot->shop && snapshot->shop->active) {
         const abfp_shop_state *shop = snapshot->shop;
-        if (!append_json(&cursor, &remaining, "],\"shop\":{\"is_home\":%s,\"name\":",
-                shop->is_home ? "true" : "false") ||
+        if (!append_json(&cursor, &remaining, "],\"shop\":{\"is_home\":%s,\"no_selling\":%s,\"name\":",
+                shop->is_home ? "true" : "false",
+                shop->no_selling ? "true" : "false") ||
             !append_json_string(&cursor, &remaining, shop->name, sizeof(shop->name)) ||
             !append_json(&cursor, &remaining, ",\"owner\":") ||
             !append_json_string(&cursor, &remaining, shop->owner, sizeof(shop->owner)) ||
@@ -559,8 +561,9 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
         const abfp_birth_state *b = snapshot->birth;
         size_t s;
         if (!append_json(&cursor, &remaining,
-                "],\"birth\":{\"rolled\":%s,\"race\":%d,\"class\":%d,\"points_left\":%d,\"hp\":%d,\"gold\":%d,\"name\":",
-                b->rolled ? "true" : "false", b->race_index, b->class_index,
+                "],\"birth\":{\"rolled\":%s,\"no_selling\":%s,\"race\":%d,\"class\":%d,\"points_left\":%d,\"hp\":%d,\"gold\":%d,\"name\":",
+                b->rolled ? "true" : "false", b->no_selling ? "true" : "false",
+                b->race_index, b->class_index,
                 b->points_left, b->hitpoints, b->gold) ||
             !append_json_string(&cursor, &remaining, b->name, sizeof(b->name)) ||
             !append_json(&cursor, &remaining, ",\"stats_base\":[")) goto done;

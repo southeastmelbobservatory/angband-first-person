@@ -633,6 +633,7 @@ static bool abfp_host_publish_birth_state(void)
     memset(&b, 0, sizeof(b));
     b.active = 1;
     b.rolled = birth_rolled_stats ? 1 : 0;
+    b.no_selling = (player && OPT(player, birth_no_selling)) ? 1 : 0;
     b.points_left = birth_points_left;
     b.race_index = (player && player->race) ? (int32_t)player->race->ridx : 0;
     b.class_index = (player && player->class) ? (int32_t)player->class->cidx : 0;
@@ -779,6 +780,8 @@ bool abfp_host_run_birth(void)
             cmdq_push(CMD_NAME_CHOICE);
             cmd_set_arg_string(cmdq_peek(), "name", cmd.text);
             cmdq_execute(CTX_BIRTH);
+        } else if (cmd.type == ABFP_COMMAND_BIRTH_NO_SELLING) {
+            option_set("birth_no_selling", cmd.arg1 ? 1 : 0);
         } else if (cmd.type == ABFP_COMMAND_LOAD_GAME) {
             if (abfp_host_request_load(cmd.text, false)) {
                 break;

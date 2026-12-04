@@ -159,6 +159,7 @@ typedef struct abfp_birth_option {
 typedef struct abfp_birth_state {
     uint8_t active;
     uint8_t rolled;
+    uint8_t no_selling;
     int32_t race_index;
     int32_t class_index;
     int32_t points_left;
@@ -187,6 +188,7 @@ typedef struct abfp_shop_item {
 typedef struct abfp_shop_state {
     uint8_t active;
     uint8_t is_home;
+    uint8_t no_selling;
     char name[64];
     char owner[64];
     abfp_shop_item items[ABFP_MAX_SHOP_ITEMS];

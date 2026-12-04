@@ -1493,7 +1493,34 @@ void AABFPHUD::DrawCharacterCreationMenu(const AABFPFirstPersonPawn* Pawn, const
     DrawText(FString::Printf(TEXT("Starting Hit Points:  %d       Starting Gold:  %d gp"), B.HitPoints, B.Gold),
         FLinearColor(0.94f, 0.88f, 0.66f), Col2X + 14.0f, SummaryY + 4.0f, SmallFont, 0.92f);
     DrawText(TEXT("Unspent points convert directly into extra starting gold for Town gear & spellbooks."),
-        FLinearColor(0.64f, 0.70f, 0.78f), Col2X + 14.0f, SummaryY + 26.0f, SmallFont, 0.80f);
+        FLinearColor(0.64f, 0.70f, 0.78f), Col2X + 14.0f, SummaryY + 24.0f, SmallFont, 0.78f);
+
+    /* Shop Economy Toggle: Classic Selling vs Modern Angband Donations (5x Dungeon Gold) */
+    const float EconY = SummaryY + 48.0f;
+    const float EconH = FMath::Max(54.0f, (BodyTop + ColH) - EconY - 8.0f);
+    if (EconH >= 44.0f)
+    {
+        const FLinearColor EconBg = B.bNoSelling
+            ? FLinearColor(0.06f, 0.085f, 0.13f, 0.92f)
+            : FLinearColor(0.11f, 0.095f, 0.045f, 0.94f);
+        const FLinearColor EconAccent = B.bNoSelling
+            ? FLinearColor(0.46f, 0.78f, 1.0f, 0.95f)
+            : FLinearColor(0.98f, 0.82f, 0.30f, 0.98f);
+        DrawRect(EconBg, Col2X + 10.0f, EconY, Col2W - 20.0f, EconH);
+        DrawRect(EconAccent, Col2X + 10.0f, EconY, 3.0f, EconH);
+
+        const FString EconMode = B.bNoSelling
+            ? TEXT("DONATIONS  (No Selling, 5x Dungeon Gold)")
+            : TEXT("SELLING  (Sell Loot to Shops for Gold)");
+        DrawText(FString::Printf(TEXT("[G] Shop Economy:  %s"), *EconMode),
+            EconAccent, Col2X + 20.0f, EconY + 7.0f, SmallFont, 0.86f);
+
+        const FString EconDesc = B.bNoSelling
+            ? TEXT("Shops take unwanted gear for free (IDs runes); monsters & vaults drop 5x more gold.")
+            : TEXT("Classic Angband: haul dungeon loot back to Town shops and sell items for gold.");
+        DrawText(EconDesc, FLinearColor(0.76f, 0.80f, 0.86f),
+            Col2X + 20.0f, EconY + 27.0f, SmallFont, 0.75f);
+    }
 
     /* Bottom interactive row: [4] Name + [5] Begin Adventure */
     const float BottomY = BodyTop + ColH + 12.0f;
@@ -1532,8 +1559,8 @@ void AABFPHUD::DrawCharacterCreationMenu(const AABFPFirstPersonPawn* Pawn, const
     /* Footer controls */
     DrawRect(FLinearColor(0.32f, 0.27f, 0.16f, 0.70f), X + 14.0f, Y + PanelH - FooterH, PanelW - 28.0f, 1.0f);
     const FString BirthFooter = Snapshot.Saves.Num() > 0
-        ? TEXT("[Tab] Next  [Up/Dn] Pick  [L/R] Stat  [R] Roll  [X] Reset  [Enter] Begin  [O] Load Save")
-        : TEXT("[Tab] Next Section   [Up/Down] Choose   [Left/Right] Stat -/+ or Section   [R] Random Roll   [X] Reset   [Enter] Advance / Begin");
+        ? TEXT("[Tab] Next  [Up/Dn] Pick  [L/R] Stat  [R] Roll  [X] Reset  [G] Sell/Donate  [Enter] Begin  [O] Load")
+        : TEXT("[Tab] Next  [Up/Dn] Pick  [L/R] Stat  [R] Roll  [X] Reset  [G] Sell/Donate  [Enter] Begin");
     DrawText(BirthFooter,
         FLinearColor(0.88f, 0.80f, 0.56f), X + 18.0f, Y + PanelH - FooterH + 8.0f, SmallFont, 0.84f);
 }
@@ -1697,22 +1724,29 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
             ? FString::Printf(TEXT("Your Gold: %d gp   |   [Tab] Switch to %s"),
                 Snapshot.PlayerGold, Snapshot.Shop.bIsHome ? TEXT("Stash") : TEXT("Sell"))
             : FString::Printf(TEXT("Proprietor: %s   |   Your Gold: %d gp   |   [Tab] %s"),
-                *Snapshot.Shop.Owner, Snapshot.PlayerGold, Snapshot.Shop.bIsHome ? TEXT("Stash") : TEXT("Sell"));
+                *Snapshot.Shop.Owner, Snapshot.PlayerGold,
+                Snapshot.Shop.bIsHome ? TEXT("Stash") : (Snapshot.Shop.bNoSelling ? TEXT("Donate") : TEXT("Sell")));
         Footer = Snapshot.Shop.bIsHome
             ? TEXT("[a-z / Up/Dn] Select   [Enter] Retrieve 1   [Tab] Stash from Pack   [Esc / Bksp] Leave")
-            : TEXT("[a-z / Up/Dn] Select   [Enter] Buy 1   [Tab] Sell from Pack   [Esc / Bksp] Leave");
+            : (Snapshot.Shop.bNoSelling
+                ? TEXT("[a-z / Up/Dn] Select   [Enter] Buy 1   [Tab] Donate from Pack   [Esc / Bksp] Leave")
+                : TEXT("[a-z / Up/Dn] Select   [Enter] Buy 1   [Tab] Sell from Pack   [Esc / Bksp] Leave"));
     }
     else if (Mode == EABFPMenuMode::ShopSell)
     {
         const FString ShopName = Snapshot.Shop.Name.IsEmpty() ? TEXT("Town Shop") : Snapshot.Shop.Name;
         Title = Snapshot.Shop.bIsHome
             ? FString::Printf(TEXT("%s  —  STASH FROM PACK"), *ShopName)
-            : FString::Printf(TEXT("%s  —  SELL FROM PACK"), *ShopName);
+            : (Snapshot.Shop.bNoSelling
+                ? FString::Printf(TEXT("%s  —  DONATE FROM PACK (NO-SELLING)"), *ShopName)
+                : FString::Printf(TEXT("%s  —  SELL FROM PACK"), *ShopName));
         Subtitle = FString::Printf(TEXT("Your Gold: %d gp   |   [Tab] Switch to %s"),
             Snapshot.PlayerGold, Snapshot.Shop.bIsHome ? TEXT("Retrieve") : TEXT("Buy"));
         Footer = Snapshot.Shop.bIsHome
             ? TEXT("[a-z / Up/Dn] Select   [Enter] Stash 1   [Tab] Retrieve from Home   [Esc / Bksp] Leave")
-            : TEXT("[a-z / Up/Dn] Select   [Enter] Sell 1   [Tab] Buy Goods   [Esc / Bksp] Leave");
+            : (Snapshot.Shop.bNoSelling
+                ? TEXT("[a-z / Up/Dn] Select   [Enter] Donate 1   [Tab] Buy Goods   [Esc / Bksp] Leave")
+                : TEXT("[a-z / Up/Dn] Select   [Enter] Sell 1   [Tab] Buy Goods   [Esc / Bksp] Leave"));
     }
 
     DrawText(Title, FLinearColor(0.98f, 0.85f, 0.46f), X + 16.0f, Y + 12.0f, MedFont, 1.0f);
@@ -1833,8 +1867,16 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
                 {
                     if ((Item.Flags & ABFPItemFlags::Sellable) != 0)
                     {
-                        DrawText(FString::Printf(TEXT("+%d gp"), Item.SellPrice),
-                            FLinearColor(0.42f, 0.92f, 0.48f), X + PanelW - 96.0f, RowY + 3.0f, SmallFont, 0.92f);
+                        if (Snapshot.Shop.bNoSelling)
+                        {
+                            DrawText(TEXT("Donate"),
+                                FLinearColor(0.56f, 0.80f, 0.98f), X + PanelW - 96.0f, RowY + 3.0f, SmallFont, 0.90f);
+                        }
+                        else
+                        {
+                            DrawText(FString::Printf(TEXT("+%d gp"), Item.SellPrice),
+                                FLinearColor(0.42f, 0.92f, 0.48f), X + PanelW - 96.0f, RowY + 3.0f, SmallFont, 0.92f);
+                        }
                     }
                     else
                     {

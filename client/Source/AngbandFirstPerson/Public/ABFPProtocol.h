@@ -215,6 +215,7 @@ struct FABFPShopState
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bActive = false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bIsHome = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bNoSelling = true;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Owner;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPShopItem> Items;
@@ -255,6 +256,7 @@ struct FABFPBirthState
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bActive = false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRolled = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bNoSelling = true;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 RaceIndex = 0;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ClassIndex = 0;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PointsLeft = 0;

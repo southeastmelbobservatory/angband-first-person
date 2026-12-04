@@ -466,6 +466,7 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
     {
         Snapshot.Shop.bActive = true;
         (*ShopObj)->TryGetBoolField(TEXT("is_home"), Snapshot.Shop.bIsHome);
+        (*ShopObj)->TryGetBoolField(TEXT("no_selling"), Snapshot.Shop.bNoSelling);
         (*ShopObj)->TryGetStringField(TEXT("name"), Snapshot.Shop.Name);
         (*ShopObj)->TryGetStringField(TEXT("owner"), Snapshot.Shop.Owner);
         const TArray<TSharedPtr<FJsonValue>>* ShopItems = nullptr;
@@ -517,6 +518,7 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
     {
         Snapshot.Birth.bActive = true;
         (*BirthObj)->TryGetBoolField(TEXT("rolled"), Snapshot.Birth.bRolled);
+        (*BirthObj)->TryGetBoolField(TEXT("no_selling"), Snapshot.Birth.bNoSelling);
         double NumVal = 0.0;
         if ((*BirthObj)->TryGetNumberField(TEXT("race"), NumVal)) Snapshot.Birth.RaceIndex = static_cast<int32>(NumVal);
         if ((*BirthObj)->TryGetNumberField(TEXT("class"), NumVal)) Snapshot.Birth.ClassIndex = static_cast<int32>(NumVal);

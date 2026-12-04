@@ -2784,6 +2784,21 @@ void AABFPFirstPersonPawn::GoDown()
 
 void AABFPFirstPersonPawn::AutoPickup()
 {
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation)
+    {
+        if (IsTypingCharacterName()) return;
+        const bool bNextNoSelling = !CurrentSnapshot.Birth.bNoSelling;
+        if (bLiveMode)
+        {
+            SendSimpleCommand(FString::Printf(TEXT("BIRTH_NO_SELLING %d"), bNextNoSelling ? 1 : 0));
+        }
+        else
+        {
+            CurrentSnapshot.Birth.bNoSelling = bNextNoSelling;
+            CurrentSnapshot.Shop.bNoSelling = bNextNoSelling;
+        }
+        return;
+    }
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
 

@@ -16,6 +16,7 @@
 #include "obj-tval.h"
 #include "obj-util.h"
 #include "object.h"
+#include "option.h"
 #include "player-spell.h"
 #include "player-timed.h"
 #include "player-util.h"
@@ -962,6 +963,7 @@ static void abfp_refresh_inventory_and_shop(void)
 
         snapshot_shop.active = 1;
         snapshot_shop.is_home = (store->feat == FEAT_HOME) ? 1 : 0;
+        snapshot_shop.no_selling = OPT(player, birth_no_selling) ? 1 : 0;
         if (f_info[store->feat].name)
             strncpy(snapshot_shop.name, f_info[store->feat].name, sizeof(snapshot_shop.name) - 1);
         if (store->owner && store->owner->name)
