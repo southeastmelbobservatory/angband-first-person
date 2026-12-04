@@ -64,6 +64,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Angband")
     void ApplySnapshot(const FABFPSnapshot& Snapshot);
 
+    void SetHighlightedTarget(int64 EntityId, bool bClearLineOfFire);
+
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon")
     float CellSize = 400.0f;
 
@@ -103,6 +105,8 @@ private:
     void SpawnImpactFlash(const FVector& WorldPos, const FLinearColor& Color,
         float MaxRadiusScale, float Duration, float LightIntensity = 10.0f);
     void TickActiveProjectiles(float DeltaSeconds);
+    void EnsureTargetRing();
+    void TickTargetRing();
 
     UPROPERTY() TObjectPtr<USceneComponent> SceneRoot;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Floors;
@@ -186,8 +190,14 @@ private:
     TMap<int64, FRotator> LastMonsterFacings;
     TMap<int64, bool> MonsterMovingAway;
     UPROPERTY(Transient) TArray<FABFPActiveProjectile> ActiveProjectiles;
+    UPROPERTY(Transient) TObjectPtr<USceneComponent> TargetRingRoot;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> TargetRingSegments;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TargetRingMat;
+    UPROPERTY(Transient) TObjectPtr<UPointLightComponent> TargetRingLight;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> BaseShapeMat;
 
+    int64 HighlightedTargetId = 0;
+    bool bHighlightedTargetClearLOF = true;
     int32 LastDepth = INDEX_NONE;
     int32 ConfiguredVisualDepthCategory = INDEX_NONE;
     uint64 LastTerrainSignature = 0;

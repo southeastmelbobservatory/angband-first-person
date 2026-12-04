@@ -75,8 +75,12 @@ public:
     int64 GetLockedTargetId() const { return LockedTargetId; }
 
     const FABFPEntity* GetActiveRangedTarget(bool* OutIsManualLock = nullptr) const;
+    bool HasClearLineOfFireTo(int32 TargetX, int32 TargetY, FString* OutBlocker = nullptr) const;
     const FABFPSpellEntry* GetQuickCastSpell() const;
     const FABFPMonsterLore& GetActiveMonsterLore() const { return ActiveMonsterLore; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    bool IsFreeLooking() const { return bFreeLooking; }
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     FIntPoint GetFacingGridDelta() const;
@@ -248,6 +252,10 @@ private:
     FVector TargetPawnLocation = FVector::ZeroVector;
     float TargetControlYaw = -90.0f;
     float CurrentControlYaw = -90.0f;
+    float FreeLookYawOffset = 0.0f;
+    float FreeLookPitchOffset = 0.0f;
+    bool bFreeLooking = false;
+    bool bPrevAppliedFreeLook = false;
     float CameraBaseHeight = 170.0f;
     float StepBobElapsed = 0.0f;
     float LanternElapsed = 0.0f;

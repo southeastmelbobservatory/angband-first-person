@@ -307,6 +307,9 @@ void AABFPHUD::DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
 
     bool bManualLock = false;
     const FABFPEntity* RangedTarget = Pawn->GetActiveRangedTarget(&bManualLock);
+    FString LofBlocker;
+    const bool bLofBlocked = (RangedTarget != nullptr && !bAdjacentEnemy) &&
+        !Pawn->HasClearLineOfFireTo(RangedTarget->X, RangedTarget->Y, &LofBlocker);
     bool bInteractAhead = Snapshot.Shop.bActive;
     if (!bInteractAhead)
     {
@@ -331,6 +334,12 @@ void AABFPHUD::DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
         Gap = 4.0f;
         Arm = 8.0f;
     }
+    else if (bLofBlocked)
+    {
+        ReticleCol = FLinearColor(0.96f, 0.40f, 0.16f, 0.90f);
+        Gap = 5.5f;
+        Arm = 7.0f;
+    }
     else if (RangedTarget && bManualLock)
     {
         ReticleCol = FLinearColor(1.0f, 0.84f, 0.24f, 0.85f);
@@ -350,6 +359,32 @@ void AABFPHUD::DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
     DrawRect(ReticleCol, CX - Thick * 0.5f, CY - Gap - Arm, Thick, Arm);
     DrawRect(ReticleCol, CX - Thick * 0.5f, CY + Gap,       Thick, Arm);
     DrawRect(ReticleCol, CX - 1.0f, CY - 1.0f, 2.0f, 2.0f);
+
+    float TagY = CY + Gap + Arm + 8.0f;
+    if (bLofBlocked)
+    {
+        UFont* SmallFont = GEngine->GetSmallFont();
+        FString TagText = LofBlocker.IsEmpty()
+            ? TEXT("LOF BLOCKED")
+            : FString::Printf(TEXT("LOF BLOCKED (%s)"), *LofBlocker.Left(18).ToUpper());
+        float TW = 0.0f, TH = 0.0f;
+        GetTextSize(TagText, TW, TH, SmallFont, 0.82f);
+        const float PillW = TW + 14.0f;
+        DrawRect(FLinearColor(0.14f, 0.04f, 0.03f, 0.80f), CX - PillW * 0.5f, TagY, PillW, 18.0f);
+        DrawRect(FLinearColor(0.96f, 0.36f, 0.14f, 0.85f), CX - PillW * 0.5f, TagY, PillW, 1.5f);
+        DrawText(TagText, FLinearColor(1.0f, 0.62f, 0.34f), CX - TW * 0.5f, TagY + 3.0f, SmallFont, 0.82f);
+        TagY += 22.0f;
+    }
+    if (Pawn->IsFreeLooking())
+    {
+        UFont* SmallFont = GEngine->GetSmallFont();
+        const FString LookText = TEXT("FREE LOOK");
+        float TW = 0.0f, TH = 0.0f;
+        GetTextSize(LookText, TW, TH, SmallFont, 0.78f);
+        const float PillW = TW + 14.0f;
+        DrawRect(FLinearColor(0.05f, 0.07f, 0.10f, 0.72f), CX - PillW * 0.5f, TagY, PillW, 17.0f);
+        DrawText(LookText, FLinearColor(0.76f, 0.88f, 1.0f), CX - TW * 0.5f, TagY + 2.5f, SmallFont, 0.78f);
+    }
 }
 
 void AABFPHUD::DrawEventBanner(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
@@ -2188,6 +2223,7 @@ void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
         TEXT("Up / Down      Step / Run fwd & back"),
         RunLine,
         TEXT("Left / Right   Turn 45 deg"),
+        TEXT("RMB (hold)     Free-look camera"),
         TEXT("F              Interact / Door / Shop"),
         TEXT("E / G          Pick up item"),
         TEXT("Z              Fire bow / sling"),

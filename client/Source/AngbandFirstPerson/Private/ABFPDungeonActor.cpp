@@ -1609,11 +1609,131 @@ void AABFPDungeonActor::TickActiveProjectiles(float DeltaSeconds)
     }
 }
 
+void AABFPDungeonActor::SetHighlightedTarget(int64 EntityId, bool bClearLineOfFire)
+{
+    HighlightedTargetId = EntityId;
+    bHighlightedTargetClearLOF = bClearLineOfFire;
+    if (HighlightedTargetId != 0)
+    {
+        EnsureTargetRing();
+    }
+    else if (TargetRingRoot)
+    {
+        TargetRingRoot->SetVisibility(false, true);
+    }
+}
+
+void AABFPDungeonActor::EnsureTargetRing()
+{
+    if (TargetRingRoot || !GetWorld() || !FallbackCubeMesh || !BaseShapeMat) return;
+
+    TargetRingRoot = NewObject<USceneComponent>(this, TEXT("TargetRingRoot"));
+    TargetRingRoot->SetupAttachment(SceneRoot);
+    TargetRingRoot->RegisterComponent();
+
+    TargetRingMat = UMaterialInstanceDynamic::Create(BaseShapeMat.Get(), this);
+    if (TargetRingMat)
+    {
+        TargetRingMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.84f, 0.22f));
+    }
+
+    constexpr int32 SegCount = 8;
+    constexpr float RingRadius = 112.0f;
+    for (int32 SegIdx = 0; SegIdx < SegCount; ++SegIdx)
+    {
+        UStaticMeshComponent* SegMesh = NewObject<UStaticMeshComponent>(this);
+        SegMesh->SetupAttachment(TargetRingRoot);
+        SegMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        SegMesh->SetGenerateOverlapEvents(false);
+        SegMesh->SetCanEverAffectNavigation(false);
+        SegMesh->SetCastShadow(false);
+        SegMesh->SetStaticMesh(FallbackCubeMesh.Get());
+        if (TargetRingMat)
+        {
+            SegMesh->SetMaterial(0, TargetRingMat.Get());
+        }
+        const float AngleRad = (2.0f * PI * static_cast<float>(SegIdx)) / static_cast<float>(SegCount);
+        const float AngleDeg = FMath::RadiansToDegrees(AngleRad);
+        SegMesh->SetRelativeLocation(FVector(
+            FMath::Cos(AngleRad) * RingRadius,
+            FMath::Sin(AngleRad) * RingRadius,
+            0.0f));
+        /* Tangent thin bar forming an 8-segment rotating floor halo around the creature's feet. */
+        SegMesh->SetRelativeRotation(FRotator(0.0f, AngleDeg, 0.0f));
+        SegMesh->SetRelativeScale3D(FVector(0.09f, 0.64f, 0.024f));
+        SegMesh->RegisterComponent();
+        TargetRingSegments.Add(SegMesh);
+    }
+
+    TargetRingLight = NewObject<UPointLightComponent>(this, TEXT("TargetRingLight"));
+    TargetRingLight->SetupAttachment(TargetRingRoot);
+    TargetRingLight->SetRelativeLocation(FVector(0.0f, 0.0f, 32.0f));
+    TargetRingLight->SetMobility(EComponentMobility::Movable);
+    TargetRingLight->SetCastShadows(false);
+    TargetRingLight->SetUseInverseSquaredFalloff(false);
+    TargetRingLight->SetLightFalloffExponent(1.8f);
+    TargetRingLight->SetIntensity(1.6f);
+    TargetRingLight->SetAttenuationRadius(230.0f);
+    TargetRingLight->SetLightColor(FLinearColor(1.0f, 0.84f, 0.24f));
+    TargetRingLight->RegisterComponent();
+
+    TargetRingRoot->SetVisibility(false, true);
+}
+
+void AABFPDungeonActor::TickTargetRing()
+{
+    if (!TargetRingRoot) return;
+    if (HighlightedTargetId == 0)
+    {
+        if (TargetRingRoot->IsVisible())
+        {
+            TargetRingRoot->SetVisibility(false, true);
+        }
+        return;
+    }
+
+    TObjectPtr<AActor>* FoundPtr = SpawnedEntities.Find(HighlightedTargetId);
+    AActor* TargetActor = FoundPtr ? FoundPtr->Get() : nullptr;
+    if (!IsValid(TargetActor))
+    {
+        if (TargetRingRoot->IsVisible())
+        {
+            TargetRingRoot->SetVisibility(false, true);
+        }
+        return;
+    }
+
+    const FVector TargetLoc = TargetActor->GetActorLocation();
+    const float Pulse = 1.0f + FMath::Sin(FlickerElapsed * 5.2f) * 0.065f;
+    TargetRingRoot->SetWorldLocation(FVector(TargetLoc.X, TargetLoc.Y, 3.5f));
+    TargetRingRoot->SetWorldRotation(FRotator(0.0f, FMath::Fmod(FlickerElapsed * 36.0f, 360.0f), 0.0f));
+    TargetRingRoot->SetWorldScale3D(FVector(Pulse, Pulse, 1.0f));
+
+    const FLinearColor RingCol = bHighlightedTargetClearLOF
+        ? FLinearColor(1.0f, 0.84f, 0.22f)
+        : FLinearColor(0.96f, 0.28f, 0.14f);
+    if (TargetRingMat)
+    {
+        TargetRingMat->SetVectorParameterValue(TEXT("Color"), RingCol);
+    }
+    if (TargetRingLight)
+    {
+        TargetRingLight->SetLightColor(RingCol);
+        TargetRingLight->SetIntensity((bHighlightedTargetClearLOF ? 1.65f : 1.95f) *
+            (0.90f + 0.14f * FMath::Sin(FlickerElapsed * 5.2f)));
+    }
+    if (!TargetRingRoot->IsVisible())
+    {
+        TargetRingRoot->SetVisibility(true, true);
+    }
+}
+
 void AABFPDungeonActor::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     FlickerElapsed += DeltaSeconds;
     TickActiveProjectiles(DeltaSeconds);
+    TickTargetRing();
 
     if (LastDepth <= 0) return;
     FlickerUpdateAccum += DeltaSeconds;
@@ -1647,6 +1767,8 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         LastMonsterGrids.Empty();
         LastMonsterFacings.Empty();
         MonsterMovingAway.Empty();
+        HighlightedTargetId = 0;
+        if (TargetRingRoot) TargetRingRoot->SetVisibility(false, true);
         LastDepth = INDEX_NONE;
         bHasBuiltTerrainOnce = false;
         return;

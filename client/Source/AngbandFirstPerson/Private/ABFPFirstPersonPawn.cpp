@@ -572,7 +572,7 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         TickMenuLetterInput();
     }
 
-    /* Smoothly interpolate discrete 45-degree tank turns. */
+    /* Smoothly interpolate discrete 45-degree tank turns and optional hold-RMB free-look. */
     if (!FMath::IsNearlyEqual(CurrentControlYaw, TargetControlYaw, 0.1f))
     {
         const FRotator InterpRot = FMath::RInterpTo(
@@ -584,9 +584,37 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         {
             CurrentControlYaw = TargetControlYaw;
         }
-        if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    }
+
+    if (APlayerController* FreeLookPC = Cast<APlayerController>(GetController()))
+    {
+        if (ActiveMenu == EABFPMenuMode::None && !CurrentSnapshot.bPlayerDead &&
+            !CurrentSnapshot.Birth.bActive && FreeLookPC->IsInputKeyDown(EKeys::RightMouseButton))
         {
-            PC->SetControlRotation(FRotator(0.0f, CurrentControlYaw, 0.0f));
+            float MouseDX = 0.0f;
+            float MouseDY = 0.0f;
+            FreeLookPC->GetInputMouseDelta(MouseDX, MouseDY);
+            if (!bFreeLooking)
+            {
+                /* Consume initial press delta so holding RMB never jumps the view. */
+                bFreeLooking = true;
+            }
+            else
+            {
+                FreeLookYawOffset = FMath::Clamp(FreeLookYawOffset + MouseDX * 2.4f, -110.0f, 110.0f);
+                FreeLookPitchOffset = FMath::Clamp(FreeLookPitchOffset + MouseDY * 2.1f, -55.0f, 55.0f);
+            }
+        }
+        else
+        {
+            bFreeLooking = false;
+            if (!FMath::IsNearlyZero(FreeLookYawOffset, 0.05f) || !FMath::IsNearlyZero(FreeLookPitchOffset, 0.05f))
+            {
+                FreeLookYawOffset = FMath::FInterpTo(FreeLookYawOffset, 0.0f, DeltaSeconds, 11.0f);
+                FreeLookPitchOffset = FMath::FInterpTo(FreeLookPitchOffset, 0.0f, DeltaSeconds, 11.0f);
+                if (FMath::Abs(FreeLookYawOffset) < 0.08f) FreeLookYawOffset = 0.0f;
+                if (FMath::Abs(FreeLookPitchOffset) < 0.08f) FreeLookPitchOffset = 0.0f;
+            }
         }
     }
 
@@ -1007,13 +1035,53 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         const float ShakePitch = CameraKickPitch + FMath::Sin(LanternElapsed * 47.0f) * ShakeSq * 1.6f;
         const float ShakeRoll = CameraKickRoll + FMath::Cos(LanternElapsed * 53.0f) * ShakeSq * 2.2f
             + (bPlayerConfused ? FMath::Sin(LanternElapsed * 2.1f) * 1.6f : 0.0f);
-        Camera->SetRelativeRotation(FRotator(ShakePitch, 0.0f, ShakeRoll));
+        const float CombinedPitch = FMath::Clamp(FreeLookPitchOffset + ShakePitch, -65.0f, 65.0f);
+        const float CombinedYaw = FRotator::NormalizeAxis(CurrentControlYaw + FreeLookYawOffset);
+        Camera->SetRelativeRotation(FRotator(CombinedPitch, 0.0f, ShakeRoll));
+
+        if (APlayerController* CamPC = Cast<APlayerController>(GetController()))
+        {
+            const bool bNeedsCtrlRot = bFreeLooking || bPrevAppliedFreeLook ||
+                !FMath::IsNearlyZero(FreeLookYawOffset, 0.01f) ||
+                !FMath::IsNearlyZero(CombinedPitch, 0.01f) ||
+                !FMath::IsNearlyZero(ShakeRoll, 0.01f) ||
+                !FMath::IsNearlyEqual(CamPC->GetControlRotation().Yaw, CombinedYaw, 0.05f);
+            if (bNeedsCtrlRot)
+            {
+                CamPC->SetControlRotation(FRotator(CombinedPitch, CombinedYaw, ShakeRoll));
+                bPrevAppliedFreeLook = bFreeLooking ||
+                    !FMath::IsNearlyZero(FreeLookYawOffset, 0.01f) ||
+                    !FMath::IsNearlyZero(CombinedPitch, 0.01f) ||
+                    !FMath::IsNearlyZero(ShakeRoll, 0.01f);
+            }
+        }
 
         const float TargetFov = bPlayerFast ? 94.0f : 90.0f;
         if (!FMath::IsNearlyEqual(CurrentFieldOfView, TargetFov, 0.05f))
         {
             CurrentFieldOfView = FMath::FInterpTo(CurrentFieldOfView, TargetFov, DeltaSeconds, 6.0f);
             Camera->SetFieldOfView(CurrentFieldOfView);
+        }
+    }
+
+    if (Dungeon)
+    {
+        if (!CurrentSnapshot.bPlayerDead && !CurrentSnapshot.Birth.bActive &&
+            (ActiveMenu == EABFPMenuMode::None || ActiveMenu == EABFPMenuMode::MonsterLore))
+        {
+            if (const FABFPEntity* HighlightTarget = GetActiveRangedTarget())
+            {
+                const bool bClearLOF = HasClearLineOfFireTo(HighlightTarget->X, HighlightTarget->Y);
+                Dungeon->SetHighlightedTarget(HighlightTarget->Id, bClearLOF);
+            }
+            else
+            {
+                Dungeon->SetHighlightedTarget(0, true);
+            }
+        }
+        else
+        {
+            Dungeon->SetHighlightedTarget(0, true);
         }
     }
 
@@ -1568,6 +1636,69 @@ const FABFPEntity* AABFPFirstPersonPawn::GetActiveRangedTarget(bool* OutIsManual
     return Best;
 }
 
+bool AABFPFirstPersonPawn::HasClearLineOfFireTo(int32 TargetX, int32 TargetY, FString* OutBlocker) const
+{
+    if (OutBlocker) OutBlocker->Reset();
+
+    int32 X0 = CurrentSnapshot.PlayerX;
+    int32 Y0 = CurrentSnapshot.PlayerY;
+    if (X0 == TargetX && Y0 == TargetY) return true;
+
+    const int32 DX = FMath::Abs(TargetX - X0);
+    const int32 DY = FMath::Abs(TargetY - Y0);
+    const int32 SX = (X0 < TargetX) ? 1 : -1;
+    const int32 SY = (Y0 < TargetY) ? 1 : -1;
+    int32 Err = DX - DY;
+
+    int32 Steps = 0;
+    while (Steps++ < 64)
+    {
+        const int32 E2 = Err * 2;
+        if (E2 > -DY)
+        {
+            Err -= DY;
+            X0 += SX;
+        }
+        if (E2 < DX)
+        {
+            Err += DX;
+            Y0 += SY;
+        }
+        if (X0 == TargetX && Y0 == TargetY)
+        {
+            return true;
+        }
+
+        const FABFPCell* StepCell = FindCellAt(X0, Y0);
+        if (!StepCell ||
+            StepCell->Terrain == EABFPTerrain::Unknown ||
+            StepCell->Terrain == EABFPTerrain::Wall ||
+            StepCell->Terrain == EABFPTerrain::Vein ||
+            StepCell->Terrain == EABFPTerrain::Door ||
+            StepCell->Terrain == EABFPTerrain::Rubble ||
+            StepCell->Terrain == EABFPTerrain::Shop)
+        {
+            if (OutBlocker)
+            {
+                if (StepCell && StepCell->Terrain == EABFPTerrain::Door) *OutBlocker = TEXT("DOOR");
+                else if (StepCell && StepCell->Terrain == EABFPTerrain::Rubble) *OutBlocker = TEXT("RUBBLE");
+                else *OutBlocker = TEXT("WALL");
+            }
+            return false;
+        }
+
+        if (const FABFPEntity* StepMon = FindEntityAt(X0, Y0, EABFPEntityType::Monster))
+        {
+            if (StepMon->HitPoints > 0)
+            {
+                if (OutBlocker) *OutBlocker = StepMon->Name;
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 const FABFPSpellEntry* AABFPFirstPersonPawn::GetQuickCastSpell() const
 {
     if (LastCastSpellIndex != INDEX_NONE)
@@ -1870,6 +2001,9 @@ void AABFPFirstPersonPawn::TurnLeft()
         return;
     }
     if (bIsRunning) StopRunning();
+    FreeLookYawOffset = 0.0f;
+    FreeLookPitchOffset = 0.0f;
+    bFreeLooking = false;
     TargetControlYaw = FRotator::NormalizeAxis(TargetControlYaw - 45.0f);
 }
 
@@ -1914,6 +2048,9 @@ void AABFPFirstPersonPawn::TurnRight()
         return;
     }
     if (bIsRunning) StopRunning();
+    FreeLookYawOffset = 0.0f;
+    FreeLookPitchOffset = 0.0f;
+    bFreeLooking = false;
     TargetControlYaw = FRotator::NormalizeAxis(TargetControlYaw + 45.0f);
 }
 
@@ -3607,6 +3744,12 @@ void AABFPFirstPersonPawn::MoveRelative(FVector2D LocalDirection)
         static_cast<int32>(FMath::Sign(WorldDirection.Y)) : 0;
 
     if (DX == 0 && DY == 0) return;
+
+    if (!bFreeLooking)
+    {
+        FreeLookYawOffset = 0.0f;
+        FreeLookPitchOffset = 0.0f;
+    }
 
     if (bRunModeEnabled)
     {
