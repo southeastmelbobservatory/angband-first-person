@@ -4537,9 +4537,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_wand",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx/wand.fbx",
-      "dest": "items/wand.fbx",
+      "id": "abfp_wand",
+      "source": "procedural",
+      "dest": "items/abfp_wand.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Wand",
       "category_ids": [
@@ -4549,11 +4549,16 @@
         "wand"
       ],
       "scale": [
-        1.4,
-        1.4,
-        1.4
+        1.45,
+        1.45,
+        1.45
       ],
       "location_offset": [
+        0,
+        0,
+        20
+      ],
+      "rotation_offset": [
         0,
         0,
         12
@@ -4635,9 +4640,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_potion_green",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/bottle_A_green.gltf.glb",
-      "dest": "items/bottle_A_green.glb",
+      "id": "abfp_potion",
+      "source": "procedural",
+      "dest": "items/abfp_potion.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Potion",
       "category_ids": [
@@ -4649,14 +4654,14 @@
         "draught"
       ],
       "scale": [
-        1.4,
-        1.4,
-        1.4
+        1.45,
+        1.45,
+        1.45
       ],
       "location_offset": [
         0,
         0,
-        8
+        10
       ],
       "float_and_spin": true,
       "emit_light": true,
@@ -4668,9 +4673,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_potion_brown",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/bottle_A_brown.gltf.glb",
-      "dest": "items/bottle_A_brown.glb",
+      "id": "abfp_flask",
+      "source": "procedural",
+      "dest": "items/abfp_flask.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Flask",
       "category_ids": [
@@ -4688,7 +4693,7 @@
       "location_offset": [
         0,
         0,
-        8
+        6
       ],
       "float_and_spin": false,
       "emit_light": false,
@@ -4721,9 +4726,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_food_ration",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/plate_food_A.gltf.glb",
-      "dest": "items/plate_food_A.glb",
+      "id": "abfp_food_ration",
+      "source": "procedural",
+      "dest": "items/abfp_food_ration.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Food",
       "category_ids": [
@@ -4743,9 +4748,9 @@
         "ale"
       ],
       "scale": [
-        1.4,
-        1.4,
-        1.4
+        1.45,
+        1.45,
+        1.45
       ],
       "location_offset": [
         0,
@@ -4757,9 +4762,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_spellbook",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx/spellbook_closed.fbx",
-      "dest": "items/spellbook_closed.fbx",
+      "id": "abfp_spellbook",
+      "source": "procedural",
+      "dest": "items/abfp_spellbook.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Book",
       "category_ids": [
@@ -4785,7 +4790,12 @@
       "location_offset": [
         0,
         0,
-        8
+        12
+      ],
+      "rotation_offset": [
+        14,
+        0,
+        0
       ],
       "float_and_spin": true,
       "emit_light": true,
@@ -4797,9 +4807,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_chest_gold",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/chest_gold.glb",
-      "dest": "items/chest_gold.glb",
+      "id": "abfp_chest",
+      "source": "procedural",
+      "dest": "items/abfp_chest.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Chest",
       "category_ids": [
@@ -4810,9 +4820,9 @@
         "box"
       ],
       "scale": [
-        0.9,
-        0.9,
-        0.9
+        1.15,
+        1.15,
+        1.15
       ],
       "location_offset": [
         0,

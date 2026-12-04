@@ -2019,8 +2019,9 @@ def main():
 
     creature_tex_master = build_creature_textured_master_material()
     flavor_tintable_items = {
-        "kk_potion_green", "abfp_ring", "abfp_amulet", "kk_spellbook",
-        "kk_wand", "abfp_rod", "kk_staff",
+        "abfp_potion", "kk_potion_green", "abfp_ring", "abfp_amulet",
+        "abfp_spellbook", "kk_spellbook", "abfp_wand", "kk_wand",
+        "abfp_rod", "kk_staff", "abfp_scroll", "abfp_item_mushroom",
     }
 
     item_meshes_by_id = {}

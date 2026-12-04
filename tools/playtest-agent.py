@@ -839,7 +839,7 @@ class VisualCatalogAuditor:
             elif category_id == 4 and rule.entry_id == "kk_arrows":
                 if "bolt" in lower:
                     proxy_mismatch = ("bolts_as_arrows", "Crossbow bolts render using arrow quiver mesh (kk_arrows)")
-            elif category_id == 28 and rule.entry_id == "kk_food_ration":
+            elif category_id == 28 and rule.entry_id in ("kk_food_ration", "abfp_food_ration"):
                 if any(w in lower for w in ("ale", "wine", "pint", "whisky", "whiskey")):
                     proxy_mismatch = ("drink_as_ration", "Drinkable ale/wine/whisky renders using food ration mesh (kk_food_ration)")
                 elif "slime mold" in lower:

@@ -421,69 +421,194 @@ def generate_stairs_up(out_path: Path, png_bytes: bytes):
 
 
 def _scroll_atlas_rgb(u: float, v: float):
-    """4-quadrant scroll texture atlas:
-    - Top-Left  (u<0.5, v<0.5): Aged warm parchment with faint arcane rune script bands
-    - Top-Right (u>=0.5, v<0.5): Coiled parchment spiral ends
-    - Bot-Left  (u<0.5, v>=0.5): Dark walnut wooden scroll dowel & gilded tips
-    - Bot-Right (u>=0.5, v>=0.5): Deep crimson ribbon & stamped wax seal
+    """High-detail 4-quadrant 512x512 arcane scroll texture atlas:
+    - Top-Left  (u<0.5, v<0.5): Aged warm parchment with scorched deckled edges, rune script & arcane circle sigil
+    - Top-Right (u>=0.5, v<0.5): Tightly coiled parchment spiral end rings
+    - Bot-Left  (u<0.5, v>=0.5): Turned dark walnut dowel wood grain & burnished gold finials
+    - Bot-Right (u>=0.5, v>=0.5): Deep crimson silk ribbon weave & stamped gold-crested wax seal
     """
     if u < 0.5 and v < 0.5:
         lu, lv = u * 2.0, v * 2.0
-        n = _fbm(lu * 10.0, lv * 10.0)
-        edge = min(lv, 1.0 - lv)
-        scorch = max(0.0, (0.14 - edge) / 0.14) * 42.0
-        # Subtle horizontal inked glyph lines
-        line_wave = math.sin(lv * math.pi * 14.0)
-        ink = 0.0
-        if 0.18 < lv < 0.82 and line_wave > 0.72 and _hash2(math.floor(lu * 24.0), math.floor(lv * 14.0)) > 0.45:
-            ink = 48.0
-        r = 224 + (n - 0.5) * 26 - scorch - ink * 1.1
-        g = 202 + (n - 0.5) * 24 - scorch * 1.15 - ink * 1.2
-        b = 156 + (n - 0.5) * 20 - scorch * 1.3 - ink * 1.25
+        n = _fbm(lu * 14.0, lv * 14.0)
+        n2 = _fbm(lu * 32.0 + 4.1, lv * 32.0 + 1.9)
+        edge_v = min(lv, 1.0 - lv)
+        edge_u = min(lu, 1.0 - lu)
+        scorch = (
+            max(0.0, (0.14 - edge_v) / 0.14) * 52.0
+            + max(0.0, (0.09 - edge_u) / 0.09) * 34.0
+        )
+        # Ornate dark-sepia double border frame
+        border = 0.0
+        if (0.08 < edge_v < 0.105 or 0.12 < edge_v < 0.132) and 0.07 < lu < 0.93:
+            border = 46.0
+        if (0.07 < edge_u < 0.088) and 0.08 < lv < 0.92:
+            border = max(border, 46.0)
+        # Calligraphic arcane rune lines + central geometric sigil circle
+        ink = border
+        dx, dy = lu - 0.5, lv - 0.5
+        dist = math.sqrt(dx * dx + dy * dy)
+        if 0.14 < dist < 0.165 or 0.19 < dist < 0.205:
+            ink = max(ink, 68.0)
+        elif dist < 0.14:
+            ang = math.atan2(dy, dx)
+            star = abs(math.sin(ang * 3.0))
+            if star < 0.09 or abs(dist - 0.075) < 0.012:
+                ink = max(ink, 58.0)
+        else:
+            line_wave = math.sin(lv * math.pi * 18.0)
+            if 0.16 < lv < 0.84 and 0.12 < lu < 0.88 and line_wave > 0.62:
+                if _hash2(math.floor(lu * 36.0), math.floor(lv * 18.0)) > 0.36:
+                    ink = max(ink, 64.0)
+        r = 228 + (n - 0.5) * 28 + (n2 - 0.5) * 10 - scorch - ink * 1.15
+        g = 204 + (n - 0.5) * 24 + (n2 - 0.5) * 8 - scorch * 1.18 - ink * 1.28
+        b = 154 + (n - 0.5) * 18 + (n2 - 0.5) * 6 - scorch * 1.32 - ink * 1.35
         return (r, g, b)
 
     if u >= 0.5 and v < 0.5:
         lu, lv = (u - 0.5) * 2.0, v * 2.0
-        n = _fbm(lu * 12.0, lv * 12.0)
-        rings = 0.5 + 0.5 * math.sin(lu * 28.0)
-        return (175 + rings * 36 + (n - 0.5) * 18, 152 + rings * 32 + (n - 0.5) * 16, 110 + rings * 22)
+        dx, dy = lu - 0.5, lv - 0.5
+        rad = math.sqrt(dx * dx + dy * dy)
+        ang = math.atan2(dy, dx)
+        n = _fbm(lu * 14.0, lv * 14.0)
+        spiral = 0.5 + 0.5 * math.sin(rad * 46.0 + ang)
+        return (
+            162 + spiral * 54 + (n - 0.5) * 16,
+            138 + spiral * 48 + (n - 0.5) * 14,
+            96 + spiral * 34 + (n - 0.5) * 10,
+        )
 
     if u < 0.5 and v >= 0.5:
         lu, lv = u * 2.0, (v - 0.5) * 2.0
-        n = _fbm(lu * 14.0, lv * 6.0)
-        if lv > 0.72:
-            return (195 + (n - 0.5) * 20, 156 + (n - 0.5) * 16, 68 + (n - 0.5) * 12)
-        return (72 + (n - 0.5) * 22, 46 + (n - 0.5) * 16, 28 + (n - 0.5) * 12)
+        n = _fbm(lu * 16.0, lv * 8.0)
+        if lv > 0.66:
+            # Burnished gold filigree finials
+            sheen = math.sin(lu * math.pi * 6.0) * 14.0
+            return (212 + (n - 0.5) * 22 + sheen, 168 + (n - 0.5) * 18 + sheen * 0.7, 68 + (n - 0.5) * 14)
+        grain = math.sin((lu * 24.0 + n * 3.0) * math.pi) * 12.0
+        return (68 + (n - 0.5) * 20 + grain, 42 + (n - 0.5) * 14 + grain * 0.7, 24 + (n - 0.5) * 10)
 
     lu, lv = (u - 0.5) * 2.0, (v - 0.5) * 2.0
-    n = _fbm(lu * 12.0, lv * 12.0)
-    return (168 + (n - 0.5) * 28, 26 + (n - 0.5) * 14, 24 + (n - 0.5) * 12)
+    n = _fbm(lu * 14.0, lv * 14.0)
+    if lv > 0.62:
+        # Gold-embossed wax seal crest ring
+        dx, dy = lu - 0.5, (lv - 0.81) * 2.6
+        d = math.sqrt(dx * dx + dy * dy)
+        if 0.18 < d < 0.28 or d < 0.10:
+            return (218 + (n - 0.5) * 18, 174 + (n - 0.5) * 14, 72)
+    weave = ((int(lu * 28) + int(lv * 28)) % 2) * 8.0
+    return (162 + (n - 0.5) * 24 + weave, 24 + (n - 0.5) * 12, 26 + (n - 0.5) * 10)
 
 
 def generate_scroll_item(out_path: Path):
-    """Rolled medieval arcane parchment scroll (~0.48m long) with wooden dowels & crimson wax seal."""
+    """High-fidelity partially unfurled medieval arcane scroll (~0.56m wide) with twin curved
+    parchment rolls, organically arched runed sheet, lathed walnut dowels with stepped gilded
+    finials, wrapped crimson silk ribbon + hanging tails, and a round embossed wax seal."""
     mb = ArchMeshBuilder()
     uv_parch = (0.02, 0.02, 0.48, 0.48)
     uv_spiral = (0.52, 0.02, 0.98, 0.48)
     uv_wood = (0.02, 0.52, 0.48, 0.80)
-    uv_gold = (0.02, 0.88, 0.48, 0.98)
-    uv_wax = (0.52, 0.52, 0.98, 0.98)
+    uv_gold = (0.02, 0.85, 0.48, 0.98)
+    uv_ribbon = (0.52, 0.52, 0.98, 0.78)
+    uv_seal = (0.52, 0.82, 0.98, 0.98)
 
-    # Main rolled parchment body (slightly tilted on ground, resting cleanly above Y=0)
-    mb.add_cylinder_x(-0.21, 0.21, 0.095, 0.0, 0.082, segs=18, uv_side=uv_parch, uv_cap=uv_spiral)
-    # Slight unfurled parchment flap lip along front
-    mb.add_box(-0.19, 0.015, 0.055, 0.19, 0.036, 0.145, uv_parch)
-    # Wooden inner roller dowel & gilded end knobs
-    mb.add_cylinder_x(-0.26, -0.21, 0.095, 0.0, 0.032, segs=12, uv_side=uv_wood, uv_cap=uv_wood)
-    mb.add_cylinder_x(0.21, 0.26, 0.095, 0.0, 0.032, segs=12, uv_side=uv_wood, uv_cap=uv_wood)
-    mb.add_cylinder_x(-0.285, -0.255, 0.095, 0.0, 0.044, segs=12, uv_side=uv_gold, uv_cap=uv_gold)
-    mb.add_cylinder_x(0.255, 0.285, 0.095, 0.0, 0.044, segs=12, uv_side=uv_gold, uv_cap=uv_gold)
-    # Crimson silk ribbon band wrapped around center + stamped wax seal on top
-    mb.add_cylinder_x(-0.032, 0.032, 0.095, 0.0, 0.092, segs=18, uv_side=uv_wax, uv_cap=uv_wax)
-    mb.add_box(-0.044, 0.175, -0.044, 0.044, 0.205, 0.044, uv_wax)
+    def _add_roll_and_dowels(cz: float, cy: float, radius: float, half_len: float):
+        # Coiled parchment roll along X
+        mb.add_cylinder_x(-half_len, half_len, cy, cz, radius, segs=22, uv_side=uv_parch, uv_cap=uv_spiral)
+        # Decorative gold end ferrules hugging roll edges
+        mb.add_cylinder_x(-half_len - 0.012, -half_len + 0.008, cy, cz, radius * 0.46, segs=16, uv_side=uv_gold, uv_cap=uv_gold)
+        mb.add_cylinder_x(half_len - 0.008, half_len + 0.012, cy, cz, radius * 0.46, segs=16, uv_side=uv_gold, uv_cap=uv_gold)
+        # Turned dark-walnut dowel stems + stepped gilded finials on both ends
+        for s in (-1.0, 1.0):
+            x0, x1 = sorted((s * half_len, s * (half_len + 0.052)))
+            mb.add_cylinder_x(x0, x1, cy, cz, 0.024, segs=14, uv_side=uv_wood, uv_cap=uv_wood)
+            c0, c1 = sorted((s * (half_len + 0.048), s * (half_len + 0.064)))
+            mb.add_cylinder_x(c0, c1, cy, cz, 0.036, segs=14, uv_side=uv_gold, uv_cap=uv_gold)
+            k0, k1 = sorted((s * (half_len + 0.062), s * (half_len + 0.088)))
+            mb.add_cylinder_x(k0, k1, cy, cz, 0.029, segs=14, uv_side=uv_gold, uv_cap=uv_gold)
+            t0, t1 = sorted((s * (half_len + 0.086), s * (half_len + 0.100)))
+            mb.add_cylinder_x(t0, t1, cy, cz, 0.014, segs=12, uv_side=uv_gold, uv_cap=uv_gold)
 
-    png_bytes = make_png(256, 256, _scroll_atlas_rgb)
-    mb.write_glb(out_path, png_bytes, roughness=0.72, metallic=0.06)
+    # Thick upper parchment roll + smaller lower unfurled counter-roll
+    _add_roll_and_dowels(cz=-0.105, cy=0.072, radius=0.066, half_len=0.22)
+    _add_roll_and_dowels(cz=0.145, cy=0.044, radius=0.038, half_len=0.215)
+
+    # Smoothly arched double-sided parchment sheet connecting the two rolls (organic gentle drape)
+    pu0, pv0, pu1, pv1 = uv_parch
+    n_u = 8
+    n_v = 10
+    sheet_thick = 0.008
+    top_grid = []
+    bot_grid = []
+    for iv in range(n_v + 1):
+        tv = iv / float(n_v)
+        z = -0.095 + tv * 0.235
+        # Gentle natural parchment arch rising softly in the middle, tucking into each roll
+        arch = math.sin(tv * math.pi) * 0.032 + (1.0 - tv) * 0.024
+        row_t, row_b = [], []
+        for iu in range(n_u + 1):
+            tu = iu / float(n_u)
+            x = -0.205 + tu * 0.410
+            # Subtle deckled corner lift along outer edges
+            edge_curl = ((tu - 0.5) * 2.0) ** 2 * math.sin(tv * math.pi) * 0.010
+            y = 0.026 + arch + edge_curl
+            u_coord = pu0 + tu * (pu1 - pu0)
+            v_coord = pv0 + tv * (pv1 - pv0)
+            row_t.append(((x, y + sheet_thick * 0.5, z), (u_coord, v_coord)))
+            row_b.append(((x, y - sheet_thick * 0.5, z), (u_coord, v_coord)))
+        top_grid.append(row_t)
+        bot_grid.append(row_b)
+
+    for iv in range(n_v):
+        for iu in range(n_u):
+            p00, uv00 = top_grid[iv][iu]
+            p10, uv10 = top_grid[iv][iu + 1]
+            p01, uv01 = top_grid[iv + 1][iu]
+            p11, uv11 = top_grid[iv + 1][iu + 1]
+            mb.add_tri(p00, p01, p11, uv00, uv01, uv11)
+            mb.add_tri(p00, p11, p10, uv00, uv11, uv10)
+            b00, buv00 = bot_grid[iv][iu]
+            b10, buv10 = bot_grid[iv][iu + 1]
+            b01, buv01 = bot_grid[iv + 1][iu]
+            b11, buv11 = bot_grid[iv + 1][iu + 1]
+            mb.add_tri(b00, b11, b01, buv00, buv11, buv01)
+            mb.add_tri(b00, b10, b11, buv00, buv10, buv11)
+
+    # Crimson silk tie ribbon around the main upper roll + splayed hanging ribbon tails
+    mb.add_cylinder_x(-0.028, 0.028, 0.072, -0.105, 0.071, segs=22, uv_side=uv_ribbon, uv_cap=uv_ribbon)
+    # Ribbon knot collar & two draped tails fanning onto the parchment
+    mb.add_box(-0.022, 0.068, -0.055, -0.002, 0.078, 0.032, uv_ribbon)
+    mb.add_box(0.005, 0.068, -0.055, 0.026, 0.078, 0.018, uv_ribbon)
+
+    # Round beveled crimson & gold stamped wax seal medallion perched atop the ribbon knot
+    seal_segs = 14
+    sx, sy, sz = 0.0, 0.140, -0.095
+    su0, sv0, su1, sv1 = uv_seal
+    suc, svc = 0.5 * (su0 + su1), 0.5 * (sv0 + sv1)
+    sur, svr = 0.45 * (su1 - su0), 0.45 * (sv1 - sv0)
+    r_outer, r_inner = 0.044, 0.034
+    h_disc, h_rim = 0.014, 0.008
+    for i in range(seal_segs):
+        a0 = 2.0 * math.pi * i / seal_segs
+        a1 = 2.0 * math.pi * (i + 1) / seal_segs
+        c0, s0 = math.cos(a0), math.sin(a0)
+        c1, s1 = math.cos(a1), math.sin(a1)
+        p0_bot = (sx + c0 * r_outer, sy, sz + s0 * r_outer)
+        p1_bot = (sx + c1 * r_outer, sy, sz + s1 * r_outer)
+        p0_top = (sx + c0 * r_outer, sy + h_disc, sz + s0 * r_outer)
+        p1_top = (sx + c1 * r_outer, sy + h_disc, sz + s1 * r_outer)
+        p0_in = (sx + c0 * r_inner, sy + h_disc + h_rim, sz + s0 * r_inner)
+        p1_in = (sx + c1 * r_inner, sy + h_disc + h_rim, sz + s1 * r_inner)
+        pc = (sx, sy + h_disc + h_rim * 0.6, sz)
+        uv0 = (suc + c0 * sur, svc + s0 * svr)
+        uv1 = (suc + c1 * sur, svc + s1 * svr)
+        mb.add_tri(p0_bot, p1_bot, p1_top, uv0, uv1, uv1)
+        mb.add_tri(p0_bot, p1_top, p0_top, uv0, uv1, uv0)
+        mb.add_tri(p0_top, p1_top, p1_in, uv0, uv1, uv1)
+        mb.add_tri(p0_top, p1_in, p0_in, uv0, uv1, uv0)
+        mb.add_tri(pc, p0_in, p1_in, (suc, svc), uv0, uv1)
+
+    png_bytes = make_png(512, 512, _scroll_atlas_rgb)
+    mb.write_glb(out_path, png_bytes, roughness=0.68, metallic=0.12)
 
 
 def _shop_atlas_rgb(u: float, v: float):
