@@ -7,6 +7,7 @@
 
 class UInstancedStaticMeshComponent;
 class USceneComponent;
+class UAudioComponent;
 class UExponentialHeightFogComponent;
 class USkyLightComponent;
 class USkyAtmosphereComponent;
@@ -149,6 +150,7 @@ private:
     UPROPERTY(Transient) TArray<FABFPMeshPoolEntry> CustomWallDecorPools;
 
     UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> DungeonFog;
+    UPROPERTY() TObjectPtr<UAudioComponent> DungeonAmbientAudio;
     UPROPERTY() TObjectPtr<USkyLightComponent> AmbientSky;
     UPROPERTY() TObjectPtr<USkyAtmosphereComponent> TownSky;
     UPROPERTY() TObjectPtr<UDirectionalLightComponent> TownSunLight;

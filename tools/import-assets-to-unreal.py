@@ -1738,7 +1738,18 @@ def main():
     except Exception as exc:
         unreal.log_warning(f"[ABFP] Failed building M_DungeonDoor_Steel: {exc}")
 
-    # 2. Import Audio Cues
+    # 2. Generate Procedural Dungeon Audio & Import Audio Cues
+    audio_gen_path = repo_root / "tools" / "generate-dungeon-audio.py"
+    if audio_gen_path.is_file():
+        try:
+            spec = importlib.util.spec_from_file_location("abfp_gen_audio", str(audio_gen_path))
+            audio_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(audio_mod)
+            n_audio = audio_mod.generate_all(raw_root)
+            unreal.log(f"[ABFP] Generated {n_audio} procedural dungeon WAV audio cues.")
+        except Exception as exc:
+            unreal.log_warning(f"[ABFP] Failed generating procedural audio: {exc}")
+
     audio_by_id = {}
     for entry in manifest.get("audio", []):
         src = raw_root / entry["dest"]
@@ -1748,6 +1759,12 @@ def main():
             paths = import_asset(src, entry["unreal_dest"], asset_name=entry["id"])
             sound = find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.SoundBase, entry["id"])
             if sound:
+                if entry.get("looping") and isinstance(sound, unreal.SoundWave):
+                    try:
+                        sound.set_editor_property("looping", True)
+                        unreal.EditorAssetLibrary.save_loaded_asset(sound)
+                    except Exception:
+                        pass
                 audio_by_id[entry["id"]] = sound
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed importing audio {entry['id']}: {exc}")
@@ -2340,13 +2357,15 @@ def main():
     ism_fixed += enable_instanced_mesh_usage_in_folder("/Game/Assets/Materials")
     unreal.log(f"[ABFP] Enabled InstancedStaticMeshes usage flag on {ism_fixed} materials.")
 
-    # 9. Wire Global Audio Cues
-    if "footstep_a" in audio_by_id:
-        catalog.set_editor_property("footstep_sound", audio_by_id["footstep_a"])
-    if "hit" in audio_by_id:
-        catalog.set_editor_property("attack_swing_sound", audio_by_id["hit"])
-    if "grunt_hurt" in audio_by_id:
-        catalog.set_editor_property("player_hit_sound", audio_by_id["grunt_hurt"])
+    # 9. Wire Global Audio Cues (driven directly from manifest catalog_slot with safe guards)
+    for entry in manifest.get("audio", []):
+        slot_name = entry.get("catalog_slot")
+        sound_obj = audio_by_id.get(entry["id"])
+        if slot_name and sound_obj:
+            try:
+                catalog.set_editor_property(slot_name, sound_obj)
+            except Exception as exc:
+                unreal.log_warning(f"[ABFP] Could not bind audio slot '{slot_name}': {exc}")
 
     saved = unreal.EditorAssetLibrary.save_asset(catalog_path, only_if_is_dirty=False)
     unreal.log(

@@ -4997,6 +4997,87 @@
       "dest": "audio/imp_death.wav",
       "unreal_dest": "/Game/Assets/Audio",
       "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_door_open",
+      "source": "procedural",
+      "dest": "audio/abfp_door_open.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "door_open_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_stairs",
+      "source": "procedural",
+      "dest": "audio/abfp_stairs.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "stairs_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_pickup",
+      "source": "procedural",
+      "dest": "audio/abfp_pickup.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "pickup_default_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_gold_pickup",
+      "source": "procedural",
+      "dest": "audio/abfp_gold_pickup.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "gold_pickup_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_spell_cast",
+      "source": "procedural",
+      "dest": "audio/abfp_spell_cast.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "spell_cast_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_potion_quaff",
+      "source": "procedural",
+      "dest": "audio/abfp_potion_quaff.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "potion_quaff_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_scroll_read",
+      "source": "procedural",
+      "dest": "audio/abfp_scroll_read.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "scroll_read_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_level_up",
+      "source": "procedural",
+      "dest": "audio/abfp_level_up.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "level_up_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_trap_trigger",
+      "source": "procedural",
+      "dest": "audio/abfp_trap_trigger.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "trap_trigger_sound",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_ambient_dungeon",
+      "source": "procedural",
+      "dest": "audio/abfp_ambient_dungeon.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "catalog_slot": "dungeon_ambient_sound",
+      "looping": true,
+      "license": "CC0-1.0"
     }
   ]
 }

@@ -346,6 +346,27 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
     TObjectPtr<USoundBase> PickupDefaultSound = nullptr;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
+    TObjectPtr<USoundBase> GoldPickupSound = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
+    TObjectPtr<USoundBase> SpellCastSound = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
+    TObjectPtr<USoundBase> PotionQuaffSound = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
+    TObjectPtr<USoundBase> ScrollReadSound = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
+    TObjectPtr<USoundBase> LevelUpSound = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
+    TObjectPtr<USoundBase> TrapTriggerSound = nullptr;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Audio")
+    TObjectPtr<USoundBase> DungeonAmbientSound = nullptr;
+
     const FABFPCreatureVisualEntry* FindCreatureVisual(const FABFPEntity& Entity) const;
     const FABFPItemVisualEntry* FindItemVisual(const FABFPEntity& Entity) const;
     const FABFPTerrainVisualSet& GetTerrainSetForDepth(int32 DungeonDepth) const;

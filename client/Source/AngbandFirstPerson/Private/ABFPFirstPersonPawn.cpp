@@ -711,7 +711,48 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             const bool bExitedBirth = bWasInBirthMode && !AuthoritativeSnapshot.Birth.bActive;
             const bool bLevelChanged = bHaveAuthoritativeState &&
                 AuthoritativeSnapshot.DungeonDepth != CurrentSnapshot.DungeonDepth;
+            const int32 PrevGold = CurrentSnapshot.PlayerGold;
+            const int32 PrevLevel = CurrentSnapshot.PlayerLevel;
             AppendMessages(AuthoritativeSnapshot.Messages);
+            if (!bFirstState && !bExitedBirth && !AuthoritativeSnapshot.Birth.bActive && LoadedVisualCatalog)
+            {
+                if (AuthoritativeSnapshot.PlayerLevel > PrevLevel && LoadedVisualCatalog->LevelUpSound)
+                {
+                    UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->LevelUpSound, 0.90f);
+                }
+                else if (AuthoritativeSnapshot.PlayerGold > PrevGold && LoadedVisualCatalog->GoldPickupSound)
+                {
+                    UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->GoldPickupSound, 0.85f);
+                }
+
+                bool bPlayedMsgSfx = false;
+                for (const FABFPMessage& Msg : AuthoritativeSnapshot.Messages)
+                {
+                    if (bPlayedMsgSfx) break;
+                    const FString Low = Msg.Text.ToLower();
+                    if ((Low.Contains(TEXT("quaff")) || Low.Contains(TEXT("feel better")) ||
+                         Low.Contains(TEXT("taste")) || Low.Contains(TEXT("potion"))) &&
+                        LoadedVisualCatalog->PotionQuaffSound)
+                    {
+                        UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->PotionQuaffSound, 0.82f);
+                        bPlayedMsgSfx = true;
+                    }
+                    else if ((Low.Contains(TEXT("scroll")) || Low.Contains(TEXT("read")) ||
+                              Low.Contains(TEXT("word of recall"))) &&
+                             LoadedVisualCatalog->ScrollReadSound)
+                    {
+                        UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->ScrollReadSound, 0.82f);
+                        bPlayedMsgSfx = true;
+                    }
+                    else if ((Low.Contains(TEXT("trap")) || Low.Contains(TEXT("pit")) ||
+                              Low.Contains(TEXT("dart")) || Low.Contains(TEXT("fall through"))) &&
+                             LoadedVisualCatalog->TrapTriggerSound)
+                    {
+                        UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->TrapTriggerSound, 0.88f);
+                        bPlayedMsgSfx = true;
+                    }
+                }
+            }
             CurrentSnapshot = MoveTemp(AuthoritativeSnapshot);
 
             if (CurrentSnapshot.Birth.bActive)
@@ -1168,7 +1209,11 @@ void AABFPFirstPersonPawn::PlayPlayerSpellCast()
     AttackSwingSeconds = AttackSwingDuration;
     SpellCastFlashSeconds = 0.30f;
     CameraTrauma = FMath::Max(CameraTrauma, 0.16f);
-    if (LoadedVisualCatalog && LoadedVisualCatalog->AttackSwingSound)
+    if (LoadedVisualCatalog && LoadedVisualCatalog->SpellCastSound)
+    {
+        UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->SpellCastSound, 0.88f);
+    }
+    else if (LoadedVisualCatalog && LoadedVisualCatalog->AttackSwingSound)
     {
         UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->AttackSwingSound, 0.85f, 1.28f);
     }

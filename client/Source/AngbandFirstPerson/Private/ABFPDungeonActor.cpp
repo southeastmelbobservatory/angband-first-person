@@ -3,6 +3,7 @@
 #include "ABFPCreatureActor.h"
 #include "ABFPItemActor.h"
 #include "ABFPVisualCatalog.h"
+#include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -113,6 +114,13 @@ AABFPDungeonActor::AABFPDungeonActor()
     DungeonFog->FogHeightFalloff = 0.18f;
     DungeonFog->StartDistance = 450.0f;
     DungeonFog->bEnableVolumetricFog = false;
+
+    DungeonAmbientAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("DungeonAmbientAudio"));
+    DungeonAmbientAudio->SetupAttachment(SceneRoot);
+    DungeonAmbientAudio->bAutoActivate = false;
+    DungeonAmbientAudio->bAllowSpatialization = false;
+    DungeonAmbientAudio->bIsUISound = true;
+    DungeonAmbientAudio->SetVolumeMultiplier(0.22f);
 
     AmbientSky = CreateDefaultSubobject<USkyLightComponent>(TEXT("AmbientSky"));
     AmbientSky->SetupAttachment(SceneRoot);
@@ -1125,6 +1133,27 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     {
         SyncLightFieldMaterialParams();
     }
+
+    if (DungeonAmbientAudio)
+    {
+        if (DepthCategory > 0 && VisualCatalog->DungeonAmbientSound)
+        {
+            if (DungeonAmbientAudio->Sound != VisualCatalog->DungeonAmbientSound.Get())
+            {
+                DungeonAmbientAudio->SetSound(VisualCatalog->DungeonAmbientSound.Get());
+            }
+            const float AmbientVol = FMath::Clamp(0.18f + 0.02f * static_cast<float>(DepthCategory), 0.18f, 0.28f);
+            DungeonAmbientAudio->SetVolumeMultiplier(AmbientVol);
+            if (!DungeonAmbientAudio->IsPlaying())
+            {
+                DungeonAmbientAudio->FadeIn(1.2f, AmbientVol);
+            }
+        }
+        else if (DungeonAmbientAudio->IsPlaying())
+        {
+            DungeonAmbientAudio->FadeOut(0.8f, 0.0f);
+        }
+    }
 }
 
 FVector AABFPDungeonActor::GridToWorld(int32 X, int32 Y) const
@@ -1435,6 +1464,10 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
         }
         Chosen->Light->SetWorldLocation(StartPos);
         Chosen->Light->SetVisibility(true);
+    }
+    if (!bIsPhysicalMissile && VisualCatalog && VisualCatalog->SpellCastSound && Event.SubjectId != 1)
+    {
+        UGameplayStatics::PlaySoundAtLocation(this, VisualCatalog->SpellCastSound, StartPos, 0.65f, 0.92f);
     }
 
     Chosen->StartPos = StartPos;
