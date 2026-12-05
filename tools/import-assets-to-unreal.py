@@ -112,6 +112,47 @@ def find_asset_in_paths_or_folder(imported_paths: list, folder_path: str, asset_
     return fallback
 
 
+def find_creature_anim_sequence(imported_paths: list, folder_path: str, include_terms, exclude_terms=()):
+    """Find the best-matching AnimSequence asset for a rigged creature from its imported
+    paths or destination folder, respecting ordered include priorities and exclusions."""
+    anims = []
+    seen = set()
+    for obj_path in imported_paths or []:
+        if obj_path in seen:
+            continue
+        seen.add(obj_path)
+        obj = unreal.EditorAssetLibrary.load_asset(obj_path)
+        if isinstance(obj, unreal.AnimSequence):
+            anims.append(obj)
+    if unreal.EditorAssetLibrary.does_directory_exist(folder_path):
+        for asset_path in unreal.EditorAssetLibrary.list_assets(folder_path, recursive=True, include_folder=False):
+            if asset_path in seen:
+                continue
+            seen.add(asset_path)
+            obj = unreal.EditorAssetLibrary.load_asset(asset_path)
+            if isinstance(obj, unreal.AnimSequence):
+                anims.append(obj)
+    if not anims:
+        return None
+
+    excl = tuple(e.lower() for e in exclude_terms)
+    for term in include_terms:
+        tl = term.lower()
+        # Prefer exact suffix/token match before substring match
+        best = None
+        for anim in anims:
+            nl = anim.get_name().lower()
+            if any(bad in nl for bad in excl):
+                continue
+            if nl == tl or nl.endswith("_" + tl) or nl.endswith("." + tl) or nl.startswith(tl + "_"):
+                return anim
+            if tl in nl and best is None:
+                best = anim
+        if best is not None:
+            return best
+    return None
+
+
 def connect_single_input(mel, from_node, from_pin: str, to_node) -> bool:
     for pin_name in ("", "Input"):
         try:
@@ -1503,6 +1544,365 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
     return wrapped
 
 
+def _ensure_solid_helper_texture(tex_name: str, dest_folder: str, rgb: tuple, is_normal: bool = False):
+    """Create or load a tiny 4x4 PNG Texture2D with exact Masks or Normal compression so
+    MaterialExpressionTextureSampleParameter2D defaults always match sampler_type cleanly."""
+    asset_path = f"{dest_folder}/{tex_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(asset_path):
+        tex = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if isinstance(tex, unreal.Texture2D):
+            return tex
+
+    w = h = 4
+    raw = bytearray()
+    r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+    for _ in range(h):
+        raw.append(0)
+        for _ in range(w):
+            raw.extend((r, g, b))
+
+    def _chunk(ct, data):
+        crc = zlib.crc32(ct + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ct + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(bytes(raw), level=6))
+        + _chunk(b"IEND", b"")
+    )
+    tmp_dir = Path(unreal.Paths.project_saved_dir()) / "ABFP_TempTextures"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp_png = tmp_dir / f"{tex_name}.png"
+    tmp_png.write_bytes(png_bytes)
+
+    task = unreal.AssetImportTask()
+    task.filename = str(tmp_png)
+    task.destination_path = dest_folder
+    task.destination_name = tex_name
+    task.replace_existing = True
+    task.automated = True
+    task.save = True
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+
+    tex = unreal.EditorAssetLibrary.load_asset(asset_path)
+    if isinstance(tex, unreal.Texture2D):
+        try:
+            tex.set_editor_property("srgb", False)
+            tex.set_editor_property(
+                "compression_settings",
+                unreal.TextureCompressionSettings.TC_NORMALMAP if is_normal else unreal.TextureCompressionSettings.TC_MASKS,
+            )
+            tex.post_edit_change()
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+        except Exception as exc:
+            unreal.log_warning(f"[ABFP] Could not configure helper texture {tex_name}: {exc}")
+        return tex
+    return None
+
+
+def build_item_pbr_master_material():
+    """Build ONE shared full-PBR Master Material (M_ABFP_ItemPBRMaster) for dropped & wielded
+    Angband items supporting Albedo + ORM (AO/Roughness/Metallic) + Tangent Normal Map +
+    selective UV-box Angband flavor tinting + artifact/ego Fresnel rim (default 0.0, zero wobble)."""
+    mat_folder = "/Game/Assets/Materials/Items"
+    if not unreal.EditorAssetLibrary.does_directory_exist(mat_folder):
+        unreal.EditorAssetLibrary.make_directory(mat_folder)
+
+    default_orm = _ensure_solid_helper_texture("T_ABFP_DefaultItemORM", mat_folder, (255, 165, 0), is_normal=False)
+    default_nor = _ensure_solid_helper_texture("T_ABFP_DefaultItemNormal", mat_folder, (128, 128, 255), is_normal=True)
+    default_white = unreal.EditorAssetLibrary.load_asset("/Engine/EngineResources/WhiteSquareTexture")
+
+    mat_name = "M_ABFP_ItemPBRMaster"
+    mat_asset_path = f"{mat_folder}/{mat_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_asset_path):
+        mat = unreal.EditorAssetLibrary.load_asset(mat_asset_path)
+    else:
+        factory = unreal.MaterialFactoryNew()
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            mat_name, mat_folder, unreal.Material, factory
+        )
+    if not isinstance(mat, unreal.Material):
+        return None
+
+    mel = unreal.MaterialEditingLibrary
+    mel.delete_all_material_expressions(mat)
+
+    base_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -760, -260)
+    base_tex.set_editor_property("parameter_name", "BaseTexture")
+    if isinstance(default_white, unreal.Texture2D):
+        base_tex.texture = default_white
+
+    var_tint = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -760, -500)
+    var_tint.set_editor_property("parameter_name", "VariantTint")
+    var_tint.set_editor_property("default_value", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+
+    tint_str = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -760, -360)
+    tint_str.set_editor_property("parameter_name", "TintStrength")
+    tint_str.set_editor_property("default_value", 0.0)
+
+    def make_scalar(name, val, x, y):
+        n = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
+        n.set_editor_property("parameter_name", name)
+        n.set_editor_property("default_value", float(val))
+        return n
+
+    u_min = make_scalar("TintUMin", 0.0, -1080, 100)
+    v_min = make_scalar("TintVMin", 0.0, -1080, 190)
+    u_max = make_scalar("TintUMax", 1.0, -1080, 280)
+    v_max = make_scalar("TintVMax", 1.0, -1080, 370)
+
+    rim_col = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -560, 720)
+    rim_col.set_editor_property("parameter_name", "RimColor")
+    rim_col.set_editor_property("default_value", unreal.LinearColor(1.0, 0.85, 0.35, 1.0))
+    rim_str = make_scalar("RimStrength", 0.0, -560, 880)
+
+    alpha_node = tint_str
+    try:
+        tc = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1240, 200)
+        frac_tc = mel.create_material_expression(mat, unreal.MaterialExpressionFrac, -1100, 0)
+        connect_single_input(mel, tc, "", frac_tc)
+
+        u_ch = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -960, -20)
+        u_ch.set_editor_property("r", True)
+        u_ch.set_editor_property("g", False)
+        u_ch.set_editor_property("b", False)
+        u_ch.set_editor_property("a", False)
+        connect_single_input(mel, frac_tc, "", u_ch)
+
+        v_ch = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -960, 60)
+        v_ch.set_editor_property("r", False)
+        v_ch.set_editor_property("g", True)
+        v_ch.set_editor_property("b", False)
+        v_ch.set_editor_property("a", False)
+        connect_single_input(mel, frac_tc, "", v_ch)
+
+        sharp = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -860, 420)
+        sharp.set_editor_property("r", 200.0)
+
+        def step_ge(a_node, b_node, gx, gy):
+            sub = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, gx, gy)
+            mel.connect_material_expressions(a_node, "", sub, "A")
+            mel.connect_material_expressions(b_node, "", sub, "B")
+            mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, gx + 120, gy)
+            mel.connect_material_expressions(sub, "", mul, "A")
+            mel.connect_material_expressions(sharp, "", mul, "B")
+            sat = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, gx + 230, gy)
+            connect_single_input(mel, mul, "", sat)
+            return sat
+
+        ge_u = step_ge(u_ch, u_min, -800, 80)
+        le_u = step_ge(u_max, u_ch, -800, 160)
+        ge_v = step_ge(v_ch, v_min, -800, 240)
+        le_v = step_ge(v_max, v_ch, -800, 320)
+
+        in_u = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -440, 110)
+        mel.connect_material_expressions(ge_u, "", in_u, "A")
+        mel.connect_material_expressions(le_u, "", in_u, "B")
+
+        in_v = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -440, 260)
+        mel.connect_material_expressions(ge_v, "", in_v, "A")
+        mel.connect_material_expressions(le_v, "", in_v, "B")
+
+        in_box = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 180)
+        mel.connect_material_expressions(in_u, "", in_box, "A")
+        mel.connect_material_expressions(in_v, "", in_box, "B")
+
+        alpha_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -160, 120)
+        mel.connect_material_expressions(in_box, "", alpha_mul, "A")
+        mel.connect_material_expressions(tint_str, "", alpha_mul, "B")
+        alpha_node = alpha_mul
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] ItemPBRMaster UV mask fallback: {exc}")
+
+    lum_w = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -520, -340)
+    lum_w.set_editor_property("constant", unreal.LinearColor(0.299, 0.587, 0.114, 1.0))
+    lum_dot = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -360, -320)
+    mel.connect_material_expressions(base_tex, "", lum_dot, "A")
+    mel.connect_material_expressions(lum_w, "", lum_dot, "B")
+
+    lum_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, -240)
+    lum_k.set_editor_property("r", 1.38)
+    lum_sc = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -220, -320)
+    mel.connect_material_expressions(lum_dot, "", lum_sc, "A")
+    mel.connect_material_expressions(lum_k, "", lum_sc, "B")
+
+    lum_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -220, -240)
+    lum_b.set_editor_property("r", 0.05)
+    lum_add = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -90, -320)
+    mel.connect_material_expressions(lum_sc, "", lum_add, "A")
+    mel.connect_material_expressions(lum_b, "", lum_add, "B")
+
+    recol = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 40, -380)
+    mel.connect_material_expressions(var_tint, "", recol, "A")
+    mel.connect_material_expressions(lum_add, "", recol, "B")
+
+    final_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 190, -220)
+    mel.connect_material_expressions(base_tex, "", final_lerp, "A")
+    mel.connect_material_expressions(recol, "", final_lerp, "B")
+    mel.connect_material_expressions(alpha_node, "", final_lerp, "Alpha")
+    mel.connect_material_property(final_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # Full per-texel ORM (R=AO, G=Roughness, B=Metallic)
+    if default_orm:
+        orm_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -420, 420)
+        orm_tex.set_editor_property("parameter_name", "ORMTexture")
+        orm_tex.texture = default_orm
+        orm_tex.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+        mel.connect_material_property(orm_tex, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        mel.connect_material_property(orm_tex, "G", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.connect_material_property(orm_tex, "B", unreal.MaterialProperty.MP_METALLIC)
+    else:
+        rough_p = make_scalar("Roughness", 0.45, -320, 440)
+        mel.connect_material_property(rough_p, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    # Full tangent-space Normal map
+    if default_nor:
+        nor_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -420, 580)
+        nor_tex.set_editor_property("parameter_name", "NormalTexture")
+        nor_tex.texture = default_nor
+        nor_tex.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        connect_rgb_to_property(mel, nor_tex, unreal.MaterialProperty.MP_NORMAL, "ItemPBRMaster.Normal")
+
+    # Optional rarity/artifact Fresnel rim (defaults to 0.0 so mundane items never glow)
+    try:
+        fresnel = mel.create_material_expression(mat, unreal.MaterialExpressionFresnel, -360, 760)
+        try:
+            fresnel.set_editor_property("exponent", 3.6)
+            fresnel.set_editor_property("base_reflect_fraction", 0.04)
+        except Exception:
+            pass
+        rim_m1 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, 760)
+        mel.connect_material_expressions(fresnel, "", rim_m1, "A")
+        mel.connect_material_expressions(rim_col, "", rim_m1, "B")
+        rim_m2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -20, 780)
+        mel.connect_material_expressions(rim_m1, "", rim_m2, "A")
+        mel.connect_material_expressions(rim_str, "", rim_m2, "B")
+        mel.connect_material_property(rim_m2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] ItemPBRMaster Fresnel rim skipped: {exc}")
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_asset_path, only_if_is_dirty=False)
+    return mat
+
+
+def _find_item_pbr_textures(orig_mat, dest_folder: str):
+    """Extract (albedo_tex, orm_tex, normal_tex) from an Interchange-imported item material/folder."""
+    tex_pool = []
+    seen = set()
+
+    def _add_tex(t):
+        if isinstance(t, unreal.Texture2D):
+            p = t.get_path_name()
+            if p not in seen:
+                seen.add(p)
+                tex_pool.append(t)
+
+    if orig_mat:
+        try:
+            for t in unreal.MaterialEditingLibrary.get_used_textures(orig_mat) or []:
+                _add_tex(t)
+        except Exception:
+            pass
+    if unreal.EditorAssetLibrary.does_directory_exist(dest_folder):
+        for ap in unreal.EditorAssetLibrary.list_assets(dest_folder, recursive=True, include_folder=False):
+            obj = unreal.EditorAssetLibrary.load_asset(ap)
+            _add_tex(obj)
+
+    albedo = orm = normal = None
+    for t in tex_pool:
+        nl = t.get_name().lower()
+        if any(k in nl for k in ("_normal", "normal", "_nor", "_nrm")):
+            if normal is None:
+                normal = t
+        elif any(k in nl for k in ("_orm", "_arm", "rough", "metal")):
+            if orm is None:
+                orm = t
+        elif any(k in nl for k in ("_albedo", "basecolor", "diffuse", "_tex")):
+            if albedo is None:
+                albedo = t
+    if albedo is None:
+        for t in tex_pool:
+            if t is not orm and t is not normal:
+                albedo = t
+                break
+    return albedo, orm, normal
+
+
+def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, item_pbr_master):
+    """Assign full-PBR MaterialInstanceConstant derived from M_ABFP_ItemPBRMaster preserving
+    Albedo + ORM + Normal maps while enabling selective Angband flavor tint & artifact shimmer."""
+    if not mesh_obj or not isinstance(item_pbr_master, unreal.Material):
+        return 0
+    mat_folder = "/Game/Assets/Materials/Items"
+    if not unreal.EditorAssetLibrary.does_directory_exist(mat_folder):
+        unreal.EditorAssetLibrary.make_directory(mat_folder)
+
+    rect = entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
+    mel = unreal.MaterialEditingLibrary
+    slots = list(mesh_obj.get_editor_property("static_materials") or [])
+    changed = False
+    wrapped = 0
+
+    for idx, sm in enumerate(slots):
+        albedo, orm, normal = _find_item_pbr_textures(sm.material_interface, dest_folder)
+        if not albedo:
+            continue
+        if orm:
+            try:
+                orm.set_editor_property("srgb", False)
+                orm.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+                orm.post_edit_change()
+                unreal.EditorAssetLibrary.save_loaded_asset(orm)
+            except Exception:
+                pass
+        if normal:
+            try:
+                normal.set_editor_property("srgb", False)
+                normal.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+                normal.post_edit_change()
+                unreal.EditorAssetLibrary.save_loaded_asset(normal)
+            except Exception:
+                pass
+
+        inst_name = f"MI_ABFP_ItemPBR_{entry['id']}_{idx}"
+        inst_path = f"{mat_folder}/{inst_name}"
+        if unreal.EditorAssetLibrary.does_asset_exist(inst_path):
+            mic = unreal.EditorAssetLibrary.load_asset(inst_path)
+        else:
+            mic = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+                inst_name, mat_folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()
+            )
+        if not isinstance(mic, unreal.MaterialInstanceConstant):
+            continue
+        mel.set_material_instance_parent(mic, item_pbr_master)
+        mel.set_material_instance_texture_parameter_value(mic, "BaseTexture", albedo)
+        if orm:
+            mel.set_material_instance_texture_parameter_value(mic, "ORMTexture", orm)
+        if normal:
+            mel.set_material_instance_texture_parameter_value(mic, "NormalTexture", normal)
+        mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", float(rect[0]))
+        mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", float(rect[1]))
+        mel.set_material_instance_scalar_parameter_value(mic, "TintUMax", float(rect[2]))
+        mel.set_material_instance_scalar_parameter_value(mic, "TintVMax", float(rect[3]))
+        mel.set_material_instance_scalar_parameter_value(mic, "RimStrength", 0.0)
+        try:
+            mel.update_material_instance(mic)
+        except Exception:
+            pass
+        unreal.EditorAssetLibrary.save_asset(inst_path, only_if_is_dirty=False)
+        sm.material_interface = mic
+        changed = True
+        wrapped += 1
+
+    if changed:
+        mesh_obj.set_editor_property("static_materials", slots)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh_obj)
+    return wrapped
+
+
 def build_contact_shadow_material():
     """Build a single ultra-cheap translucent radial contact-shadow disc Material
     (M_ABFP_ContactShadow) placed under creatures so every monster looks grounded on the floor
@@ -2203,11 +2603,7 @@ def main():
             unreal.log_warning(f"[ABFP] Failed generating procedural items: {exc}")
 
     creature_tex_master = build_creature_textured_master_material()
-    flavor_tintable_items = {
-        "abfp_potion", "kk_potion_green", "abfp_ring", "abfp_amulet",
-        "abfp_spellbook", "kk_spellbook", "abfp_wand", "kk_wand",
-        "abfp_rod", "kk_staff", "abfp_scroll", "abfp_item_mushroom",
-    }
+    item_pbr_master = build_item_pbr_master_material()
 
     item_meshes_by_id = {}
     for entry in manifest.get("item_meshes", []):
@@ -2223,8 +2619,8 @@ def main():
             if not mesh:
                 unreal.log_warning(f"[ABFP] No StaticMesh imported for item {entry['id']}")
                 continue
-            if entry["id"] in flavor_tintable_items and creature_tex_master:
-                wrap_creature_mesh_with_variant_materials(mesh, entry, creature_tex_master)
+            if item_pbr_master:
+                wrap_item_mesh_with_pbr_materials(mesh, entry, dest_sub, item_pbr_master)
             item_meshes_by_id[entry["id"]] = mesh
             emit_item_visual_entries(item_entries, mesh, entry)
         except Exception as exc:
@@ -2234,14 +2630,14 @@ def main():
     for hero_mesh, ci in polyhaven_item_configs:
         emit_item_visual_entries(item_entries, hero_mesh, ci)
 
-    # Wire dynamic first-person wielded light sources & melee weapons onto DA_DungeonVisualCatalog
+    # Wire dynamic first-person wielded light sources & hero sculpted melee weapons onto DA_DungeonVisualCatalog
     if "abfp_torch_hand" in item_meshes_by_id:
         catalog.set_editor_property(
             "first_person_torch",
             make_mesh_variant(
                 item_meshes_by_id["abfp_torch_hand"],
-                scale=(0.68, 0.68, 0.68),
-                loc=(2.0, 3.0, -14.0),
+                scale=(0.72, 0.72, 0.72),
+                loc=(2.0, 3.0, -15.0),
                 rot=(-12.0, 0.0, 6.0),
             ),
         )
@@ -2255,31 +2651,33 @@ def main():
                 rot=(0.0, 0.0, 0.0),
             ),
         )
-    if "kk_dagger" in item_meshes_by_id:
-        dm = item_meshes_by_id["kk_dagger"]
+    dagger_mesh = item_meshes_by_id.get("abfp_dagger") or item_meshes_by_id.get("kk_dagger")
+    if dagger_mesh:
+        is_hero_dagger = "abfp_dagger" in item_meshes_by_id
         catalog.set_editor_property(
             "first_person_dagger",
             make_mesh_variant(
-                dm,
-                scale=compute_viewmodel_scale(dm, 34.0, 0.30),
-                loc=(4.0, -2.0, -6.0),
-                rot=(-26.0, 12.0, -16.0),
+                dagger_mesh,
+                scale=(0.74, 0.74, 0.74) if is_hero_dagger else compute_viewmodel_scale(dagger_mesh, 34.0, 0.30),
+                loc=(5.0, -3.0, -14.0) if is_hero_dagger else (4.0, -2.0, -6.0),
+                rot=(-24.0, 16.0, -14.0) if is_hero_dagger else (-26.0, 12.0, -16.0),
             ),
         )
-    if "kk_axe" in item_meshes_by_id:
-        am = item_meshes_by_id["kk_axe"]
-        axe_yaw = 10.0
+    axe_mesh = item_meshes_by_id.get("abfp_axe") or item_meshes_by_id.get("kk_axe")
+    if axe_mesh:
+        is_hero_axe = "abfp_axe" in item_meshes_by_id
+        axe_yaw = 12.0 if is_hero_axe else 10.0
         try:
-            if float(am.get_bounds().origin.x) < -3.0:
+            if float(axe_mesh.get_bounds().origin.x) < -3.0:
                 axe_yaw = 190.0
         except Exception:
             pass
         catalog.set_editor_property(
             "first_person_axe",
             make_mesh_variant(
-                am,
-                scale=compute_viewmodel_scale(am, 46.0, 0.37),
-                loc=(4.0, -2.0, -10.0),
+                axe_mesh,
+                scale=(0.62, 0.62, 0.62) if is_hero_axe else compute_viewmodel_scale(axe_mesh, 46.0, 0.37),
+                loc=(4.0, -2.0, -16.0) if is_hero_axe else (4.0, -2.0, -10.0),
                 rot=(-22.0, axe_yaw, -14.0),
             ),
         )
@@ -2303,15 +2701,16 @@ def main():
                 rot=(-34.0, -8.0, -10.0),
             ),
         )
-    if "kk_staff" in item_meshes_by_id:
-        sm = item_meshes_by_id["kk_staff"]
+    staff_mesh = item_meshes_by_id.get("abfp_staff") or item_meshes_by_id.get("kk_staff")
+    if staff_mesh:
+        is_hero_staff = "abfp_staff" in item_meshes_by_id
         catalog.set_editor_property(
             "first_person_staff",
             make_mesh_variant(
-                sm,
-                scale=compute_viewmodel_scale(sm, 66.0, 0.31),
-                loc=(6.0, -3.0, -10.0),
-                rot=(-28.0, -6.0, -10.0),
+                staff_mesh,
+                scale=(0.48, 0.48, 0.48) if is_hero_staff else compute_viewmodel_scale(staff_mesh, 66.0, 0.31),
+                loc=(6.0, -3.0, -30.0) if is_hero_staff else (6.0, -3.0, -10.0),
+                rot=(-26.0, -8.0, -10.0) if is_hero_staff else (-28.0, -6.0, -10.0),
             ),
         )
     if "abfp_pickaxe" in item_meshes_by_id:
@@ -2438,7 +2837,39 @@ def main():
 
             imported_species += 1
             decimate_creature_mesh(skel_mesh or static_mesh, entry["id"], lod0_tris=24000, lod1_tris=6500, lod2_tris=1800)
-            idle_anim = find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.AnimSequence, "idle") if skel_mesh else None
+            idle_anim = walk_anim = attack_anim = hit_anim = death_anim = None
+            if skel_mesh:
+                idle_anim = find_creature_anim_sequence(
+                    paths, entry["unreal_dest"],
+                    include_terms=("idle", "idle1", "stand", "flying", "fly", "default"),
+                    exclude_terms=("jump_idle", "lie_idle", "sit_", "sleep", "inactive", "pose"),
+                )
+                walk_anim = find_creature_anim_sequence(
+                    paths, entry["unreal_dest"],
+                    include_terms=("walk", "walking", "walk1", "roam", "flying", "fly", "run", "running"),
+                    exclude_terms=("backwards", "strafe", "pose"),
+                )
+                attack_anim = find_creature_anim_sequence(
+                    paths, entry["unreal_dest"],
+                    include_terms=("attack", "bite", "punch", "slash", "chop", "slice", "stab", "weapon"),
+                    exclude_terms=("begin", "end", "hold", "block", "ranged"),
+                )
+                hit_anim = find_creature_anim_sequence(
+                    paths, entry["unreal_dest"],
+                    include_terms=("hitreact", "hit_a", "hit_b", "damage", "hit"),
+                    exclude_terms=("block",),
+                )
+                death_anim = find_creature_anim_sequence(
+                    paths, entry["unreal_dest"],
+                    include_terms=("death_a", "death", "dying", "die"),
+                    exclude_terms=("pose", "resurrect", "awaken"),
+                )
+                if any((idle_anim, walk_anim, attack_anim, hit_anim, death_anim)):
+                    unreal.log(
+                        f"[ABFP] Rigged anims for {entry['id']}: "
+                        f"idle={bool(idle_anim)} walk={bool(walk_anim)} atk={bool(attack_anim)} "
+                        f"hit={bool(hit_anim)} death={bool(death_anim)}"
+                    )
             hit_sound = audio_by_id.get(entry.get("hit_sound", ""))
             death_sound = audio_by_id.get(entry.get("death_sound", ""))
             fit_scale, fit_loc = compute_creature_fit(skel_mesh or static_mesh, entry)
@@ -2463,6 +2894,20 @@ def main():
             elif creature_tex_master:
                 wrap_creature_mesh_with_variant_materials(skel_mesh or static_mesh, entry, creature_tex_master)
 
+            def _bind_creature_anims(target_entry):
+                for prop_name, anim_obj in (
+                    ("idle_anim", idle_anim),
+                    ("walk_anim", walk_anim),
+                    ("attack_anim", attack_anim),
+                    ("hit_anim", hit_anim),
+                    ("death_anim", death_anim),
+                ):
+                    if anim_obj:
+                        try:
+                            target_entry.set_editor_property(prop_name, anim_obj)
+                        except Exception:
+                            pass
+
             cand_prio = default_candidates.get(entry["id"], 999)
             if cand_prio < default_creature_priority:
                 default_creature_priority = cand_prio
@@ -2470,8 +2915,7 @@ def main():
                 dc.set_editor_property("entry_name", f"Default_{entry['id']}")
                 if skel_mesh:
                     dc.set_editor_property("skeletal_mesh", skel_mesh)
-                    if idle_anim:
-                        dc.set_editor_property("idle_anim", idle_anim)
+                    _bind_creature_anims(dc)
                 elif static_mesh:
                     dc.set_editor_property("static_mesh_fallback", static_mesh)
                 if creature_mat:
@@ -2491,8 +2935,7 @@ def main():
                 ce.set_editor_property("name_contains", keyword)
                 if skel_mesh:
                     ce.set_editor_property("skeletal_mesh", skel_mesh)
-                    if idle_anim:
-                        ce.set_editor_property("idle_anim", idle_anim)
+                    _bind_creature_anims(ce)
                 elif static_mesh:
                     ce.set_editor_property("static_mesh_fallback", static_mesh)
                 if creature_mat:

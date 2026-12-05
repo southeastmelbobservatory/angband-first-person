@@ -11,6 +11,7 @@ class USkeletalMeshComponent;
 class USceneComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UAnimSequenceBase;
 class UAnimMontage;
 class USoundBase;
 struct FABFPCreatureVisualEntry;
@@ -89,6 +90,10 @@ private:
     void RefreshContactShadowSize();
     void RefreshTickState();
     void UpdateHealthBar();
+    void UpdateSkeletalAnimationState(float DeltaSeconds);
+    void PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds);
+    float ComputeFloorSafeLiftZ(const FRotator& ComposedRot, const FVector& AppliedScale,
+        const FVector& BaseLocOffset, float MinClearanceZ) const;
     void ApplyVariantMetadata(const FString& Name, int32 VariantId, int32 CategoryId);
     void ConfigureCreatureAccessory(const FString& LowerName);
 
@@ -122,6 +127,11 @@ private:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RightHorn;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CreatureMaterial;
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> VariantDynamicMaterials;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> ActiveIdleAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> ActiveWalkAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> ActiveAttackAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> ActiveHitAnim;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> ActiveDeathAnim;
     UPROPERTY(Transient) TObjectPtr<UAnimMontage> ActiveHitMontage;
     UPROPERTY(Transient) TObjectPtr<UAnimMontage> ActiveDeathMontage;
     UPROPERTY(Transient) TObjectPtr<USoundBase> ActiveHitSound;
@@ -151,12 +161,18 @@ private:
     int32 MaxHitPoints = 0;
     bool bUsingCustomVisual = false;
     bool bUsingSkeletalVisual = false;
+    bool bUsingAnimBlueprint = false;
+    bool bHasCachedLocalBounds = false;
     bool bIdleAnimActive = false;
     bool bFloatingSpecies = false;
     bool bWingedSpecies = false;
     bool bHasContactShadowMat = false;
     uint8 AccessoryKind = 0; /* 0=None, 1=BossCrownHalo, 2=ArcaneSpellOrb, 3=EliteShieldCrest */
+    uint8 ActiveSkelAnimState = 0; /* 0=None, 1=Idle, 2=Walk, 3=Attack, 4=Hit, 5=Death */
+    uint8 DeathFallStyle = 0; /* 0=BackTopple, 1=SideTopple, 2=BellyUpFlip */
     float CachedMeshTopZ = 185.0f;
+    FVector CachedLocalBoundsMin = FVector(-35.0f, -35.0f, 0.0f);
+    FVector CachedLocalBoundsMax = FVector(35.0f, 35.0f, 165.0f);
     FVector BaseAccessoryLocation = FVector::ZeroVector;
     FVector BaseCustomLocation = FVector::ZeroVector;
     FRotator BaseCustomRotation = FRotator::ZeroRotator;
@@ -167,6 +183,20 @@ private:
     float BaseShadowScale = 1.35f;
     float AnimPhaseOffset = 0.0f;
     float AttackLungeSeconds = 0.0f;
+    float AttackDuration = 0.36f;
+    float HitDuration = 0.28f;
+    float HitRecoilSign = 1.0f;
+    float OneShotAnimRemaining = 0.0f;
+    float WalkGraceSeconds = 0.0f;
+    float MoveStrideBlend = 0.0f;
+    float StridePhase = 0.0f;
+    float SmoothedTurnBank = 0.0f;
+    float DeathRollSign = 1.0f;
+    bool bDeathUsesSkeletalClip = false;
+    FVector LastMotionOffset = FVector::ZeroVector;
+    FRotator LastMotionRotDelta = FRotator::ZeroRotator;
+    FVector DeathStartOffset = FVector::ZeroVector;
+    FRotator DeathStartRotDelta = FRotator::ZeroRotator;
     FLinearColor BaseColor = FLinearColor(0.12f, 0.19f, 0.11f);
     FVector BaseBodyScale = FVector(0.48f, 0.38f, 0.66f);
     FVector BaseHeadScale = FVector(0.30f, 0.29f, 0.32f);
@@ -174,7 +204,7 @@ private:
     FVector BaseHeadLocation = FVector(0, 0, 205);
     bool bDying = false;
     float DeathSeconds = 0.0f;
-    float DeathDuration = 0.72f;
+    float DeathDuration = 1.45f;
     float Elapsed = 0.0f;
     float DamageFlashSeconds = 0.0f;
     FVector TargetLocation = FVector::ZeroVector;

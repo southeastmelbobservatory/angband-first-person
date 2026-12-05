@@ -2290,8 +2290,130 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         return T != EABFPTerrain::Unknown && T != EABFPTerrain::Wall && T != EABFPTerrain::Vein;
     };
 
-    auto EmitFloorAndCeiling = [&](const FABFPCell& TargetCell, const FVector& TargetTile, uint32 TargetHash, bool bSkipFloor)
+    /* Classify Room Interior vs Narrow 1-Tile Corridors so every room uses ONE cohesive,
+       aligned floor & wall stone style without random per-tile patchwork hashing. */
+    auto IsRoomChamberTile = [&CellMap](int32 NX, int32 NY) -> bool
     {
+        const FABFPCell* const* Found = CellMap.Find(FIntPoint(NX, NY));
+        if (!Found || !*Found) return false;
+        const EABFPTerrain T = (*Found)->Terrain;
+        return T == EABFPTerrain::Floor || T == EABFPTerrain::Trap ||
+            T == EABFPTerrain::Rubble || T == EABFPTerrain::StairsUp ||
+            T == EABFPTerrain::StairsDown;
+    };
+
+    TSet<FIntPoint> RoomFloorCells;
+    RoomFloorCells.Reserve(Snapshot.Cells.Num() / 2);
+    for (const FABFPCell& CellCheck : Snapshot.Cells)
+    {
+        if (!IsRoomChamberTile(CellCheck.X, CellCheck.Y)) continue;
+        /* A cell belongs to a room whenever any 2x2 block touching it is open chamber space. */
+        bool bIn2x2Room = false;
+        for (int32 OY = -1; OY <= 0 && !bIn2x2Room; ++OY)
+        {
+            for (int32 OX = -1; OX <= 0 && !bIn2x2Room; ++OX)
+            {
+                const int32 BX = CellCheck.X + OX;
+                const int32 BY = CellCheck.Y + OY;
+                if (IsRoomChamberTile(BX, BY) &&
+                    IsRoomChamberTile(BX + 1, BY) &&
+                    IsRoomChamberTile(BX, BY + 1) &&
+                    IsRoomChamberTile(BX + 1, BY + 1))
+                {
+                    bIn2x2Room = true;
+                }
+            }
+        }
+        if (bIn2x2Room)
+        {
+            RoomFloorCells.Add(FIntPoint(CellCheck.X, CellCheck.Y));
+        }
+    }
+
+    /* Promote partially-explored room frontier tiles (adjacent to a room cell and NOT pinched
+       between parallel corridor walls) so FOV edges inside a room never flicker tile style. */
+    TArray<FIntPoint> FrontierPromotions;
+    for (const FABFPCell& CellCheck : Snapshot.Cells)
+    {
+        if (!IsRoomChamberTile(CellCheck.X, CellCheck.Y)) continue;
+        const FIntPoint Pt(CellCheck.X, CellCheck.Y);
+        if (RoomFloorCells.Contains(Pt)) continue;
+        const bool bPinchedNS = IsWallAt(CellCheck.X, CellCheck.Y - 1) && IsWallAt(CellCheck.X, CellCheck.Y + 1);
+        const bool bPinchedEW = IsWallAt(CellCheck.X - 1, CellCheck.Y) && IsWallAt(CellCheck.X + 1, CellCheck.Y);
+        if (bPinchedNS || bPinchedEW) continue;
+
+        const bool bAdjRoom =
+            RoomFloorCells.Contains(FIntPoint(CellCheck.X - 1, CellCheck.Y)) ||
+            RoomFloorCells.Contains(FIntPoint(CellCheck.X + 1, CellCheck.Y)) ||
+            RoomFloorCells.Contains(FIntPoint(CellCheck.X, CellCheck.Y - 1)) ||
+            RoomFloorCells.Contains(FIntPoint(CellCheck.X, CellCheck.Y + 1));
+        if (!bAdjRoom) continue;
+
+        bool bTouchesUnseen = false;
+        for (int32 DY = -1; DY <= 1 && !bTouchesUnseen; ++DY)
+        {
+            for (int32 DX = -1; DX <= 1 && !bTouchesUnseen; ++DX)
+            {
+                if (DX == 0 && DY == 0) continue;
+                const FABFPCell* const* NFound = CellMap.Find(FIntPoint(CellCheck.X + DX, CellCheck.Y + DY));
+                if (!NFound || !*NFound || (*NFound)->Terrain == EABFPTerrain::Unknown)
+                {
+                    bTouchesUnseen = true;
+                }
+            }
+        }
+        if (bTouchesUnseen)
+        {
+            FrontierPromotions.Add(Pt);
+        }
+    }
+    for (const FIntPoint& PromotedPt : FrontierPromotions)
+    {
+        RoomFloorCells.Add(PromotedPt);
+    }
+
+    auto IsAdjacentToRoom = [&RoomFloorCells, &CellMap](int32 NX, int32 NY) -> bool
+    {
+        for (int32 DY = -1; DY <= 1; ++DY)
+        {
+            for (int32 DX = -1; DX <= 1; ++DX)
+            {
+                if (DX == 0 && DY == 0) continue;
+                const FIntPoint NPt(NX + DX, NY + DY);
+                if (RoomFloorCells.Contains(NPt)) return true;
+                if (DX == 0 || DY == 0)
+                {
+                    const FABFPCell* const* NFound = CellMap.Find(NPt);
+                    if (NFound && *NFound && ((*NFound)->Terrain == EABFPTerrain::Door ||
+                        (*NFound)->Terrain == EABFPTerrain::DoorOpen ||
+                        (*NFound)->Terrain == EABFPTerrain::DoorBroken ||
+                        (*NFound)->Terrain == EABFPTerrain::Shop))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+
+    auto EmitFloorAndCeiling = [&](const FABFPCell& TargetCell, const FVector& TargetTile, uint32 /*TargetHash*/, bool bSkipFloor)
+    {
+        const FIntPoint TargetPt(TargetCell.X, TargetCell.Y);
+        const bool bIsThreshold = (TargetCell.Terrain == EABFPTerrain::Door ||
+            TargetCell.Terrain == EABFPTerrain::DoorOpen ||
+            TargetCell.Terrain == EABFPTerrain::DoorBroken ||
+            TargetCell.Terrain == EABFPTerrain::Shop ||
+            TargetCell.Terrain == EABFPTerrain::StairsUp ||
+            TargetCell.Terrain == EABFPTerrain::StairsDown);
+        const bool bIsPinchWallFloor = (TargetCell.Terrain == EABFPTerrain::Wall || TargetCell.Terrain == EABFPTerrain::Vein);
+        const bool bIsRoomStyle = (Snapshot.DungeonDepth == 0) || bIsThreshold ||
+            RoomFloorCells.Contains(TargetPt) ||
+            (bIsPinchWallFloor && IsAdjacentToRoom(TargetCell.X, TargetCell.Y));
+        /* Only switch away from primary room stone when architecturally warranted:
+           narrow 1-tile rough-hewn tunnels or collapsed rubble piles. */
+        const bool bUseSecondaryFloor = (!bIsRoomStyle || TargetCell.Terrain == EABFPTerrain::Rubble);
+
         if (!bSkipFloor)
         {
             const bool bUsePrimaryFloor = bLightFieldShaderActive || TargetCell.bVisible;
@@ -2299,11 +2421,12 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
                 bUsePrimaryFloor ? CustomFloorPools : CustomRememberedFloorPools;
             if (FloorPool.Num() > 0)
             {
-                const FABFPMeshPoolEntry& Pick = FloorPool[static_cast<int32>(TargetHash % static_cast<uint32>(FloorPool.Num()))];
+                const int32 FloorIdx = (bUseSecondaryFloor && FloorPool.Num() > 1) ? 1 : 0;
+                const FABFPMeshPoolEntry& Pick = FloorPool[FloorIdx];
                 if (Pick.Component)
                 {
-                    const FRotator RandYaw(0.0f, static_cast<float>((TargetHash >> 8) & 3u) * 90.0f, 0.0f);
-                    QueueInstance(Pick.Component, ComposePoolTransform(TargetTile, RandYaw, Pick));
+                    /* Consistent aligned orientation across tiles eliminates artificial patchwork seams. */
+                    QueueInstance(Pick.Component, ComposePoolTransform(TargetTile, FRotator::ZeroRotator, Pick));
                 }
             }
             else
@@ -2319,7 +2442,8 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         {
             if (CustomCeilingPools.Num() > 0)
             {
-                const FABFPMeshPoolEntry& Pick = CustomCeilingPools[static_cast<int32>((TargetHash >> 4) % static_cast<uint32>(CustomCeilingPools.Num()))];
+                const int32 CeilIdx = (!bIsRoomStyle && CustomCeilingPools.Num() > 1) ? 1 : 0;
+                const FABFPMeshPoolEntry& Pick = CustomCeilingPools[CeilIdx];
                 if (Pick.Component)
                 {
                     QueueInstance(Pick.Component, ComposePoolTransform(
@@ -2366,7 +2490,10 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             const FABFPMeshPoolEntry* WallPick = nullptr;
             if (Pool.Num() > 0)
             {
-                WallPick = &Pool[static_cast<int32>(CellHash % static_cast<uint32>(Pool.Num()))];
+                /* Coherent masonry: rooms use uniform dressed ashlar (0); pure corridors use tunnel brick (1). */
+                const bool bRoomWall = bIsVein || (Snapshot.DungeonDepth == 0) || IsAdjacentToRoom(Cell.X, Cell.Y);
+                const int32 WallIdx = (!bRoomWall && Pool.Num() > 1) ? 1 : 0;
+                WallPick = &Pool[WallIdx];
                 WallTargetComp = WallPick->Component;
             }
             else
@@ -2991,6 +3118,10 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             if (AABFPItemActor* Item = Cast<AABFPItemActor>(Spawned))
             {
                 Item->ApplyVisualEntry(VisualEntry);
+                if (VisualCatalog && VisualCatalog->CreatureContactShadowMaterial)
+                {
+                    Item->SetContactShadowMaterial(VisualCatalog->CreatureContactShadowMaterial);
+                }
                 Item->UpdateEntityState(Entity);
             }
         }

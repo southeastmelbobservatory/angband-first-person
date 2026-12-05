@@ -23,6 +23,7 @@ public:
 
     void SetItemAppearance(const FString& Name, int32 CategoryId, int32 VariantId);
     void ApplyVisualEntry(const FABFPItemVisualEntry* Entry);
+    void SetContactShadowMaterial(UMaterialInterface* ShadowMat);
     void UpdateEntityState(const FABFPEntity& Entity);
 
     UFUNCTION(BlueprintPure, Category="Angband|Item")
@@ -41,16 +42,21 @@ protected:
     TObjectPtr<UStaticMeshComponent> CustomMeshComp;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+    TObjectPtr<UStaticMeshComponent> ContactShadowComp;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
     TObjectPtr<UPointLightComponent> AccentLight;
 
 private:
     void EnsureProceduralParts();
     void EnsureAccentLight();
     void EnsureCustomDynamicMaterials();
+    void RefreshContactShadowSize();
     void ApplyItemVisualMetadata(const FABFPEntity& Entity);
 
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedSphereMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedConeMesh;
+    UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedPlaneMesh;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> CachedBasicMat;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Core;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShardA;
@@ -73,6 +79,9 @@ private:
     bool bIsCursedItem = false;
     bool bUsingCustomVisual = false;
     bool bFloatAndSpin = true;
+    bool bHasContactShadowMat = false;
+    bool bHasAppliedRestYaw = false;
+    float BaseShadowScale = 0.72f;
     float BaseHeightZ = 38.0f;
     float Elapsed = 0.0f;
 };

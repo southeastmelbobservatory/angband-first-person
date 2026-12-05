@@ -126,6 +126,22 @@ struct FABFPCreatureVisualEntry
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation")
     TObjectPtr<UAnimSequenceBase> IdleAnim = nullptr;
 
+    /** Looping locomotion clip played automatically while the creature steps between tiles. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation")
+    TObjectPtr<UAnimSequenceBase> WalkAnim = nullptr;
+
+    /** One-shot strike animation played when the creature attacks. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation")
+    TObjectPtr<UAnimSequenceBase> AttackAnim = nullptr;
+
+    /** One-shot recoil animation played when the creature takes damage (used if HitMontage is unset). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation")
+    TObjectPtr<UAnimSequenceBase> HitAnim = nullptr;
+
+    /** One-shot death animation played when the creature is slain (used if DeathMontage is unset). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation")
+    TObjectPtr<UAnimSequenceBase> DeathAnim = nullptr;
+
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation")
     TObjectPtr<UAnimMontage> HitMontage = nullptr;
 

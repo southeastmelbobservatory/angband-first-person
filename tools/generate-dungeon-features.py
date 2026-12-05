@@ -7,6 +7,7 @@ Output GLBs follow Blender's exact UE 5.8 Interchange-verified glTF 2.0 binary l
 (uint16 indices, named scene/image, embedded PNG texture, glTF +Z = open entrance).
 """
 
+import array
 import json
 import math
 import struct
@@ -147,6 +148,118 @@ class ArchMeshBuilder:
             ns = (s + 1) % segs
             self.add_tri(c0, ring0[ns], ring0[s], (cu_m, cv_m), (cu1, cv0), (cu1, cv1))
             self.add_tri(c1, ring1[s], ring1[ns], (cu_m, cv_m), (cu1, cv0), (cu1, cv1))
+
+    def smooth_normals(self, crease_deg: float = 48.0):
+        cos_thresh = math.cos(math.radians(crease_deg))
+        buckets = {}
+        for vi, p in enumerate(self.pos):
+            key = (int(round(p[0] * 10000.0)), int(round(p[1] * 10000.0)), int(round(p[2] * 10000.0)))
+            buckets.setdefault(key, []).append(vi)
+        new_nor = list(self.nor)
+        for verts in buckets.values():
+            if len(verts) < 2:
+                continue
+            for vi in verts:
+                nx0, ny0, nz0 = self.nor[vi]
+                sx = sy = sz = 0.0
+                for vj in verts:
+                    nx1, ny1, nz1 = self.nor[vj]
+                    if nx0 * nx1 + ny0 * ny1 + nz0 * nz1 >= cos_thresh:
+                        sx += nx1
+                        sy += ny1
+                        sz += nz1
+                ln = math.sqrt(sx * sx + sy * sy + sz * sz)
+                if ln > 1e-8:
+                    new_nor[vi] = (sx / ln, sy / ln, sz / ln)
+        self.nor = new_nor
+
+    def write_glb_pbr(self, out_path: Path, albedo_png: bytes, orm_png: bytes, normal_png: bytes, crease_deg: float = 48.0):
+        self.smooth_normals(crease_deg=crease_deg)
+        pmin = [min(p[k] for p in self.pos) for k in range(3)]
+        pmax = [max(p[k] for p in self.pos) for k in range(3)]
+        buf = bytearray()
+
+        def add_chunk(raw_bytes):
+            while len(buf) % 4 != 0:
+                buf.append(0)
+            off = len(buf)
+            buf.extend(raw_bytes)
+            return off, len(raw_bytes)
+
+        pos_raw = struct.pack(f"<{len(self.pos) * 3}f", *[v for p in self.pos for v in p])
+        nor_raw = struct.pack(f"<{len(self.nor) * 3}f", *[v for n in self.nor for v in n])
+        uv_raw = struct.pack(f"<{len(self.uv) * 2}f", *[v for t in self.uv for v in t])
+        use_u16 = len(self.pos) < 65535
+        idx_comp_type = 5123 if use_u16 else 5125
+        idx_raw = struct.pack(f"<{len(self.idx)}{'H' if use_u16 else 'I'}", *self.idx)
+
+        pos_off, pos_len = add_chunk(pos_raw)
+        nor_off, nor_len = add_chunk(nor_raw)
+        uv_off, uv_len = add_chunk(uv_raw)
+        idx_off, idx_len = add_chunk(idx_raw)
+        alb_off, alb_len = add_chunk(albedo_png)
+        orm_off, orm_len = add_chunk(orm_png)
+        nrm_off, nrm_len = add_chunk(normal_png)
+        while len(buf) % 4 != 0:
+            buf.append(0)
+
+        gltf = {
+            "asset": {"version": "2.0", "generator": "ABFP High-Fidelity PBR Props"},
+            "scene": 0,
+            "scenes": [{"name": "Scene", "nodes": [0]}],
+            "nodes": [{"name": out_path.stem, "mesh": 0}],
+            "meshes": [{
+                "name": out_path.stem,
+                "primitives": [{
+                    "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
+                    "indices": 3,
+                    "material": 0,
+                }],
+            }],
+            "materials": [{
+                "name": f"{out_path.stem}_Mat",
+                "pbrMetallicRoughness": {
+                    "baseColorTexture": {"index": 0, "texCoord": 0},
+                    "metallicRoughnessTexture": {"index": 1, "texCoord": 0},
+                    "metallicFactor": 1.0,
+                    "roughnessFactor": 1.0,
+                },
+                "normalTexture": {"index": 2, "texCoord": 0, "scale": 0.65},
+                "occlusionTexture": {"index": 1, "texCoord": 0, "strength": 0.75},
+            }],
+            "textures": [{"source": 0}, {"source": 1}, {"source": 2}],
+            "images": [
+                {"bufferView": 4, "mimeType": "image/png", "name": f"{out_path.stem}_Albedo"},
+                {"bufferView": 5, "mimeType": "image/png", "name": f"{out_path.stem}_ORM"},
+                {"bufferView": 6, "mimeType": "image/png", "name": f"{out_path.stem}_Normal"},
+            ],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": pos_off, "byteLength": pos_len, "target": 34962},
+                {"buffer": 0, "byteOffset": nor_off, "byteLength": nor_len, "target": 34962},
+                {"buffer": 0, "byteOffset": uv_off, "byteLength": uv_len, "target": 34962},
+                {"buffer": 0, "byteOffset": idx_off, "byteLength": idx_len, "target": 34963},
+                {"buffer": 0, "byteOffset": alb_off, "byteLength": alb_len},
+                {"buffer": 0, "byteOffset": orm_off, "byteLength": orm_len},
+                {"buffer": 0, "byteOffset": nrm_off, "byteLength": nrm_len},
+            ],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": len(self.pos), "type": "VEC3", "min": pmin, "max": pmax},
+                {"bufferView": 1, "componentType": 5126, "count": len(self.nor), "type": "VEC3"},
+                {"bufferView": 2, "componentType": 5126, "count": len(self.uv), "type": "VEC2"},
+                {"bufferView": 3, "componentType": idx_comp_type, "count": len(self.idx), "type": "SCALAR", "min": [0], "max": [max(self.idx)]},
+            ],
+            "buffers": [{"byteLength": len(buf)}],
+        }
+
+        jbytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+        while len(jbytes) % 4 != 0:
+            jbytes += b" "
+        total_len = 12 + 8 + len(jbytes) + 8 + len(buf)
+        header = struct.pack("<III", 0x46546C67, 2, total_len)
+        jchunk = struct.pack("<II", len(jbytes), 0x4E4F534A) + jbytes
+        bchunk = struct.pack("<II", len(buf), 0x004E4942) + bytes(buf)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(header + jchunk + bchunk)
 
     def write_glb(self, out_path: Path, png_bytes: bytes, roughness=0.84, metallic=0.05):
         pmin = [min(p[k] for p in self.pos) for k in range(3)]
@@ -459,9 +572,9 @@ def _scroll_atlas_rgb(u: float, v: float):
             if 0.16 < lv < 0.84 and 0.12 < lu < 0.88 and line_wave > 0.62:
                 if _hash2(math.floor(lu * 36.0), math.floor(lv * 18.0)) > 0.36:
                     ink = max(ink, 64.0)
-        r = 228 + (n - 0.5) * 28 + (n2 - 0.5) * 10 - scorch - ink * 1.15
-        g = 204 + (n - 0.5) * 24 + (n2 - 0.5) * 8 - scorch * 1.18 - ink * 1.28
-        b = 154 + (n - 0.5) * 18 + (n2 - 0.5) * 6 - scorch * 1.32 - ink * 1.35
+        r = 178 + (n - 0.5) * 26 + (n2 - 0.5) * 10 - scorch - ink * 1.20
+        g = 154 + (n - 0.5) * 22 + (n2 - 0.5) * 8 - scorch * 1.18 - ink * 1.30
+        b = 112 + (n - 0.5) * 16 + (n2 - 0.5) * 6 - scorch * 1.32 - ink * 1.36
         return (r, g, b)
 
     if u >= 0.5 and v < 0.5:
@@ -472,31 +585,102 @@ def _scroll_atlas_rgb(u: float, v: float):
         n = _fbm(lu * 14.0, lv * 14.0)
         spiral = 0.5 + 0.5 * math.sin(rad * 46.0 + ang)
         return (
-            162 + spiral * 54 + (n - 0.5) * 16,
-            138 + spiral * 48 + (n - 0.5) * 14,
-            96 + spiral * 34 + (n - 0.5) * 10,
+            126 + spiral * 46 + (n - 0.5) * 14,
+            106 + spiral * 40 + (n - 0.5) * 12,
+            74 + spiral * 28 + (n - 0.5) * 9,
         )
 
     if u < 0.5 and v >= 0.5:
         lu, lv = u * 2.0, (v - 0.5) * 2.0
         n = _fbm(lu * 16.0, lv * 8.0)
         if lv > 0.66:
-            # Burnished gold filigree finials
-            sheen = math.sin(lu * math.pi * 6.0) * 14.0
-            return (212 + (n - 0.5) * 22 + sheen, 168 + (n - 0.5) * 18 + sheen * 0.7, 68 + (n - 0.5) * 14)
-        grain = math.sin((lu * 24.0 + n * 3.0) * math.pi) * 12.0
-        return (68 + (n - 0.5) * 20 + grain, 42 + (n - 0.5) * 14 + grain * 0.7, 24 + (n - 0.5) * 10)
+            # Burnished antique bronze-gold finials (grounded metallic albedo, never neon yellow)
+            sheen = math.sin(lu * math.pi * 6.0) * 10.0
+            return (176 + (n - 0.5) * 18 + sheen, 134 + (n - 0.5) * 14 + sheen * 0.7, 50 + (n - 0.5) * 10)
+        grain = math.sin((lu * 24.0 + n * 3.0) * math.pi) * 10.0
+        return (62 + (n - 0.5) * 16 + grain, 38 + (n - 0.5) * 12 + grain * 0.7, 22 + (n - 0.5) * 8)
 
     lu, lv = (u - 0.5) * 2.0, (v - 0.5) * 2.0
     n = _fbm(lu * 14.0, lv * 14.0)
     if lv > 0.62:
-        # Gold-embossed wax seal crest ring
+        # Antique brass-embossed deep crimson wax seal crest
         dx, dy = lu - 0.5, (lv - 0.81) * 2.6
         d = math.sqrt(dx * dx + dy * dy)
         if 0.18 < d < 0.28 or d < 0.10:
-            return (218 + (n - 0.5) * 18, 174 + (n - 0.5) * 14, 72)
-    weave = ((int(lu * 28) + int(lv * 28)) % 2) * 8.0
-    return (162 + (n - 0.5) * 24 + weave, 24 + (n - 0.5) * 12, 26 + (n - 0.5) * 10)
+            return (174 + (n - 0.5) * 14, 132 + (n - 0.5) * 10, 52)
+        return (116 + (n - 0.5) * 18, 22 + (n - 0.5) * 8, 24 + (n - 0.5) * 8)
+    weave = ((int(lu * 32) + int(lv * 32)) % 2) * 6.0
+    return (104 + (n - 0.5) * 18 + weave, 18 + (n - 0.5) * 8, 22 + (n - 0.5) * 8)
+
+
+def _make_scroll_pbr_maps(size: int = 512):
+    albedo = bytearray(size * size * 3)
+    orm = bytearray(size * size * 3)
+    heights = array.array("f", [0.5]) * (size * size)
+    inv = 1.0 / max(1, size - 1)
+    for y in range(size):
+        v = y * inv
+        rb = y * size
+        for x in range(size):
+            u = x * inv
+            r, g, b = _scroll_atlas_rgb(u, v)
+            ao = 0.94
+            rough = 0.86
+            metal = 0.0
+            h = (r * 0.299 + g * 0.587 + b * 0.114) / 255.0
+            if u < 0.5 and v >= 0.5:
+                lv = (v - 0.5) * 2.0
+                if lv > 0.66:
+                    rough = 0.28
+                    metal = 0.90
+                else:
+                    rough = 0.68
+            elif u >= 0.5 and v >= 0.5:
+                lv = (v - 0.5) * 2.0
+                if lv > 0.62:
+                    rough = 0.36
+                    metal = 0.18 if r > 150 else 0.04
+                else:
+                    rough = 0.78
+            pidx = (rb + x) * 3
+            albedo[pidx] = max(0, min(255, int(r)))
+            albedo[pidx + 1] = max(0, min(255, int(g)))
+            albedo[pidx + 2] = max(0, min(255, int(b)))
+            orm[pidx] = max(0, min(255, int(ao * 255)))
+            orm[pidx + 1] = max(0, min(255, int(rough * 255)))
+            orm[pidx + 2] = max(0, min(255, int(metal * 255)))
+            heights[rb + x] = h
+
+    normal = bytearray(size * size * 3)
+    half = size // 2
+    for y in range(size):
+        q_y = 0 if y < half else half
+        y0 = max(q_y, y - 1)
+        y1 = min(q_y + half - 1, y + 1)
+        r0, rm, r1 = y0 * size, y * size, y1 * size
+        for x in range(size):
+            q_x = 0 if x < half else half
+            x0 = max(q_x, x - 1)
+            x1 = min(q_x + half - 1, x + 1)
+            dx = (heights[rm + x0] - heights[rm + x1]) * 2.4
+            dy = (heights[r0 + x] - heights[r1 + x]) * 2.4
+            inv_l = 1.0 / math.sqrt(dx * dx + dy * dy + 1.0)
+            pidx = (rm + x) * 3
+            normal[pidx] = max(0, min(255, int((dx * inv_l * 0.5 + 0.5) * 255)))
+            normal[pidx + 1] = max(0, min(255, int((dy * inv_l * 0.5 + 0.5) * 255)))
+            normal[pidx + 2] = max(0, min(255, int((inv_l * 0.5 + 0.5) * 255)))
+
+    def _enc(buf):
+        raw = bytearray(size * (1 + size * 3))
+        st = size * 3
+        for row in range(size):
+            raw[row * (1 + st)] = 0
+            raw[row * (1 + st) + 1 : row * (1 + st) + 1 + st] = buf[row * st : (row + 1) * st]
+        ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+        idat = zlib.compress(bytes(raw), level=6)
+        return b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", idat) + _png_chunk(b"IEND", b"")
+
+    return _enc(albedo), _enc(orm), _enc(normal)
 
 
 def generate_scroll_item(out_path: Path):
@@ -607,8 +791,8 @@ def generate_scroll_item(out_path: Path):
         mb.add_tri(p0_top, p1_in, p0_in, uv0, uv1, uv0)
         mb.add_tri(pc, p0_in, p1_in, (suc, svc), uv0, uv1)
 
-    png_bytes = make_png(512, 512, _scroll_atlas_rgb)
-    mb.write_glb(out_path, png_bytes, roughness=0.68, metallic=0.12)
+    alb_png, orm_png, nrm_png = _make_scroll_pbr_maps(512)
+    mb.write_glb_pbr(out_path, alb_png, orm_png, nrm_png, crease_deg=48.0)
 
 
 def _shop_atlas_rgb(u: float, v: float):
@@ -1163,13 +1347,13 @@ def generate_torch_flame(out_path: Path):
     """Sculpted multi-tongue torch flame teardrop (replaces BasicShapes/Sphere)."""
     mb = ArchMeshBuilder()
 
-    def _add_tongue(cx: float, cz: float, base_r: float, height: float, lean_x: float, lean_z: float, segs: int = 10):
-        rings = 6
+    def _add_tongue(cx: float, cz: float, base_r: float, height: float, lean_x: float, lean_z: float, segs: int = 16):
+        rings = 12
         pts = []
         for r in range(rings + 1):
             t = r / float(rings)
-            # Teardrop radius profile: swells quickly near base, tapers sharply to tip
-            rad = base_r * math.sin(math.pi * (t ** 0.65)) * (1.0 - 0.15 * t)
+            # Teardrop radius profile: swells smoothly near base, tapers gracefully to flickering whip tip
+            rad = base_r * math.sin(math.pi * (t ** 0.62)) * (1.0 - 0.18 * t)
             if r == rings:
                 rad = 0.0
             y = t * height
@@ -1192,12 +1376,14 @@ def generate_torch_flame(out_path: Path):
                     mb.add_tri(row0[ns], row0[s], row1[s], (u1, t0), (u0, t0), (u0, t1))
                     mb.add_tri(row0[ns], row1[s], row1[ns], (u1, t0), (u0, t1), (u1, t1))
 
-    # Central tall flame + 3 licking outer flame tongues (radius ~0.48m so UE scale 0.22 -> ~20cm flame)
-    _add_tongue(0.0, 0.0, 0.42, 1.15, 0.06, 0.02, segs=12)
-    _add_tongue(0.16, 0.10, 0.24, 0.82, 0.18, 0.12, segs=8)
-    _add_tongue(-0.15, 0.08, 0.22, 0.76, -0.16, 0.10, segs=8)
-    _add_tongue(0.02, -0.16, 0.22, 0.72, 0.04, -0.16, segs=8)
+    # Central tall flame + 4 sleek licking outer flame tongues (smooth-shaded)
+    _add_tongue(0.0, 0.0, 0.36, 1.18, 0.05, 0.02, segs=18)
+    _add_tongue(0.14, 0.09, 0.21, 0.84, 0.16, 0.10, segs=14)
+    _add_tongue(-0.14, 0.08, 0.20, 0.78, -0.15, 0.09, segs=14)
+    _add_tongue(0.03, -0.14, 0.19, 0.74, 0.04, -0.14, segs=14)
+    _add_tongue(-0.07, -0.10, 0.15, 0.62, -0.10, -0.11, segs=12)
 
+    mb.smooth_normals(crease_deg=85.0)
     png_bytes = make_png(128, 128, _flame_atlas_rgb)
     mb.write_glb(out_path, png_bytes, roughness=0.25, metallic=0.0)
 

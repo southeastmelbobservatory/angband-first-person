@@ -4,6 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -60,16 +61,67 @@ AABFPItemActor::AABFPItemActor()
     CustomMeshComp->SetCastShadow(false);
     CustomMeshComp->SetVisibility(false);
 
+    ContactShadowComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ItemContactShadow"));
+    ContactShadowComp->SetupAttachment(SceneRoot);
+    ContactShadowComp->SetRelativeLocation(FVector(0.0f, 0.0f, 1.2f));
+    ContactShadowComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ContactShadowComp->SetGenerateOverlapEvents(false);
+    ContactShadowComp->SetCanEverAffectNavigation(false);
+    ContactShadowComp->SetCastShadow(false);
+    ContactShadowComp->bReceivesDecals = false;
+    ContactShadowComp->SetVisibility(false);
+
     static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(
         TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(
         TEXT("/Engine/BasicShapes/Cone.Cone"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(
+        TEXT("/Engine/BasicShapes/Plane.Plane"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMaterial(
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 
     CachedSphereMesh = SphereMesh.Succeeded() ? SphereMesh.Object : nullptr;
     CachedConeMesh = ConeMesh.Succeeded() ? ConeMesh.Object.Get() : CachedSphereMesh.Get();
+    CachedPlaneMesh = PlaneMesh.Succeeded() ? PlaneMesh.Object : nullptr;
     CachedBasicMat = BasicMaterial.Succeeded() ? BasicMaterial.Object : nullptr;
+
+    if (ContactShadowComp && CachedPlaneMesh)
+    {
+        ContactShadowComp->SetStaticMesh(CachedPlaneMesh);
+        ContactShadowComp->SetRelativeScale3D(FVector(BaseShadowScale, BaseShadowScale, 1.0f));
+    }
+}
+
+void AABFPItemActor::SetContactShadowMaterial(UMaterialInterface* ShadowMat)
+{
+    bHasContactShadowMat = (ShadowMat != nullptr);
+    if (!ContactShadowComp) return;
+    if (ShadowMat)
+    {
+        ContactShadowComp->SetMaterial(0, ShadowMat);
+        RefreshContactShadowSize();
+        ContactShadowComp->SetVisibility(bUsingCustomVisual);
+    }
+    else
+    {
+        ContactShadowComp->SetVisibility(false);
+    }
+}
+
+void AABFPItemActor::RefreshContactShadowSize()
+{
+    if (!ContactShadowComp) return;
+    float FootprintDiameter = 56.0f;
+    if (bUsingCustomVisual && CustomMeshComp && CustomMeshComp->GetStaticMesh())
+    {
+        const FBoxSphereBounds Bounds = CustomMeshComp->GetStaticMesh()->GetBounds();
+        const FVector S = CustomMeshComp->GetRelativeScale3D().GetAbs();
+        const float SpanX = Bounds.BoxExtent.X * 2.0f * S.X;
+        const float SpanY = Bounds.BoxExtent.Y * 2.0f * S.Y;
+        FootprintDiameter = FMath::Max(SpanX, SpanY);
+    }
+    BaseShadowScale = FMath::Clamp((FootprintDiameter * 1.18f) / 100.0f, 0.34f, 1.45f);
+    ContactShadowComp->SetRelativeScale3D(FVector(BaseShadowScale, BaseShadowScale, 1.0f));
 }
 
 void AABFPItemActor::EnsureAccentLight()
@@ -185,6 +237,24 @@ void AABFPItemActor::ApplyVisualEntry(const FABFPItemVisualEntry* Entry)
             CustomMeshComp->SetMaterial(0, Entry->MaterialOverride);
         }
         CustomMeshComp->SetVisibility(true);
+
+        /* Floor-safe grounding: verify all 8 transformed AABB corners stay cleanly above the flagstones. */
+        const FBoxSphereBounds MeshBounds = Entry->StaticMesh->GetBounds();
+        const FVector BoxMin = MeshBounds.Origin - MeshBounds.BoxExtent;
+        const FVector BoxMax = MeshBounds.Origin + MeshBounds.BoxExtent;
+        const FQuat RotQ = Entry->RotationOffset.Quaternion();
+        float MinCornerZ = TNumericLimits<float>::Max();
+        for (int32 CornerIdx = 0; CornerIdx < 8; ++CornerIdx)
+        {
+            const FVector LocalCorner(
+                (CornerIdx & 1) ? BoxMax.X : BoxMin.X,
+                (CornerIdx & 2) ? BoxMax.Y : BoxMin.Y,
+                (CornerIdx & 4) ? BoxMax.Z : BoxMin.Z);
+            const FVector RotCorner = RotQ.RotateVector(LocalCorner * Entry->Scale);
+            MinCornerZ = FMath::Min(MinCornerZ, RotCorner.Z);
+        }
+        const float GroundedZ = FMath::Max(0.0f, 1.6f - MinCornerZ);
+        BaseHeightZ = bFloatAndSpin ? FMath::Max(BaseHeightZ, GroundedZ + 4.0f) : FMath::Max(BaseHeightZ, GroundedZ);
     }
 
     if (bCatalogEmitLight)
@@ -202,8 +272,24 @@ void AABFPItemActor::ApplyVisualEntry(const FABFPItemVisualEntry* Entry)
         AccentLight->SetVisibility(false);
     }
 
+    RefreshContactShadowSize();
+    if (ContactShadowComp)
+    {
+        ContactShadowComp->SetVisibility(bHasContactShadowMat);
+        ContactShadowComp->SetRelativeLocation(FVector(0.0f, 0.0f, 1.2f - BaseHeightZ));
+    }
+
     const FVector Loc = GetActorLocation();
     SetActorLocation(FVector(Loc.X, Loc.Y, BaseHeightZ));
+    if (!bFloatAndSpin && !bHasAppliedRestYaw)
+    {
+        /* Natural non-grid-locked resting angle deterministic by floor tile coordinates. */
+        const uint32 Seed = static_cast<uint32>(FMath::RoundToInt(Loc.X) * 73856093) ^
+            static_cast<uint32>(FMath::RoundToInt(Loc.Y) * 19349663);
+        const float RestYaw = static_cast<float>((Seed >> 4) % 360u);
+        SetActorRotation(FRotator(0.0f, RestYaw, 0.0f));
+        bHasAppliedRestYaw = true;
+    }
 }
 
 void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
@@ -259,7 +345,7 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
         }
         else if (bFlavorColored)
         {
-            RimStrength = 0.35f;
+            RimStrength = 0.20f;
         }
 
         for (TObjectPtr<UMaterialInstanceDynamic>& Dyn : CustomDynamicMaterials)
@@ -280,39 +366,39 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
 
     /* Subtle floor glint & rarity beacon light so valuable loot stands out clearly in dark corridors */
     bool bWantLight = bCatalogEmitLight || bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem || bFlavorColored || bGoldItem;
-    float DesiredIntensity = bCatalogEmitLight ? 1.8f : 0.0f;
-    float DesiredRadius = 210.0f;
+    float DesiredIntensity = bCatalogEmitLight ? 1.6f : 0.0f;
+    float DesiredRadius = 200.0f;
     FLinearColor DesiredColor = AccentGlowColor;
 
     if (bIsArtifactItem)
     {
         DesiredColor = FLinearColor(1.0f, 0.82f, 0.26f);
-        DesiredIntensity = 4.2f;
-        DesiredRadius = 330.0f;
+        DesiredIntensity = 3.8f;
+        DesiredRadius = 310.0f;
     }
     else if (bIsCursedItem)
     {
         DesiredColor = FLinearColor(0.84f, 0.16f, 0.54f);
-        DesiredIntensity = 2.3f;
-        DesiredRadius = 220.0f;
+        DesiredIntensity = 2.0f;
+        DesiredRadius = 210.0f;
     }
     else if (bIsEgoMagicItem)
     {
         DesiredColor = FLinearColor(0.36f, 0.78f, 1.0f);
-        DesiredIntensity = 2.5f;
-        DesiredRadius = 240.0f;
+        DesiredIntensity = 2.2f;
+        DesiredRadius = 230.0f;
     }
     else if (bGoldItem)
     {
         DesiredColor = (Attr >= 0) ? FlavorTint : FLinearColor(1.0f, 0.80f, 0.24f);
-        DesiredIntensity = 2.0f;
-        DesiredRadius = 210.0f;
+        DesiredIntensity = 1.45f;
+        DesiredRadius = 185.0f;
     }
     else if (bFlavorColored)
     {
         DesiredColor = FlavorTint;
-        DesiredIntensity = (Tval == 26 || Tval == 21 || Tval == 20 || (Tval >= 30 && Tval <= 33)) ? 1.85f : 1.35f;
-        DesiredRadius = 195.0f;
+        DesiredIntensity = (Tval == 26 || Tval == 21 || Tval == 20 || (Tval >= 30 && Tval <= 33)) ? 1.35f : 0.95f;
+        DesiredRadius = 175.0f;
     }
 
     AccentGlowColor = DesiredColor;
@@ -424,10 +510,17 @@ void AABFPItemActor::Tick(float DeltaSeconds)
 
     if (bFloatAndSpin)
     {
-        SetActorRotation(FRotator(0.0f, Elapsed * (bIsArtifactItem ? 44.0f : 32.0f), 0.0f));
+        SetActorRotation(FRotator(0.0f, Elapsed * (bIsArtifactItem ? 40.0f : 28.0f), 0.0f));
         const float Lift = bIsArtifactItem ? 10.0f : 0.0f;
-        SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y,
-            BaseHeightZ + Lift + FMath::Sin(Elapsed * 2.2f) * (bIsArtifactItem ? 5.5f : 4.0f)));
+        const float HoverOffset = Lift + FMath::Sin(Elapsed * 2.2f) * (bIsArtifactItem ? 5.0f : 3.5f);
+        const float CurZ = BaseHeightZ + HoverOffset;
+        SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y, CurZ));
+        if (ContactShadowComp && bHasContactShadowMat)
+        {
+            const float ShPulse = BaseShadowScale * FMath::Clamp(1.0f - (HoverOffset / 75.0f), 0.72f, 1.05f);
+            ContactShadowComp->SetRelativeLocation(FVector(0.0f, 0.0f, 1.2f - CurZ));
+            ContactShadowComp->SetRelativeScale3D(FVector(ShPulse, ShPulse, 1.0f));
+        }
     }
 
     if (AccentLight && AccentLight->IsVisible() && (bIsArtifactItem || bIsEgoMagicItem))

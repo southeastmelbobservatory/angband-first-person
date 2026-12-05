@@ -682,10 +682,10 @@
         "demilich",
         "ringwraith",
         "nazgul",
-        "nazgûl",
+        "nazg\u00fbl",
         "witch-king",
         "feagwath",
-        "khamûl",
+        "kham\u00fbl",
         "khamul",
         "dreadlord",
         "vecna",
@@ -2075,7 +2075,7 @@
         "gorbag",
         "bolg",
         "azog",
-        "uglúk",
+        "ugl\u00fak",
         "ugluk",
         "lugdush",
         "golfimbul",
@@ -2133,7 +2133,7 @@
         "yeek",
         "boldor",
         "orfax",
-        "sméagol",
+        "sm\u00e9agol",
         "smeagol",
         "gollum"
       ]
@@ -2148,7 +2148,7 @@
         "orc",
         "snaga",
         "lagduf",
-        "grishnákh",
+        "grishn\u00e1kh",
         "grishnakh",
         "ufthak",
         "half-orc"
@@ -3019,7 +3019,7 @@
       "keywords": [
         "mammoth",
         "mumak",
-        "mûmak",
+        "m\u00fbmak",
         "oliphaunt",
         "elephant",
         "mastodon"
@@ -3435,7 +3435,7 @@
         "dwarf",
         "dwarven",
         "stonefoot",
-        "mîm",
+        "m\u00eem",
         "mim",
         "easterling",
         "umbar"
@@ -3459,10 +3459,10 @@
         "uldor",
         "ulfang",
         "gorlim",
-        "dúnadan",
+        "d\u00fanadan",
         "dunadan",
         "warrior",
-        "carn dûm",
+        "carn d\u00fbm",
         "carn dum"
       ],
       "scale": [
@@ -3990,17 +3990,17 @@
         "torch"
       ],
       "scale": [
-        1.5,
-        1.5,
-        1.5
+        1.25,
+        1.25,
+        1.25
       ],
       "location_offset": [
         0,
         0,
-        10
+        3
       ],
       "rotation_offset": [
-        -72,
+        -84,
         25,
         0
       ],
@@ -4054,9 +4054,8 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_dagger",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx/dagger.fbx",
-      "dest": "items/dagger.fbx",
+      "id": "abfp_dagger",
+      "dest": "items/abfp_dagger.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Dagger",
       "scoped_category_id": 9,
@@ -4083,23 +4082,28 @@
         "tanto"
       ],
       "scale": [
-        1.4,
-        1.4,
-        1.4
+        1.35,
+        1.35,
+        1.35
       ],
       "location_offset": [
         0,
         0,
-        10
+        3
       ],
       "float_and_spin": false,
       "emit_light": false,
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural",
+      "rotation_offset": [
+        -86,
+        18,
+        0
+      ]
     },
     {
-      "id": "kk_axe",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx/axe_1handed.fbx",
-      "dest": "items/axe_1handed.fbx",
+      "id": "abfp_axe",
+      "dest": "items/abfp_axe.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Axe",
       "scoped_category_id": 8,
@@ -4114,23 +4118,28 @@
         "lochaber"
       ],
       "scale": [
-        1.4,
-        1.4,
-        1.4
+        1.22,
+        1.22,
+        1.22
       ],
       "location_offset": [
         0,
         0,
-        10
+        3
       ],
       "float_and_spin": false,
       "emit_light": false,
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural",
+      "rotation_offset": [
+        -86,
+        22,
+        0
+      ]
     },
     {
-      "id": "kk_staff",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx/staff.fbx",
-      "dest": "items/staff.fbx",
+      "id": "abfp_staff",
+      "dest": "items/abfp_staff.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Staff",
       "scoped_category_id": 7,
@@ -4146,14 +4155,14 @@
         "quarterstaff"
       ],
       "scale": [
-        1.2,
-        1.2,
-        1.2
+        0.95,
+        0.95,
+        0.95
       ],
       "location_offset": [
         0,
         0,
-        10
+        3
       ],
       "float_and_spin": false,
       "emit_light": true,
@@ -4162,7 +4171,19 @@
         0.45,
         1.0
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural",
+      "rotation_offset": [
+        -86,
+        15,
+        0
+      ],
+      "tint_uv_rect": [
+        0.25,
+        0.75,
+        0.5,
+        1.0
+      ]
     },
     {
       "id": "abfp_mace",
@@ -4194,11 +4215,11 @@
       "location_offset": [
         0,
         0,
-        12
+        3
       ],
       "rotation_offset": [
-        -75,
-        30,
+        -86,
+        28,
         0
       ],
       "float_and_spin": false,
@@ -4235,11 +4256,11 @@
       "location_offset": [
         0,
         0,
-        10
+        3
       ],
       "rotation_offset": [
-        -80,
-        25,
+        -86,
+        22,
         0
       ],
       "float_and_spin": false,
@@ -4269,11 +4290,11 @@
       "location_offset": [
         0,
         0,
-        14
+        3
       ],
       "rotation_offset": [
-        -72,
-        20,
+        -86,
+        24,
         0
       ],
       "float_and_spin": false,
@@ -4341,9 +4362,8 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_arrows",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx/arrow_bundle.fbx",
-      "dest": "items/arrow_bundle.fbx",
+      "id": "abfp_arrows",
+      "dest": "items/abfp_arrows.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Ammo",
       "category_ids": [
@@ -4354,18 +4374,19 @@
         "spike"
       ],
       "scale": [
-        1.3,
-        1.3,
-        1.3
+        1.25,
+        1.25,
+        1.25
       ],
       "location_offset": [
         0,
         0,
-        8
+        2
       ],
       "float_and_spin": false,
       "emit_light": false,
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural"
     },
     {
       "id": "abfp_boots",
@@ -4469,16 +4490,16 @@
         "tiara"
       ],
       "scale": [
-        1.35,
-        1.35,
-        1.35
+        1.2,
+        1.2,
+        1.2
       ],
       "location_offset": [
         0,
         0,
-        8
+        2
       ],
-      "float_and_spin": true,
+      "float_and_spin": false,
       "emit_light": true,
       "light_color": [
         1.0,
@@ -4488,9 +4509,8 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_shield",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx/shield_round.fbx",
-      "dest": "items/shield_round.fbx",
+      "id": "abfp_shield",
+      "dest": "items/abfp_shield.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Shield",
       "category_ids": [
@@ -4503,18 +4523,19 @@
         "aegis"
       ],
       "scale": [
-        1.3,
-        1.3,
-        1.3
+        1.2,
+        1.2,
+        1.2
       ],
       "location_offset": [
         0,
         0,
-        12
+        2
       ],
       "float_and_spin": false,
       "emit_light": false,
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural"
     },
     {
       "id": "abfp_cloak",
@@ -4653,28 +4674,34 @@
         "torque"
       ],
       "scale": [
-        1.45,
-        1.45,
-        1.45
+        1.35,
+        1.35,
+        1.35
       ],
       "location_offset": [
         0,
         0,
-        22
+        2
       ],
       "rotation_offset": [
-        25,
+        0,
         0,
         0
       ],
-      "float_and_spin": true,
+      "float_and_spin": false,
       "emit_light": true,
       "light_color": [
         0.3,
         0.95,
         0.55
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.5,
+        0.75,
+        0.75,
+        1.0
+      ]
     },
     {
       "id": "abfp_ring",
@@ -4689,23 +4716,29 @@
         "ring"
       ],
       "scale": [
-        1.55,
-        1.55,
-        1.55
+        1.35,
+        1.35,
+        1.35
       ],
       "location_offset": [
         0,
         0,
-        22
+        2
       ],
-      "float_and_spin": true,
+      "float_and_spin": false,
       "emit_light": true,
       "light_color": [
         1.0,
         0.85,
         0.32
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.25,
+        0.75,
+        0.5,
+        1.0
+      ]
     },
     {
       "id": "abfp_wand",
@@ -4720,28 +4753,34 @@
         "wand"
       ],
       "scale": [
-        1.45,
-        1.45,
-        1.45
+        1.25,
+        1.25,
+        1.25
       ],
       "location_offset": [
         0,
         0,
-        20
+        2
       ],
       "rotation_offset": [
         0,
         0,
-        12
+        0
       ],
-      "float_and_spin": true,
+      "float_and_spin": false,
       "emit_light": true,
       "light_color": [
         0.35,
         0.82,
         1.0
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.25,
+        0.75,
+        0.5,
+        1.0
+      ]
     },
     {
       "id": "abfp_rod",
@@ -4756,28 +4795,34 @@
         "rod"
       ],
       "scale": [
-        1.25,
-        1.25,
-        1.25
+        1.15,
+        1.15,
+        1.15
       ],
       "location_offset": [
         0,
         0,
-        22
+        2
       ],
       "rotation_offset": [
         0,
         0,
-        15
+        0
       ],
-      "float_and_spin": true,
+      "float_and_spin": false,
       "emit_light": true,
       "light_color": [
         0.42,
         0.8,
         1.0
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.25,
+        0.75,
+        0.5,
+        1.0
+      ]
     },
     {
       "id": "abfp_scroll",
@@ -4792,17 +4837,17 @@
         "scroll"
       ],
       "scale": [
-        1.35,
-        1.35,
-        1.35
+        1.05,
+        1.05,
+        1.05
       ],
       "location_offset": [
         0,
         0,
-        14
+        2
       ],
-      "float_and_spin": true,
-      "emit_light": true,
+      "float_and_spin": false,
+      "emit_light": false,
       "light_color": [
         0.55,
         0.78,
@@ -4825,23 +4870,29 @@
         "draught"
       ],
       "scale": [
-        1.45,
-        1.45,
-        1.45
+        1.22,
+        1.22,
+        1.22
       ],
       "location_offset": [
         0,
         0,
-        10
+        2
       ],
-      "float_and_spin": true,
+      "float_and_spin": false,
       "emit_light": true,
       "light_color": [
         0.22,
         0.85,
         0.45
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.5,
+        0.75,
+        0.75,
+        1.0
+      ]
     },
     {
       "id": "abfp_flask",
@@ -4894,7 +4945,13 @@
       ],
       "float_and_spin": false,
       "emit_light": false,
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.25,
+        0.5,
+        0.5,
+        0.75
+      ]
     },
     {
       "id": "abfp_food_ration",
@@ -4954,28 +5011,34 @@
         "handbook"
       ],
       "scale": [
-        1.5,
-        1.5,
-        1.5
+        1.25,
+        1.25,
+        1.25
       ],
       "location_offset": [
         0,
         0,
-        12
+        2
       ],
       "rotation_offset": [
-        14,
+        0,
         0,
         0
       ],
-      "float_and_spin": true,
+      "float_and_spin": false,
       "emit_light": true,
       "light_color": [
         0.45,
         0.72,
         1.0
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.0,
+        0.5,
+        0.25,
+        0.75
+      ]
     },
     {
       "id": "abfp_chest",
@@ -5010,9 +5073,8 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "kk_gold_coins",
-      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/coin_stack_large.gltf.glb",
-      "dest": "items/coin_stack_large.glb",
+      "id": "abfp_gold_coins",
+      "dest": "items/abfp_gold_coins.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Gold",
       "category_ids": [
@@ -5034,14 +5096,14 @@
         "adamantite"
       ],
       "scale": [
-        1.6,
-        1.6,
-        1.6
+        1.45,
+        1.45,
+        1.45
       ],
       "location_offset": [
         0,
         0,
-        4
+        2
       ],
       "float_and_spin": false,
       "emit_light": true,
@@ -5050,7 +5112,8 @@
         0.82,
         0.25
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "source": "procedural"
     }
   ],
   "support_textures": [

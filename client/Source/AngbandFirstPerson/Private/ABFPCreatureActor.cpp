@@ -83,6 +83,7 @@ AABFPCreatureActor::AABFPCreatureActor()
         ContactShadowComp->SetRelativeScale3D(FVector(BaseShadowScale, BaseShadowScale, 1.0f));
     }
     AnimPhaseOffset = FMath::FRandRange(0.0f, 6.283185f);
+    DeathRollSign = (FMath::FRand() >= 0.5f) ? 1.0f : -1.0f;
 }
 
 void AABFPCreatureActor::EnsureHealthBar()
@@ -238,9 +239,13 @@ void AABFPCreatureActor::RefreshContactShadowSize()
     if (!ContactShadowComp) return;
     float FootprintDiameter = 120.0f;
     float MeshTopZ = 185.0f;
+    bHasCachedLocalBounds = false;
     if (bUsingSkeletalVisual && SkeletalMeshComp && SkeletalMeshComp->GetSkeletalMeshAsset())
     {
         const FBoxSphereBounds Bounds = SkeletalMeshComp->GetSkeletalMeshAsset()->GetBounds();
+        CachedLocalBoundsMin = Bounds.Origin - Bounds.BoxExtent;
+        CachedLocalBoundsMax = Bounds.Origin + Bounds.BoxExtent;
+        bHasCachedLocalBounds = true;
         const float SpanX = Bounds.BoxExtent.X * 2.0f * FMath::Abs(BaseSkeletalScale.X);
         const float SpanY = Bounds.BoxExtent.Y * 2.0f * FMath::Abs(BaseSkeletalScale.Y);
         FootprintDiameter = FMath::Max(SpanX, SpanY);
@@ -249,6 +254,9 @@ void AABFPCreatureActor::RefreshContactShadowSize()
     else if (bUsingCustomVisual && CustomStaticMeshComp && CustomStaticMeshComp->GetStaticMesh())
     {
         const FBoxSphereBounds Bounds = CustomStaticMeshComp->GetStaticMesh()->GetBounds();
+        CachedLocalBoundsMin = Bounds.Origin - Bounds.BoxExtent;
+        CachedLocalBoundsMax = Bounds.Origin + Bounds.BoxExtent;
+        bHasCachedLocalBounds = true;
         const float SpanX = Bounds.BoxExtent.X * 2.0f * FMath::Abs(BaseCustomScale.X);
         const float SpanY = Bounds.BoxExtent.Y * 2.0f * FMath::Abs(BaseCustomScale.Y);
         FootprintDiameter = FMath::Max(SpanX, SpanY);
@@ -270,6 +278,107 @@ void AABFPCreatureActor::RefreshContactShadowSize()
         BaseShadowScale *= 0.84f;
     }
     ContactShadowComp->SetRelativeScale3D(FVector(BaseShadowScale, BaseShadowScale, 1.0f));
+}
+
+float AABFPCreatureActor::ComputeFloorSafeLiftZ(
+    const FRotator& ComposedRot,
+    const FVector& AppliedScale,
+    const FVector& BaseLocOffset,
+    float MinClearanceZ) const
+{
+    const FVector BoxMin = bHasCachedLocalBounds ? CachedLocalBoundsMin : FVector(-35.0f, -35.0f, 0.0f);
+    const FVector BoxMax = bHasCachedLocalBounds ? CachedLocalBoundsMax : FVector(35.0f, 35.0f, 165.0f);
+    const FQuat RotQ = ComposedRot.Quaternion();
+    float MinCornerZ = TNumericLimits<float>::Max();
+    for (int32 CornerIdx = 0; CornerIdx < 8; ++CornerIdx)
+    {
+        const FVector LocalCorner(
+            (CornerIdx & 1) ? BoxMax.X : BoxMin.X,
+            (CornerIdx & 2) ? BoxMax.Y : BoxMin.Y,
+            (CornerIdx & 4) ? BoxMax.Z : BoxMin.Z);
+        const FVector RotatedCorner = RotQ.RotateVector(LocalCorner * AppliedScale);
+        const float CornerZ = BaseLocOffset.Z + RotatedCorner.Z;
+        MinCornerZ = FMath::Min(MinCornerZ, CornerZ);
+    }
+    return FMath::Max(0.0f, MinClearanceZ - MinCornerZ);
+}
+
+void AABFPCreatureActor::PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds)
+{
+    if (!bUsingSkeletalVisual || bUsingAnimBlueprint || !SkeletalMeshComp || !Clip) return;
+    SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+    SkeletalMeshComp->GlobalAnimRateScale = 1.0f;
+    SkeletalMeshComp->PlayAnimation(Clip, false);
+    ActiveSkelAnimState = NewState;
+    const float ClipLen = Clip->GetPlayLength();
+    OneShotAnimRemaining = FMath::Max(MinHoldSeconds, (ClipLen > 0.08f) ? ClipLen : MinHoldSeconds);
+}
+
+void AABFPCreatureActor::UpdateSkeletalAnimationState(float DeltaSeconds)
+{
+    if (!bUsingSkeletalVisual || bUsingAnimBlueprint || !SkeletalMeshComp || bDying) return;
+
+    if (bInterpolating)
+    {
+        WalkGraceSeconds = 0.18f;
+    }
+    else if (WalkGraceSeconds > 0.0f)
+    {
+        WalkGraceSeconds = FMath::Max(0.0f, WalkGraceSeconds - DeltaSeconds);
+    }
+
+    if (OneShotAnimRemaining > 0.0f)
+    {
+        OneShotAnimRemaining = FMath::Max(0.0f, OneShotAnimRemaining - DeltaSeconds);
+        if (OneShotAnimRemaining > 0.0f)
+        {
+            return;
+        }
+        ActiveSkelAnimState = 0;
+    }
+
+    const bool bWantWalk = (bInterpolating || WalkGraceSeconds > 0.0f) && (ActiveWalkAnim != nullptr);
+    if (bWantWalk)
+    {
+        if (ActiveSkelAnimState != 2)
+        {
+            SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+            SkeletalMeshComp->GlobalAnimRateScale = 1.22f;
+            SkeletalMeshComp->PlayAnimation(ActiveWalkAnim, true);
+            ActiveSkelAnimState = 2;
+        }
+        return;
+    }
+
+    if (ActiveIdleAnim)
+    {
+        if (ActiveSkelAnimState != 1)
+        {
+            SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+            SkeletalMeshComp->GlobalAnimRateScale = bStatusAsleep ? 0.35f : 1.0f;
+            SkeletalMeshComp->PlayAnimation(ActiveIdleAnim, true);
+            ActiveSkelAnimState = 1;
+        }
+        else
+        {
+            SkeletalMeshComp->GlobalAnimRateScale = bStatusAsleep ? 0.35f : 1.0f;
+        }
+    }
+    else if (ActiveWalkAnim)
+    {
+        /* Rigged species that only ship locomotion clips (e.g. zombie/werewolf/yeti/golem) shamble gently at rest. */
+        if (ActiveSkelAnimState != 1)
+        {
+            SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+            SkeletalMeshComp->GlobalAnimRateScale = bStatusAsleep ? 0.08f : 0.26f;
+            SkeletalMeshComp->PlayAnimation(ActiveWalkAnim, true);
+            ActiveSkelAnimState = 1;
+        }
+        else
+        {
+            SkeletalMeshComp->GlobalAnimRateScale = bStatusAsleep ? 0.08f : 0.26f;
+        }
+    }
 }
 
 void AABFPCreatureActor::SetIdleAnimationActive(bool bActive)
@@ -424,17 +533,28 @@ void AABFPCreatureActor::RefreshTickState()
     const bool bNeedIdleCustom = bUsingCustomVisual && (bIdleAnimActive || bHasStatusVisual) &&
         (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss ||
          bHasStatusVisual || AccessoryKind != 0);
+    const bool bHasMotionSettle = (MoveStrideBlend > 0.005f) || (FMath::Abs(SmoothedTurnBank) > 0.05f) ||
+        (WalkGraceSeconds > 0.0f) || (OneShotAnimRemaining > 0.0f);
     const bool bNeedTick = !bUsingCustomVisual || bNeedIdleCustom || bInterpolating || bTurning || bDying ||
-        DamageFlashSeconds > 0.0f || AttackLungeSeconds > 0.0f || bHealthBarVisible;
+        bHasMotionSettle || DamageFlashSeconds > 0.0f || AttackLungeSeconds > 0.0f || bHealthBarVisible;
     SetActorTickEnabled(bNeedTick);
 }
 
 void AABFPCreatureActor::ApplyVisualEntry(const FABFPCreatureVisualEntry* Entry)
 {
+    ActiveIdleAnim = nullptr;
+    ActiveWalkAnim = nullptr;
+    ActiveAttackAnim = nullptr;
+    ActiveHitAnim = nullptr;
+    ActiveDeathAnim = nullptr;
     ActiveHitMontage = nullptr;
     ActiveDeathMontage = nullptr;
     ActiveHitSound = nullptr;
     ActiveDeathSound = nullptr;
+    bUsingAnimBlueprint = false;
+    ActiveSkelAnimState = 0;
+    OneShotAnimRemaining = 0.0f;
+    WalkGraceSeconds = 0.0f;
     VariantDynamicMaterials.Reset();
     AppliedVariantId = INDEX_NONE;
     AppliedVariantName.Reset();
@@ -450,6 +570,11 @@ void AABFPCreatureActor::ApplyVisualEntry(const FABFPCreatureVisualEntry* Entry)
         return;
     }
 
+    ActiveIdleAnim = Entry->IdleAnim;
+    ActiveWalkAnim = Entry->WalkAnim;
+    ActiveAttackAnim = Entry->AttackAnim;
+    ActiveHitAnim = Entry->HitAnim;
+    ActiveDeathAnim = Entry->DeathAnim;
     ActiveHitMontage = Entry->HitMontage;
     ActiveDeathMontage = Entry->DeathMontage;
     ActiveHitSound = Entry->HitSound;
@@ -479,13 +604,23 @@ void AABFPCreatureActor::ApplyVisualEntry(const FABFPCreatureVisualEntry* Entry)
         }
         if (Entry->AnimClass)
         {
+            bUsingAnimBlueprint = true;
             SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationBlueprint);
             SkeletalMeshComp->SetAnimInstanceClass(Entry->AnimClass.Get());
         }
-        else if (Entry->IdleAnim)
+        else if (ActiveIdleAnim)
         {
             SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-            SkeletalMeshComp->PlayAnimation(Entry->IdleAnim, true);
+            SkeletalMeshComp->GlobalAnimRateScale = 1.0f;
+            SkeletalMeshComp->PlayAnimation(ActiveIdleAnim, true);
+            ActiveSkelAnimState = 1;
+        }
+        else if (ActiveWalkAnim)
+        {
+            SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+            SkeletalMeshComp->GlobalAnimRateScale = 0.26f;
+            SkeletalMeshComp->PlayAnimation(ActiveWalkAnim, true);
+            ActiveSkelAnimState = 1;
         }
         SkeletalMeshComp->SetVisibility(true);
         RefreshContactShadowSize();
@@ -907,6 +1042,37 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         Lower.Contains(TEXT("angel")) || Lower.Contains(TEXT("seraph")) ||
         Lower.Contains(TEXT("gargoyle")) || Lower.Contains(TEXT("fairy")) ||
         Lower.Contains(TEXT("pixie"));
+    const bool bFlipBellyUp = Lower.Contains(TEXT("spider")) || Lower.Contains(TEXT("beetle")) ||
+        Lower.Contains(TEXT("scorpion")) || Lower.Contains(TEXT("ant")) ||
+        Lower.Contains(TEXT("centipede")) || Lower.Contains(TEXT("louse")) ||
+        Lower.Contains(TEXT("tick")) || Lower.Contains(TEXT("flea")) ||
+        Lower.Contains(TEXT("crab")) || Lower.Contains(TEXT("eye")) ||
+        Lower.Contains(TEXT("beholder")) || Lower.Contains(TEXT("bat")) ||
+        Lower.Contains(TEXT("wasp")) || Lower.Contains(TEXT("hornet")) ||
+        Lower.Contains(TEXT("bee")) || Lower.Contains(TEXT("fly")) ||
+        Lower.Contains(TEXT("flies")) || Lower.Contains(TEXT("moth")) ||
+        Lower.Contains(TEXT("slime")) || Lower.Contains(TEXT("jelly")) ||
+        Lower.Contains(TEXT("ooze")) || Lower.Contains(TEXT("cube")) ||
+        Lower.Contains(TEXT("mold")) || Lower.Contains(TEXT("mushroom"));
+    const bool bSideRollBeast = Lower.Contains(TEXT("wolf")) || Lower.Contains(TEXT("hound")) ||
+        Lower.Contains(TEXT("dog")) || Lower.Contains(TEXT("jackal")) ||
+        Lower.Contains(TEXT("fox")) || Lower.Contains(TEXT("cat")) ||
+        Lower.Contains(TEXT("tiger")) || Lower.Contains(TEXT("lion")) ||
+        Lower.Contains(TEXT("panther")) || Lower.Contains(TEXT("bear")) ||
+        Lower.Contains(TEXT("rat")) || Lower.Contains(TEXT("mouse")) ||
+        Lower.Contains(TEXT("rodent")) || Lower.Contains(TEXT("boar")) ||
+        Lower.Contains(TEXT("bull")) || Lower.Contains(TEXT("auroch")) ||
+        Lower.Contains(TEXT("dragon")) || Lower.Contains(TEXT("drake")) ||
+        Lower.Contains(TEXT("wyrm")) || Lower.Contains(TEXT("wyvern")) ||
+        Lower.Contains(TEXT("hydra")) || Lower.Contains(TEXT("snake")) ||
+        Lower.Contains(TEXT("cobra")) || Lower.Contains(TEXT("viper")) ||
+        Lower.Contains(TEXT("worm")) || Lower.Contains(TEXT("lizard")) ||
+        Lower.Contains(TEXT("salamander")) || Lower.Contains(TEXT("reptile")) ||
+        Lower.Contains(TEXT("frog")) || Lower.Contains(TEXT("toad")) ||
+        Lower.Contains(TEXT("griffin")) || Lower.Contains(TEXT("griffon")) ||
+        Lower.Contains(TEXT("hippogriff")) || Lower.Contains(TEXT("bird")) ||
+        Lower.Contains(TEXT("eagle")) || Lower.Contains(TEXT("raven"));
+    DeathFallStyle = bFlipBellyUp ? 2 : (bSideRollBeast ? 1 : 0);
     RefreshContactShadowSize();
     RefreshTickState();
 
@@ -973,14 +1139,23 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
 void AABFPCreatureActor::PlayHitReaction(int32 Damage)
 {
     if (bDying) return;
-    DamageFlashSeconds = 0.24f;
+    HitDuration = 0.28f;
+    DamageFlashSeconds = HitDuration;
+    HitRecoilSign = -HitRecoilSign;
     RefreshTickState();
 
-    if (bUsingSkeletalVisual && SkeletalMeshComp && ActiveHitMontage)
+    if (bUsingSkeletalVisual && SkeletalMeshComp)
     {
-        if (UAnimInstance* AnimInst = SkeletalMeshComp->GetAnimInstance())
+        if (ActiveHitMontage)
         {
-            AnimInst->Montage_Play(ActiveHitMontage);
+            if (UAnimInstance* AnimInst = SkeletalMeshComp->GetAnimInstance())
+            {
+                AnimInst->Montage_Play(ActiveHitMontage);
+            }
+        }
+        else if (ActiveHitAnim)
+        {
+            PlaySkeletalOneShot(ActiveHitAnim, 4, 0.28f);
         }
     }
     if (ActiveHitSound)
@@ -993,7 +1168,12 @@ void AABFPCreatureActor::PlayHitReaction(int32 Damage)
 void AABFPCreatureActor::PlayAttackReaction()
 {
     if (bDying) return;
-    AttackLungeSeconds = 0.28f;
+    AttackDuration = 0.36f;
+    AttackLungeSeconds = AttackDuration;
+    if (bUsingSkeletalVisual && SkeletalMeshComp && ActiveAttackAnim)
+    {
+        PlaySkeletalOneShot(ActiveAttackAnim, 3, 0.36f);
+    }
     RefreshTickState();
 }
 
@@ -1001,31 +1181,63 @@ void AABFPCreatureActor::PlayDeathReaction()
 {
     if (bDying) return;
     bDying = true;
-    if (ContactShadowComp) ContactShadowComp->SetVisibility(false);
+    bDeathUsesSkeletalClip = false;
+    DeathStartOffset = LastMotionOffset;
+    DeathStartRotDelta = LastMotionRotDelta;
     if (AccessoryRoot) AccessoryRoot->SetVisibility(false, true);
     UpdateHealthBar();
-    RefreshTickState();
     DeathSeconds = 0.0f;
-    DeathDuration = 0.72f;
+    DeathDuration = 1.48f;
     if (bInterpolating)
     {
         bInterpolating = false;
         OnCreatureMovementChanged(false);
     }
     bTurning = false;
+    WalkGraceSeconds = 0.0f;
+    OneShotAnimRemaining = 0.0f;
+    MoveStrideBlend = 0.0f;
     SetActorEnableCollision(false);
 
-    if (bUsingSkeletalVisual && SkeletalMeshComp && ActiveDeathMontage)
+    /* Freeze living GPU vertex breathing so the fallen corpse lies completely still. */
+    for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
     {
-        if (UAnimInstance* AnimInst = SkeletalMeshComp->GetAnimInstance())
+        if (!DMI) continue;
+        DMI->SetScalarParameterValue(TEXT("AnimAmp"), 0.0f);
+        DMI->SetScalarParameterValue(TEXT("AnimWingAmp"), 0.0f);
+    }
+
+    if (bUsingSkeletalVisual && SkeletalMeshComp)
+    {
+        if (ActiveDeathMontage)
         {
-            const float PlayedDuration = AnimInst->Montage_Play(ActiveDeathMontage);
-            if (PlayedDuration > 0.1f)
+            if (UAnimInstance* AnimInst = SkeletalMeshComp->GetAnimInstance())
             {
-                DeathDuration = PlayedDuration;
+                const float PlayedDuration = AnimInst->Montage_Play(ActiveDeathMontage);
+                if (PlayedDuration > 0.1f)
+                {
+                    bDeathUsesSkeletalClip = true;
+                    DeathDuration = FMath::Max(PlayedDuration + 0.45f, 1.35f);
+                }
             }
         }
+        else if (!bUsingAnimBlueprint && ActiveDeathAnim)
+        {
+            SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+            SkeletalMeshComp->GlobalAnimRateScale = 1.0f;
+            SkeletalMeshComp->PlayAnimation(ActiveDeathAnim, false);
+            ActiveSkelAnimState = 5;
+            bDeathUsesSkeletalClip = true;
+            const float ClipLen = ActiveDeathAnim->GetPlayLength();
+            DeathDuration = FMath::Max(((ClipLen > 0.12f) ? ClipLen : 0.90f) + 0.45f, 1.35f);
+        }
     }
+
+    if (ContactShadowComp)
+    {
+        ContactShadowComp->SetVisibility(bHasContactShadowMat && bUsingCustomVisual);
+    }
+    RefreshTickState();
     if (ActiveDeathSound)
     {
         UGameplayStatics::PlaySoundAtLocation(this, ActiveDeathSound, GetActorLocation());
@@ -1041,6 +1253,10 @@ void AABFPCreatureActor::SetTargetLocation(const FVector& Location,
     const bool bWasMoving = bInterpolating;
     bInterpolating = FVector::DistSquared(GetActorLocation(), TargetLocation) > 4.0f;
     bTurning = FMath::Abs(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, TargetRotation.Yaw)) > 0.75f;
+    if (bInterpolating)
+    {
+        WalkGraceSeconds = 0.18f;
+    }
     if (!bInterpolating && !bTurning)
     {
         SetActorRotation(TargetRotation);
@@ -1058,18 +1274,144 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
     if (bDying)
     {
         DeathSeconds += DeltaSeconds;
-        if (!bUsingSkeletalVisual || !ActiveDeathMontage)
+        const float Alpha = FMath::Clamp(DeathSeconds / FMath::Max(0.1f, DeathDuration), 0.0f, 1.0f);
+
+        if (bUsingCustomVisual)
         {
-            const float Alpha = FMath::Clamp(DeathSeconds / DeathDuration, 0.0f, 1.0f);
-            const float RemainingScale = 1.0f - Alpha * 0.78f;
+            UMeshComponent* ActiveMesh = bUsingSkeletalVisual
+                ? static_cast<UMeshComponent*>(SkeletalMeshComp.Get())
+                : static_cast<UMeshComponent*>(CustomStaticMeshComp.Get());
+            const FVector BaseLoc = bUsingSkeletalVisual ? BaseSkeletalLocation : BaseCustomLocation;
+            const FRotator BaseRot = bUsingSkeletalVisual ? BaseSkeletalRotation : BaseCustomRotation;
+            const FVector BaseScale = (bUsingSkeletalVisual ? BaseSkeletalScale : BaseCustomScale) * VariantScaleMul;
+
+            if (bDeathUsesSkeletalClip)
+            {
+                /* Hold the skeletal death pose cleanly on the stones, then gently dissolve at the tail end. */
+                const float FadeT = FMath::Clamp((Alpha - 0.84f) / 0.16f, 0.0f, 1.0f);
+                const float CorpseScale = FMath::Lerp(1.0f, 0.04f, FadeT * FadeT);
+                if (ActiveMesh)
+                {
+                    const FVector AppliedScale = BaseScale * CorpseScale;
+                    const float SafeZ = ComputeFloorSafeLiftZ(BaseRot, AppliedScale, BaseLoc, 1.5f);
+                    ActiveMesh->SetRelativeScale3D(AppliedScale);
+                    ActiveMesh->SetRelativeLocation(FVector(BaseLoc.X, BaseLoc.Y, BaseLoc.Z + SafeZ));
+                }
+                if (ContactShadowComp && bHasContactShadowMat)
+                {
+                    const float ShScale = BaseShadowScale * (1.0f + FMath::Min(Alpha * 1.4f, 0.30f)) * CorpseScale;
+                    ContactShadowComp->SetRelativeScale3D(FVector(ShScale, ShScale, 1.0f));
+                }
+            }
+            else if (ActiveMesh)
+            {
+                /* 4-phase floor-safe physical topple/flip:
+                   0.00..0.48 gravity-accelerated flip onto back/side/belly-up,
+                   0.48..0.64 crisp floor-impact bounce & settle,
+                   0.64..0.84 dramatic fallen rest beat ON TOP of the floor,
+                   0.84..1.00 floor-anchored dissolve (always clamped strictly >= floor Z). */
+                const float FallT = FMath::Clamp(Alpha / 0.48f, 0.0f, 1.0f);
+                const float FallEase = FMath::Pow(FallT, 2.05f);
+
+                float BounceZ = 0.0f;
+                float BounceRock = 0.0f;
+                if (Alpha > 0.48f && Alpha < 0.65f)
+                {
+                    const float BounceT = (Alpha - 0.48f) / 0.17f;
+                    const float Env = FMath::Sin(BounceT * PI) * (1.0f - BounceT * 0.42f);
+                    BounceZ = Env * 8.5f;
+                    BounceRock = Env * 6.5f;
+                }
+
+                const float FadeT = FMath::Clamp((Alpha - 0.84f) / 0.16f, 0.0f, 1.0f);
+                const float CorpseScale = FMath::Lerp(1.0f, 0.03f, FadeT * FadeT);
+                const FVector AppliedScale = BaseScale * CorpseScale;
+
+                FRotator TargetFallRot = FRotator::ZeroRotator;
+                if (DeathFallStyle == 2)
+                {
+                    /* Spiders, insects, eyes, bats, slimes: dramatic flip over onto back/shell. */
+                    TargetFallRot = FRotator(14.0f, DeathRollSign * 22.0f, DeathRollSign * (152.0f - BounceRock));
+                }
+                else if (DeathFallStyle == 1)
+                {
+                    /* Quadrupeds, hounds, beasts, dragons, serpents: roll cleanly onto side. */
+                    TargetFallRot = FRotator(8.0f, DeathRollSign * 12.0f, DeathRollSign * (88.0f - BounceRock));
+                }
+                else
+                {
+                    /* Humanoids, undead, demons, orcs, brutes: stagger back and topple onto back. */
+                    TargetFallRot = FRotator(88.0f - BounceRock, DeathRollSign * 14.0f, DeathRollSign * 10.0f);
+                }
+
+                const FRotator CurrentFallDelta(
+                    FMath::Lerp(DeathStartRotDelta.Pitch, TargetFallRot.Pitch, FallEase),
+                    FMath::Lerp(DeathStartRotDelta.Yaw, TargetFallRot.Yaw, FallEase),
+                    FMath::Lerp(DeathStartRotDelta.Roll, TargetFallRot.Roll, FallEase));
+                const FRotator ComposedRot = (CurrentFallDelta.Quaternion() * BaseRot.Quaternion()).Rotator();
+
+                const float KnockFrac = FMath::Sqrt(FallT);
+                const float KnockX = FMath::Lerp(DeathStartOffset.X, -30.0f, KnockFrac);
+                const float KnockY = FMath::Lerp(DeathStartOffset.Y, DeathRollSign * 9.0f, KnockFrac);
+
+                /* Floating/winged creatures drop cleanly from hover altitude onto the flagstones. */
+                const float StartRelZ = BaseLoc.Z + DeathStartOffset.Z;
+                const float GroundedBaseZ = (bFloatingSpecies || BaseLoc.Z > 18.0f) ? 0.0f : BaseLoc.Z;
+                const float CurrentBaseZ = FMath::Lerp(StartRelZ, GroundedBaseZ, FallEase);
+
+                /* Mathematical 8-corner AABB floor clamp: guarantees ZERO penetration into the floor! */
+                const float FloorLiftZ = ComputeFloorSafeLiftZ(
+                    ComposedRot, AppliedScale, FVector(0.0f, 0.0f, CurrentBaseZ), 2.0f);
+
+                ActiveMesh->SetRelativeScale3D(AppliedScale);
+                ActiveMesh->SetRelativeRotation(ComposedRot);
+                ActiveMesh->SetRelativeLocation(FVector(
+                    BaseLoc.X + KnockX,
+                    BaseLoc.Y + KnockY,
+                    CurrentBaseZ + FloorLiftZ + BounceZ));
+
+                if (ContactShadowComp && bHasContactShadowMat)
+                {
+                    const float ElongX = BaseShadowScale * (1.0f + FallEase * ((DeathFallStyle == 0) ? 0.42f : 0.22f)) * CorpseScale;
+                    const float ElongY = BaseShadowScale * (1.0f + FallEase * ((DeathFallStyle != 0) ? 0.42f : 0.18f)) * CorpseScale;
+                    ContactShadowComp->SetRelativeLocation(FVector(KnockX * 0.55f, KnockY * 0.55f, 1.5f));
+                    ContactShadowComp->SetRelativeScale3D(FVector(ElongX, ElongY, 1.0f));
+                }
+            }
+
+            if (VariantDynamicMaterials.Num() > 0)
+            {
+                const float FlashOut = FMath::Max(0.0f, 1.0f - Alpha * 4.5f);
+                const FLinearColor DeathRim = (FlashOut > 0.01f)
+                    ? FLinearColor(1.0f, 0.18f, 0.08f, 1.0f)
+                    : FLinearColor(0.04f, 0.03f, 0.03f, 1.0f);
+                const float DeathRimStr = (FlashOut > 0.01f) ? (1.45f * FlashOut) : 0.0f;
+                for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
+                {
+                    if (!DMI) continue;
+                    DMI->SetVectorParameterValue(TEXT("RimColor"), DeathRim);
+                    DMI->SetScalarParameterValue(TEXT("RimStrength"), DeathRimStr);
+                }
+            }
+        }
+        else
+        {
+            const float FallT = FMath::Clamp(Alpha / 0.55f, 0.0f, 1.0f);
+            const float FallEase = FallT * FallT;
+            const float FadeT = FMath::Clamp((Alpha - 0.80f) / 0.20f, 0.0f, 1.0f);
+            const float RemainingScale = FMath::Lerp(1.0f, 0.05f, FadeT * FadeT);
             SetActorScale3D(FVector(RemainingScale, RemainingScale, RemainingScale));
-            AddActorLocalRotation(FRotator(0.0f, 0.0f, 190.0f * DeltaSeconds));
-            if (!bUsingCustomVisual && CreatureMaterial)
+            if (SceneRoot)
+            {
+                SceneRoot->SetRelativeRotation(FRotator(86.0f * FallEase, 0.0f, 0.0f));
+            }
+            if (CreatureMaterial)
             {
                 CreatureMaterial->SetVectorParameterValue(TEXT("Color"),
                     FLinearColor::LerpUsingHSV(BaseColor, FLinearColor(0.015f, 0.012f, 0.01f), Alpha));
             }
         }
+
         if (DeathSeconds >= DeathDuration) Destroy();
         return;
     }
@@ -1078,13 +1420,19 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
     DamageFlashSeconds = FMath::Max(0.0f, DamageFlashSeconds - DeltaSeconds);
     AttackLungeSeconds = FMath::Max(0.0f, AttackLungeSeconds - DeltaSeconds);
 
+    const FVector PrevActorLoc = GetActorLocation();
+    const float PrevActorYaw = GetActorRotation().Yaw;
+    float FrameDistMoved = 0.0f;
+    float FrameYawDelta = 0.0f;
+
     if (bInterpolating || bTurning)
     {
         bool bStateChanged = false;
         if (bInterpolating)
         {
             const FVector CurrentLocation = FMath::VInterpTo(
-                GetActorLocation(), TargetLocation, DeltaSeconds, 8.0f);
+                PrevActorLoc, TargetLocation, DeltaSeconds, 9.5f);
+            FrameDistMoved = FVector::Dist2D(PrevActorLoc, CurrentLocation);
             SetActorLocation(CurrentLocation);
             if (FVector::DistSquared(CurrentLocation, TargetLocation) < 4.0f)
             {
@@ -1097,7 +1445,8 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
         if (bTurning || bInterpolating)
         {
             const FRotator CurrentRotation = FMath::RInterpTo(
-                GetActorRotation(), TargetRotation, DeltaSeconds, 10.0f);
+                GetActorRotation(), TargetRotation, DeltaSeconds, 11.5f);
+            FrameYawDelta = FMath::FindDeltaAngleDegrees(PrevActorYaw, CurrentRotation.Yaw);
             SetActorRotation(CurrentRotation);
             if (FMath::Abs(FMath::FindDeltaAngleDegrees(CurrentRotation.Yaw, TargetRotation.Yaw)) < 0.75f)
             {
@@ -1115,6 +1464,22 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
         }
     }
 
+    /* Velocity-driven stride envelope + turn banking for fluid step/turn transitions. */
+    const float TargetStrideBlend = (bInterpolating || WalkGraceSeconds > 0.04f) ? 1.0f : 0.0f;
+    MoveStrideBlend = FMath::FInterpTo(
+        MoveStrideBlend, TargetStrideBlend, DeltaSeconds, bInterpolating ? 14.0f : 7.5f);
+    if (MoveStrideBlend < 0.002f) MoveStrideBlend = 0.0f;
+    if (FrameDistMoved > 0.01f || bInterpolating)
+    {
+        StridePhase += FrameDistMoved * 0.025f + (bInterpolating ? DeltaSeconds * 3.2f : 0.0f);
+    }
+    const float SafeDt = FMath::Max(0.008f, DeltaSeconds);
+    const float RawTurnBank = FMath::Clamp((FrameYawDelta / SafeDt) * 0.055f, -12.0f, 12.0f);
+    SmoothedTurnBank = FMath::FInterpTo(SmoothedTurnBank, RawTurnBank, DeltaSeconds, 9.5f);
+    if (FMath::Abs(SmoothedTurnBank) < 0.02f && !bTurning) SmoothedTurnBank = 0.0f;
+
+    UpdateSkeletalAnimationState(DeltaSeconds);
+
     if (HealthBarRoot && HealthBarBg && HealthBarBg->IsVisible())
     {
         if (APlayerCameraManager* CamMgr = UGameplayStatics::GetPlayerCameraManager(this, 0))
@@ -1131,26 +1496,103 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
     if (bUsingCustomVisual)
     {
         const float Phase = Elapsed + AnimPhaseOffset;
-        const float HitAlpha = FMath::Sin(FMath::Clamp(DamageFlashSeconds / 0.24f, 0.0f, 1.0f) * PI);
-        const float LungeAlpha = FMath::Sin(FMath::Clamp(AttackLungeSeconds / 0.28f, 0.0f, 1.0f) * PI);
+        const float HitNorm = FMath::Clamp(1.0f - (DamageFlashSeconds / FMath::Max(0.05f, HitDuration)), 0.0f, 1.0f);
+        const float HitAlpha = (DamageFlashSeconds > 0.0f)
+            ? (FMath::Sin(HitNorm * PI) * (1.0f - HitNorm * 0.25f))
+            : 0.0f;
 
         FVector Offset = FVector::ZeroVector;
         FRotator RotDelta = FRotator::ZeroRotator;
         FVector ScaleMul = FVector::OneVector;
 
-        /* Visceral combat feedback on every custom mesh: lunge forward on attack, recoil backward on hit. */
-        if (LungeAlpha > 0.001f)
+        /* 3-phase weighted strike animation: Telegraph Coil -> Explosive Strike Lunge -> Guard Recovery. */
+        if (AttackLungeSeconds > 0.0f)
         {
-            Offset.X += LungeAlpha * 46.0f;
-            Offset.Z += LungeAlpha * 10.0f;
-            RotDelta.Pitch -= LungeAlpha * 11.0f;
+            const float AtkT = FMath::Clamp(1.0f - (AttackLungeSeconds / FMath::Max(0.05f, AttackDuration)), 0.0f, 1.0f);
+            const float SkelAttackScale = (bUsingSkeletalVisual && ActiveAttackAnim) ? 0.55f : 1.0f;
+            if (AtkT < 0.28f)
+            {
+                const float Coil = FMath::Sin((AtkT / 0.28f) * (PI * 0.5f));
+                Offset.X -= Coil * 16.0f * SkelAttackScale;
+                Offset.Z += Coil * 11.0f * SkelAttackScale;
+                RotDelta.Pitch += Coil * 14.5f * SkelAttackScale;
+                RotDelta.Yaw -= Coil * 9.0f * DeathRollSign * SkelAttackScale;
+                ScaleMul.Z *= (1.0f - Coil * 0.045f * SkelAttackScale);
+                ScaleMul.X *= (1.0f + Coil * 0.040f * SkelAttackScale);
+            }
+            else if (AtkT < 0.58f)
+            {
+                const float StrikeT = (AtkT - 0.28f) / 0.30f;
+                const float Snap = FMath::Sin(StrikeT * PI * 0.5f);
+                const float ForwardX = FMath::Lerp(-16.0f, 56.0f, Snap);
+                const float LiftZ = FMath::Lerp(11.0f, 5.0f, Snap);
+                const float PitchDeg = FMath::Lerp(14.5f, -17.0f, Snap);
+                const float YawDeg = FMath::Lerp(-9.0f, 13.0f, Snap) * DeathRollSign;
+                Offset.X += ForwardX * SkelAttackScale;
+                Offset.Z += LiftZ * SkelAttackScale;
+                RotDelta.Pitch += PitchDeg * SkelAttackScale;
+                RotDelta.Yaw += YawDeg * SkelAttackScale;
+                ScaleMul.X *= (1.0f + Snap * 0.065f * SkelAttackScale);
+                ScaleMul.Z *= (1.0f - Snap * 0.035f * SkelAttackScale);
+            }
+            else
+            {
+                const float RecT = (AtkT - 0.58f) / 0.42f;
+                const float SmoothRec = 1.0f - (RecT * RecT * (3.0f - 2.0f * RecT));
+                Offset.X += 56.0f * SmoothRec * SkelAttackScale;
+                Offset.Z += 5.0f * SmoothRec * SkelAttackScale;
+                RotDelta.Pitch -= 17.0f * SmoothRec * SkelAttackScale;
+                RotDelta.Yaw += 13.0f * DeathRollSign * SmoothRec * SkelAttackScale;
+                ScaleMul.X *= (1.0f + 0.065f * SmoothRec * SkelAttackScale);
+            }
         }
+
+        /* Crisp directional hit stagger recoil. */
         if (HitAlpha > 0.001f)
         {
-            Offset.X -= HitAlpha * 24.0f;
-            RotDelta.Pitch += HitAlpha * 12.0f;
-            const float Squash = 1.0f + HitAlpha * 0.075f;
-            ScaleMul = FVector(Squash, Squash, 1.0f / Squash);
+            Offset.X -= HitAlpha * 30.0f;
+            Offset.Y += HitAlpha * 7.5f * HitRecoilSign;
+            RotDelta.Pitch += HitAlpha * 17.5f;
+            RotDelta.Roll += HitAlpha * 11.5f * HitRecoilSign;
+            RotDelta.Yaw += HitAlpha * 10.0f * HitRecoilSign;
+            const float Squash = 1.0f + HitAlpha * 0.085f;
+            ScaleMul.X *= Squash;
+            ScaleMul.Y *= Squash;
+            ScaleMul.Z /= Squash;
+        }
+
+        /* Velocity-driven organic stride gait + turn banking (full articulation on static/merged,
+           subtle weight reinforcement on skeletal creatures). */
+        if (MoveStrideBlend > 0.002f || FMath::Abs(SmoothedTurnBank) > 0.05f)
+        {
+            const float GaitGain = (bUsingSkeletalVisual && ActiveWalkAnim) ? 0.34f : 1.0f;
+            RotDelta.Roll += SmoothedTurnBank * (bFloatingSpecies ? 1.15f : 0.65f);
+            RotDelta.Yaw += SmoothedTurnBank * 0.35f;
+
+            if (MoveStrideBlend > 0.002f)
+            {
+                if (bFloatingSpecies)
+                {
+                    /* Gliding swoop forward into motion. */
+                    RotDelta.Pitch -= MoveStrideBlend * 11.5f * GaitGain;
+                    Offset.Z += FMath::Sin(StridePhase * 1.4f) * 8.5f * MoveStrideBlend;
+                }
+                else
+                {
+                    /* Crisp bipedal/quadrupedal step arc: push-off lift, hip weight roll, torso counter-twist. */
+                    const float StepSin = FMath::Sin(StridePhase);
+                    const float StepCos = FMath::Cos(StridePhase);
+                    const float StepLift = FMath::Abs(StepSin) * 13.5f * MoveStrideBlend * GaitGain;
+                    Offset.Z += StepLift;
+                    RotDelta.Pitch -= MoveStrideBlend * 8.5f * GaitGain;
+                    RotDelta.Roll += StepSin * 7.2f * MoveStrideBlend * GaitGain;
+                    RotDelta.Yaw += StepCos * 5.8f * MoveStrideBlend * GaitGain;
+                    const float StrideStretch = (FMath::Abs(StepSin) - 0.5f) * 0.055f * MoveStrideBlend * GaitGain;
+                    ScaleMul.Z *= (1.0f + StrideStretch);
+                    ScaleMul.X *= (1.0f - StrideStretch * 0.45f);
+                    ScaleMul.Y *= (1.0f - StrideStretch * 0.45f);
+                }
+            }
         }
 
         /* Live monster status postures: asleep slouch, afraid tremble, confused dizzy sway, stunned stagger */
@@ -1173,25 +1615,25 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
                 const float Hover = FMath::Sin(Phase * 2.6f) * 11.0f;
                 Offset.Z += Hover;
                 RotDelta.Roll += FMath::Sin(Phase * 1.4f) * 4.5f;
-                if (ContactShadowComp && bHasContactShadowMat)
-                {
-                    const float ShadowPulse = BaseShadowScale * (1.0f - (Hover / 110.0f));
-                    ContactShadowComp->SetRelativeScale3D(FVector(ShadowPulse, ShadowPulse, 1.0f));
-                }
             }
             else if (!bUsingSkeletalVisual)
             {
-                /* Subtle organic breathing + menacing weight shift on static meshes (zero-stall, nearby only). */
+                /* Multi-harmonic organic breathing + watchful weight shift on static/merged meshes. */
+                const float IdleAtten = 1.0f - MoveStrideBlend * 0.75f;
                 const float Breath = FMath::Sin(Phase * 2.2f);
-                ScaleMul.Z *= (1.0f + Breath * 0.024f);
-                ScaleMul.X *= (1.0f - Breath * 0.010f);
-                ScaleMul.Y *= (1.0f - Breath * 0.010f);
-                RotDelta.Yaw += FMath::Sin(Phase * 0.95f) * 2.8f;
-                if (bInterpolating)
-                {
-                    Offset.Z += FMath::Abs(FMath::Sin(Phase * 11.0f)) * 9.0f;
-                }
+                ScaleMul.Z *= (1.0f + Breath * 0.026f * IdleAtten);
+                ScaleMul.X *= (1.0f - Breath * 0.011f * IdleAtten);
+                ScaleMul.Y *= (1.0f - Breath * 0.011f * IdleAtten);
+                RotDelta.Yaw += FMath::Sin(Phase * 0.95f) * 3.4f * IdleAtten;
+                RotDelta.Roll += FMath::Sin(Phase * 1.35f) * 1.8f * IdleAtten;
             }
+        }
+
+        if (ContactShadowComp && bHasContactShadowMat)
+        {
+            const float ShadowPulse = BaseShadowScale * FMath::Clamp(1.0f - (Offset.Z / 125.0f), 0.70f, 1.12f);
+            ContactShadowComp->SetRelativeLocation(FVector(Offset.X * 0.55f, Offset.Y * 0.55f, 1.5f));
+            ContactShadowComp->SetRelativeScale3D(FVector(ShadowPulse, ShadowPulse, 1.0f));
         }
 
         if (bStatusConfused)
@@ -1209,19 +1651,30 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             RotDelta.Roll += FMath::Sin(Phase * 18.0f) * 3.6f;
         }
 
+        LastMotionOffset = Offset;
+        LastMotionRotDelta = RotDelta;
+
         if (bUsingSkeletalVisual && SkeletalMeshComp)
         {
             const FRotator ComposedRot = (RotDelta.Quaternion() * BaseSkeletalRotation.Quaternion()).Rotator();
-            SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation + Offset);
+            const FVector AppliedScale = BaseSkeletalScale * VariantScaleMul * ScaleMul;
+            const float FloorSafety = (!bFloatingSpecies && (FMath::Abs(RotDelta.Pitch) > 3.0f || FMath::Abs(RotDelta.Roll) > 3.0f))
+                ? ComputeFloorSafeLiftZ(ComposedRot, AppliedScale, BaseSkeletalLocation + Offset, 0.5f)
+                : 0.0f;
+            SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation + Offset + FVector(0.0f, 0.0f, FloorSafety));
             SkeletalMeshComp->SetRelativeRotation(ComposedRot);
-            SkeletalMeshComp->SetRelativeScale3D(BaseSkeletalScale * VariantScaleMul * ScaleMul);
+            SkeletalMeshComp->SetRelativeScale3D(AppliedScale);
         }
         else if (CustomStaticMeshComp)
         {
             const FRotator ComposedRot = (RotDelta.Quaternion() * BaseCustomRotation.Quaternion()).Rotator();
-            CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation + Offset);
+            const FVector AppliedScale = BaseCustomScale * VariantScaleMul * ScaleMul;
+            const float FloorSafety = (!bFloatingSpecies && (FMath::Abs(RotDelta.Pitch) > 3.0f || FMath::Abs(RotDelta.Roll) > 3.0f))
+                ? ComputeFloorSafeLiftZ(ComposedRot, AppliedScale, BaseCustomLocation + Offset, 0.5f)
+                : 0.0f;
+            CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation + Offset + FVector(0.0f, 0.0f, FloorSafety));
             CustomStaticMeshComp->SetRelativeRotation(ComposedRot);
-            CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale * VariantScaleMul * ScaleMul);
+            CustomStaticMeshComp->SetRelativeScale3D(AppliedScale);
         }
 
         const bool bHasStatusVisual = bStatusAsleep || bStatusAfraid || bStatusConfused || bStatusStunned || bStatusHeld;
@@ -1324,7 +1777,9 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
         const bool bNeedIdleCustom = (bIdleAnimActive || bHasStatusVisual) &&
             (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss ||
              bHasStatusVisual || AccessoryKind != 0);
-        if (!bNeedIdleCustom && DamageFlashSeconds <= 0.0f && AttackLungeSeconds <= 0.0f &&
+        const bool bHasMotionSettle = (MoveStrideBlend > 0.005f) || (FMath::Abs(SmoothedTurnBank) > 0.05f) ||
+            (WalkGraceSeconds > 0.0f) || (OneShotAnimRemaining > 0.0f);
+        if (!bNeedIdleCustom && !bHasMotionSettle && DamageFlashSeconds <= 0.0f && AttackLungeSeconds <= 0.0f &&
             !bCustomRimDirty && !bInterpolating && !bTurning && !(HealthBarBg && HealthBarBg->IsVisible()))
         {
             SetActorTickEnabled(false);
