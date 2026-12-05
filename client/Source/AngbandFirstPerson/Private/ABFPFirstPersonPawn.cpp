@@ -373,6 +373,61 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
         }
     }
 
+    if (Dungeon)
+    {
+        EABFPWeaponImpactStyle ImpactStyle = EABFPWeaponImpactStyle::Slash;
+        const FString ActiveWeaponLower = EquippedWeapon
+            ? EquippedWeapon->Name.ToLower()
+            : (EquippedLauncher ? EquippedLauncher->Name.ToLower() : FString());
+
+        if (ActiveWeaponLower.Contains(TEXT("fire")) || ActiveWeaponLower.Contains(TEXT("flame")) ||
+            ActiveWeaponLower.Contains(TEXT("burning")) || ActiveWeaponLower.Contains(TEXT("hellfire")))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::FireBrand;
+        }
+        else if (ActiveWeaponLower.Contains(TEXT("frost")) || ActiveWeaponLower.Contains(TEXT("cold")) ||
+                 ActiveWeaponLower.Contains(TEXT("ice")) || ActiveWeaponLower.Contains(TEXT("freezing")))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::ColdBrand;
+        }
+        else if (ActiveWeaponLower.Contains(TEXT("shock")) || ActiveWeaponLower.Contains(TEXT("lightning")) ||
+                 ActiveWeaponLower.Contains(TEXT("elec")) || ActiveWeaponLower.Contains(TEXT("thunder")))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::ElecBrand;
+        }
+        else if (ActiveWeaponLower.Contains(TEXT("acid")) || ActiveWeaponLower.Contains(TEXT("venom")) ||
+                 ActiveWeaponLower.Contains(TEXT("poison")) || ActiveWeaponLower.Contains(TEXT("melting")))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::AcidPois;
+        }
+        else if (ActiveWeaponLower.Contains(TEXT("holy")) || ActiveWeaponLower.Contains(TEXT("blessed")) ||
+                 ActiveWeaponLower.Contains(TEXT("westernesse")) || ActiveWeaponLower.Contains(TEXT("gondolin")) ||
+                 ActiveWeaponLower.Contains(TEXT("slay evil")) || ActiveWeaponLower.Contains(TEXT("starlight")) ||
+                 ActiveWeaponLower.Contains(TEXT("light")))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::HolyArcane;
+        }
+        else if (WeaponKey == TEXT("AXE") || WeaponKey == TEXT("PICKAXE"))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::Cleave;
+        }
+        else if (WeaponKey == TEXT("MACE") || WeaponKey == TEXT("FLAIL") ||
+                 WeaponKey == TEXT("WHIP") || WeaponKey == TEXT("STAFF"))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::Crush;
+        }
+        else if (WeaponKey == TEXT("DAGGER") || WeaponKey == TEXT("SPEAR") ||
+                 WeaponKey == TEXT("BOW") || WeaponKey == TEXT("CROSSBOW") || WeaponKey == TEXT("SLING"))
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::Pierce;
+        }
+        else
+        {
+            ImpactStyle = EABFPWeaponImpactStyle::Slash;
+        }
+        Dungeon->SetPlayerWeaponImpactStyle(ImpactStyle);
+    }
+
     /* 2. Left-hand light source viewmodel & dynamic illumination */
     FString LightKey = TEXT("NONE");
     if (EquippedLight)
@@ -869,6 +924,38 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                 }
             }
 
+            if (!PendingEffectSpellName.IsEmpty() && Dungeon && !CurrentSnapshot.Birth.bActive && !bFirstState)
+            {
+                bool bAlreadyHadPlayerSpellEvent = false;
+                for (const FABFPEvent& Ev : CurrentSnapshot.Events)
+                {
+                    if (Ev.Type == EABFPEventType::Spell && Ev.SubjectId == 1)
+                    {
+                        bAlreadyHadPlayerSpellEvent = true;
+                        break;
+                    }
+                }
+                if (!bAlreadyHadPlayerSpellEvent)
+                {
+                    const FString SpLow = PendingEffectSpellName.ToLower();
+                    FLinearColor EffectCol(0.46f, 0.72f, 1.0f);
+                    if (SpLow.Contains(TEXT("heal")) || SpLow.Contains(TEXT("cure")) || SpLow.Contains(TEXT("restor")) || SpLow.Contains(TEXT("satisfy")))
+                        EffectCol = FLinearColor(0.28f, 0.96f, 0.56f);
+                    else if (SpLow.Contains(TEXT("light")) || SpLow.Contains(TEXT("bless")) || SpLow.Contains(TEXT("hero")) || SpLow.Contains(TEXT("holy")) || SpLow.Contains(TEXT("protection")))
+                        EffectCol = FLinearColor(1.00f, 0.88f, 0.34f);
+                    else if (SpLow.Contains(TEXT("fire")) || SpLow.Contains(TEXT("flame")) || SpLow.Contains(TEXT("heat")))
+                        EffectCol = FLinearColor(1.00f, 0.42f, 0.10f);
+                    else if (SpLow.Contains(TEXT("cold")) || SpLow.Contains(TEXT("frost")) || SpLow.Contains(TEXT("phase")) || SpLow.Contains(TEXT("teleport")) || SpLow.Contains(TEXT("detect")) || SpLow.Contains(TEXT("sense")))
+                        EffectCol = FLinearColor(0.32f, 0.88f, 1.00f);
+                    else if (SpLow.Contains(TEXT("resist")) || SpLow.Contains(TEXT("shield")) || SpLow.Contains(TEXT("haste")) || SpLow.Contains(TEXT("glyph")))
+                        EffectCol = FLinearColor(0.74f, 0.44f, 1.00f);
+
+                    PlayPlayerSpellCast();
+                    Dungeon->SpawnSpellEffectRing(TargetPawnLocation + FVector(0.0f, 0.0f, 6.0f), EffectCol, 0.38f, 2.55f, 0.60f, 6.2f);
+                }
+                PendingEffectSpellName.Reset();
+            }
+
             bAwaitingServerTurn = false;
             AwaitingTurnSeconds = 0.0f;
             bHaveAuthoritativeState = true;
@@ -970,45 +1057,226 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
     {
         const float Dur = FMath::Max(0.12f, AttackSwingDuration);
         const float SwingFrac = FMath::Clamp(AttackSwingSeconds / Dur, 0.0f, 1.0f);
-        const float SwingAlpha = FMath::Sin(SwingFrac * PI);
+        const float Progress = 1.0f - SwingFrac;
         const float Sway = FMath::Sin(LanternElapsed * 2.0f) * 0.85f;
         const float WalkBob = bInterpolatingMove ? FMath::Sin(StepBobElapsed * (bPlayerFast ? 15.0f : 12.0f)) * 1.8f : 0.0f;
 
         FVector Offset(44.0f, 22.0f, -22.0f + Sway + WalkBob);
         FRotator Rot = FRotator::ZeroRotator;
 
-        if (SwingAlpha > 0.001f)
+        if (SwingFrac > 0.001f)
         {
+            auto Smooth01 = [](float T) -> float
+            {
+                const float C = FMath::Clamp(T, 0.0f, 1.0f);
+                return C * C * (3.0f - 2.0f * C);
+            };
+            auto EaseOutCubic = [](float T) -> float
+            {
+                const float U = 1.0f - FMath::Clamp(T, 0.0f, 1.0f);
+                return 1.0f - U * U * U;
+            };
+
             if (ActiveSwingStyle == 1)
             {
-                /* Fast forward piercing thrust (Dagger / Spear) */
-                Offset += FVector(SwingAlpha * 28.0f, -SwingAlpha * 7.0f, SwingAlpha * 2.0f);
-                Rot = FRotator(-SwingAlpha * 12.0f, -SwingAlpha * 8.0f, SwingAlpha * 22.0f);
+                /* Rapid dagger jab / slash-stab: quick coil -> explosive center thrust -> snap return */
+                const float ComboDir = bSwingComboBackhand ? -1.0f : 1.0f;
+                if (Progress < 0.20f)
+                {
+                    const float K = Smooth01(Progress / 0.20f);
+                    Offset += FVector(-K * 8.0f, K * 4.0f * ComboDir, -K * 2.0f);
+                    Rot = FRotator(K * 10.0f, K * 10.0f * ComboDir, -K * 14.0f * ComboDir);
+                }
+                else if (Progress < 0.52f)
+                {
+                    const float K = EaseOutCubic((Progress - 0.20f) / 0.32f);
+                    Offset += FVector(
+                        FMath::Lerp(-8.0f, 34.0f, K),
+                        FMath::Lerp(4.0f * ComboDir, -14.0f * ComboDir, K),
+                        FMath::Lerp(-2.0f, 3.0f, K));
+                    Rot = FRotator(
+                        FMath::Lerp(10.0f, -18.0f, K),
+                        FMath::Lerp(10.0f * ComboDir, -24.0f * ComboDir, K),
+                        FMath::Lerp(-14.0f * ComboDir, 38.0f * ComboDir, K));
+                }
+                else
+                {
+                    const float K = Smooth01((Progress - 0.52f) / 0.48f);
+                    Offset += FVector(
+                        FMath::Lerp(34.0f, 0.0f, K),
+                        FMath::Lerp(-14.0f * ComboDir, 0.0f, K),
+                        FMath::Lerp(3.0f, 0.0f, K));
+                    Rot = FRotator(
+                        FMath::Lerp(-18.0f, 0.0f, K),
+                        FMath::Lerp(-24.0f * ComboDir, 0.0f, K),
+                        FMath::Lerp(38.0f * ComboDir, 0.0f, K));
+                }
+            }
+            else if (ActiveSwingStyle == 5)
+            {
+                /* Spear / Polearm / Staff: long-reach axial lunge right along crosshair with wrist twist */
+                if (Progress < 0.24f)
+                {
+                    const float K = Smooth01(Progress / 0.24f);
+                    Offset += FVector(-K * 13.0f, -K * 4.0f, -K * 3.0f);
+                    Rot = FRotator(K * 6.0f, -K * 6.0f, -K * 12.0f);
+                }
+                else if (Progress < 0.56f)
+                {
+                    const float K = EaseOutCubic((Progress - 0.24f) / 0.32f);
+                    Offset += FVector(
+                        FMath::Lerp(-13.0f, 40.0f, K),
+                        FMath::Lerp(-4.0f, -16.0f, K),
+                        FMath::Lerp(-3.0f, 5.0f, K));
+                    Rot = FRotator(
+                        FMath::Lerp(6.0f, -10.0f, K),
+                        FMath::Lerp(-6.0f, -12.0f, K),
+                        FMath::Lerp(-12.0f, 28.0f, K));
+                }
+                else
+                {
+                    const float K = Smooth01((Progress - 0.56f) / 0.44f);
+                    Offset += FVector(
+                        FMath::Lerp(40.0f, 0.0f, K),
+                        FMath::Lerp(-16.0f, 0.0f, K),
+                        FMath::Lerp(5.0f, 0.0f, K));
+                    Rot = FRotator(
+                        FMath::Lerp(-10.0f, 0.0f, K),
+                        FMath::Lerp(-12.0f, 0.0f, K),
+                        FMath::Lerp(28.0f, 0.0f, K));
+                }
             }
             else if (ActiveSwingStyle == 2)
             {
-                /* Heavy overhead diagonal cleave (Axe / Mace / Flail / Whip / Pickaxe) */
-                const float Windup = FMath::Sin(SwingFrac * PI * 2.0f) * (1.0f - SwingFrac);
-                Offset += FVector(SwingAlpha * 16.0f, -SwingAlpha * 16.0f, Windup * 10.0f - SwingAlpha * 14.0f);
-                Rot = FRotator(-SwingAlpha * 48.0f + Windup * 18.0f, -SwingAlpha * 24.0f, SwingAlpha * 16.0f);
+                /* Heavy overhead cleave (Axe / Mace / Hammer / Flail / Pickaxe): weighty lift -> crushing slam -> rebound */
+                if (Progress < 0.30f)
+                {
+                    const float K = Smooth01(Progress / 0.30f);
+                    Offset += FVector(-K * 9.0f, K * 6.0f, K * 21.0f);
+                    Rot = FRotator(K * 38.0f, K * 14.0f, -K * 18.0f);
+                }
+                else if (Progress < 0.58f)
+                {
+                    const float K = EaseOutCubic((Progress - 0.30f) / 0.28f);
+                    Offset += FVector(
+                        FMath::Lerp(-9.0f, 27.0f, K),
+                        FMath::Lerp(6.0f, -24.0f, K),
+                        FMath::Lerp(21.0f, -19.0f, K));
+                    Rot = FRotator(
+                        FMath::Lerp(38.0f, -66.0f, K),
+                        FMath::Lerp(14.0f, -32.0f, K),
+                        FMath::Lerp(-18.0f, 28.0f, K));
+                }
+                else
+                {
+                    const float K = Smooth01((Progress - 0.58f) / 0.42f);
+                    const float Rebound = FMath::Sin(K * PI) * 4.5f;
+                    Offset += FVector(
+                        FMath::Lerp(27.0f, 0.0f, K),
+                        FMath::Lerp(-24.0f, 0.0f, K),
+                        FMath::Lerp(-19.0f, 0.0f, K) + Rebound);
+                    Rot = FRotator(
+                        FMath::Lerp(-66.0f, 0.0f, K) + Rebound * 1.4f,
+                        FMath::Lerp(-32.0f, 0.0f, K),
+                        FMath::Lerp(28.0f, 0.0f, K));
+                }
             }
             else if (ActiveSwingStyle == 3)
             {
-                /* Crisp ranged bow/crossbow/sling release kickback */
-                Offset += FVector(-SwingAlpha * 11.0f, 0.0f, SwingAlpha * 4.0f);
-                Rot = FRotator(SwingAlpha * 14.0f, 0.0f, -SwingAlpha * 5.0f);
+                /* Crisp ranged bow/crossbow/sling release kickback + smooth settle */
+                if (Progress < 0.25f)
+                {
+                    const float K = EaseOutCubic(Progress / 0.25f);
+                    Offset += FVector(-K * 14.0f, K * 2.0f, K * 5.0f);
+                    Rot = FRotator(K * 17.0f, 0.0f, -K * 6.0f);
+                }
+                else
+                {
+                    const float K = Smooth01((Progress - 0.25f) / 0.75f);
+                    Offset += FVector(FMath::Lerp(-14.0f, 0.0f, K), FMath::Lerp(2.0f, 0.0f, K), FMath::Lerp(5.0f, 0.0f, K));
+                    Rot = FRotator(FMath::Lerp(17.0f, 0.0f, K), 0.0f, FMath::Lerp(-6.0f, 0.0f, K));
+                }
             }
             else if (ActiveSwingStyle == 4)
             {
-                /* Arcane cast right-hand sweep */
-                Offset += FVector(SwingAlpha * 14.0f, -SwingAlpha * 6.0f, SwingAlpha * 8.0f);
-                Rot = FRotator(SwingAlpha * 16.0f, -SwingAlpha * 18.0f, -SwingAlpha * 14.0f);
+                /* Arcane cast right-hand flourish sweeping outward & upward */
+                const float Arc = FMath::Sin(Progress * PI);
+                const float Sweep = Smooth01(Progress);
+                Offset += FVector(Arc * 17.0f, FMath::Lerp(-6.0f, 10.0f, Sweep) * Arc, Arc * 11.0f);
+                Rot = FRotator(Arc * 22.0f, FMath::Lerp(-24.0f, 12.0f, Sweep) * Arc, -Arc * 20.0f);
             }
             else
             {
-                /* Classic diagonal sword slash */
-                Offset += FVector(SwingAlpha * 19.0f, -SwingAlpha * 14.0f, -SwingAlpha * 8.0f);
-                Rot = FRotator(-SwingAlpha * 34.0f, -SwingAlpha * 22.0f, SwingAlpha * 10.0f);
+                /* Fluid 2-hit alternating sword combo: forehand diagonal slash / sweeping backhand return */
+                if (!bSwingComboBackhand)
+                {
+                    if (Progress < 0.22f)
+                    {
+                        const float K = Smooth01(Progress / 0.22f);
+                        Offset += FVector(-K * 5.0f, K * 11.0f, K * 12.0f);
+                        Rot = FRotator(K * 22.0f, K * 18.0f, -K * 24.0f);
+                    }
+                    else if (Progress < 0.56f)
+                    {
+                        const float K = EaseOutCubic((Progress - 0.22f) / 0.34f);
+                        const float ArcFwd = FMath::Sin(K * PI) * 14.0f;
+                        Offset += FVector(
+                            FMath::Lerp(-5.0f, 20.0f, K) + ArcFwd,
+                            FMath::Lerp(11.0f, -34.0f, K),
+                            FMath::Lerp(12.0f, -15.0f, K));
+                        Rot = FRotator(
+                            FMath::Lerp(22.0f, -44.0f, K),
+                            FMath::Lerp(18.0f, -54.0f, K),
+                            FMath::Lerp(-24.0f, 46.0f, K));
+                    }
+                    else
+                    {
+                        const float K = Smooth01((Progress - 0.56f) / 0.44f);
+                        Offset += FVector(
+                            FMath::Lerp(20.0f, 0.0f, K),
+                            FMath::Lerp(-34.0f, 0.0f, K),
+                            FMath::Lerp(-15.0f, 0.0f, K));
+                        Rot = FRotator(
+                            FMath::Lerp(-44.0f, 0.0f, K),
+                            FMath::Lerp(-54.0f, 0.0f, K),
+                            FMath::Lerp(46.0f, 0.0f, K));
+                    }
+                }
+                else
+                {
+                    /* Backhand sweep from low-left across to high-right */
+                    if (Progress < 0.22f)
+                    {
+                        const float K = Smooth01(Progress / 0.22f);
+                        Offset += FVector(-K * 4.0f, -K * 24.0f, -K * 10.0f);
+                        Rot = FRotator(-K * 18.0f, -K * 42.0f, K * 52.0f);
+                    }
+                    else if (Progress < 0.56f)
+                    {
+                        const float K = EaseOutCubic((Progress - 0.22f) / 0.34f);
+                        const float ArcFwd = FMath::Sin(K * PI) * 15.0f;
+                        Offset += FVector(
+                            FMath::Lerp(-4.0f, 18.0f, K) + ArcFwd,
+                            FMath::Lerp(-24.0f, 16.0f, K),
+                            FMath::Lerp(-10.0f, 8.0f, K));
+                        Rot = FRotator(
+                            FMath::Lerp(-18.0f, -24.0f, K),
+                            FMath::Lerp(-42.0f, 28.0f, K),
+                            FMath::Lerp(52.0f, -38.0f, K));
+                    }
+                    else
+                    {
+                        const float K = Smooth01((Progress - 0.56f) / 0.44f);
+                        Offset += FVector(
+                            FMath::Lerp(18.0f, 0.0f, K),
+                            FMath::Lerp(16.0f, 0.0f, K),
+                            FMath::Lerp(8.0f, 0.0f, K));
+                        Rot = FRotator(
+                            FMath::Lerp(-24.0f, 0.0f, K),
+                            FMath::Lerp(28.0f, 0.0f, K),
+                            FMath::Lerp(-38.0f, 0.0f, K));
+                    }
+                }
             }
         }
 
@@ -1061,27 +1329,6 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         {
             CurrentFieldOfView = FMath::FInterpTo(CurrentFieldOfView, TargetFov, DeltaSeconds, 6.0f);
             Camera->SetFieldOfView(CurrentFieldOfView);
-        }
-    }
-
-    if (Dungeon)
-    {
-        if (!CurrentSnapshot.bPlayerDead && !CurrentSnapshot.Birth.bActive &&
-            (ActiveMenu == EABFPMenuMode::None || ActiveMenu == EABFPMenuMode::MonsterLore))
-        {
-            if (const FABFPEntity* HighlightTarget = GetActiveRangedTarget())
-            {
-                const bool bClearLOF = HasClearLineOfFireTo(HighlightTarget->X, HighlightTarget->Y);
-                Dungeon->SetHighlightedTarget(HighlightTarget->Id, bClearLOF);
-            }
-            else
-            {
-                Dungeon->SetHighlightedTarget(0, true);
-            }
-        }
-        else
-        {
-            Dungeon->SetHighlightedTarget(0, true);
         }
     }
 
@@ -1245,28 +1492,41 @@ FString AABFPFirstPersonPawn::DirectionCommandName(const TCHAR* Prefix, int32 DX
 
 void AABFPFirstPersonPawn::PlayPlayerAttackSwing()
 {
-    if (LastEquippedWeaponKey == TEXT("DAGGER") || LastEquippedWeaponKey == TEXT("SPEAR"))
+    bSwingComboBackhand = !bSwingComboBackhand;
+    if (LastEquippedWeaponKey == TEXT("DAGGER"))
     {
         ActiveSwingStyle = 1;
-        AttackSwingDuration = 0.20f;
+        AttackSwingDuration = 0.22f;
+        CameraKickRoll = bSwingComboBackhand ? -1.1f : 1.1f;
+    }
+    else if (LastEquippedWeaponKey == TEXT("SPEAR") || LastEquippedWeaponKey == TEXT("STAFF"))
+    {
+        ActiveSwingStyle = 5;
+        AttackSwingDuration = 0.28f;
+        CameraKickPitch = -0.9f;
     }
     else if (LastEquippedWeaponKey == TEXT("AXE") || LastEquippedWeaponKey == TEXT("MACE") ||
              LastEquippedWeaponKey == TEXT("FLAIL") || LastEquippedWeaponKey == TEXT("WHIP") ||
              LastEquippedWeaponKey == TEXT("PICKAXE"))
     {
         ActiveSwingStyle = 2;
-        AttackSwingDuration = 0.28f;
+        AttackSwingDuration = 0.36f;
+        CameraKickPitch = -1.8f;
+        CameraKickRoll = -1.5f;
     }
     else if (LastEquippedWeaponKey == TEXT("BOW") || LastEquippedWeaponKey == TEXT("CROSSBOW") ||
              LastEquippedWeaponKey == TEXT("SLING"))
     {
         ActiveSwingStyle = 3;
-        AttackSwingDuration = 0.22f;
+        AttackSwingDuration = 0.26f;
+        CameraKickPitch = 1.4f;
     }
     else
     {
         ActiveSwingStyle = 0;
-        AttackSwingDuration = 0.24f;
+        AttackSwingDuration = 0.29f;
+        CameraKickRoll = bSwingComboBackhand ? 1.5f : -1.5f;
+        CameraKickPitch = -0.8f;
     }
     AttackSwingSeconds = AttackSwingDuration;
     if (LoadedVisualCatalog && LoadedVisualCatalog->AttackSwingSound)
@@ -1625,6 +1885,7 @@ const FABFPEntity* AABFPFirstPersonPawn::GetActiveRangedTarget(bool* OutIsManual
         if (Dist < 0.5f || Dist > 10.5f) continue;
         const float CosAngle = FVector2D::DotProduct(Delta / Dist, Fwd2D);
         if (CosAngle < 0.72f) continue; /* ~44-degree half-cone directly ahead of camera */
+        if (!HasClearLineOfFireTo(Entity.X, Entity.Y)) continue; /* Never auto-target monsters hidden behind walls/corners */
         /* Prefer monsters directly centered in view, then closest. */
         const float Score = Dist + (1.0f - CosAngle) * 12.0f;
         if (Score < BestScore)
@@ -2184,6 +2445,7 @@ void AABFPFirstPersonPawn::QuickCast()
     }
 
     LastCastSpellIndex = Spell->Index;
+    PendingEffectSpellName = Spell->Name;
     if (bLiveMode)
     {
         if ((Spell->Flags & ABFPSpellFlags::NeedsAim) != 0)
@@ -2198,6 +2460,12 @@ void AABFPFirstPersonPawn::QuickCast()
     else
     {
         PlayPlayerSpellCast();
+        if (Dungeon)
+        {
+            Dungeon->SpawnSpellEffectRing(GetActorLocation() + FVector(0.0f, 0.0f, 6.0f),
+                FLinearColor(0.38f, 0.84f, 1.0f), 0.38f, 2.55f, 0.60f, 6.0f);
+        }
+        PendingEffectSpellName.Reset();
         CurrentSnapshot.PlayerMana = FMath::Max(0, CurrentSnapshot.PlayerMana - Spell->Mana);
         AddStatusMessage(FString::Printf(TEXT("You cast %s!"), *Spell->Name));
         ++CurrentSnapshot.Turn;
@@ -2582,6 +2850,7 @@ void AABFPFirstPersonPawn::MenuConfirm()
         if ((Spell.Flags & ABFPSpellFlags::Learned) != 0)
         {
             LastCastSpellIndex = Spell.Index;
+            PendingEffectSpellName = Spell.Name;
             ActiveMenu = EABFPMenuMode::None;
             SelectedMenuIndex = 0;
             if (bLiveMode)
@@ -2597,7 +2866,13 @@ void AABFPFirstPersonPawn::MenuConfirm()
             }
             else
             {
-                PlayPlayerAttackSwing();
+                PlayPlayerSpellCast();
+                if (Dungeon)
+                {
+                    Dungeon->SpawnSpellEffectRing(GetActorLocation() + FVector(0.0f, 0.0f, 6.0f),
+                        FLinearColor(0.38f, 0.84f, 1.0f), 0.38f, 2.55f, 0.60f, 6.0f);
+                }
+                PendingEffectSpellName.Reset();
                 CurrentSnapshot.PlayerMana = FMath::Max(0, CurrentSnapshot.PlayerMana - Spell.Mana);
                 AddStatusMessage(FString::Printf(TEXT("You cast %s!"), *Spell.Name));
                 ++CurrentSnapshot.Turn;
@@ -2958,6 +3233,7 @@ void AABFPFirstPersonPawn::QuickEscape()
     }
     if (bLiveMode)
     {
+        PendingEffectSpellName = BestName;
         SendSimpleCommand(FString::Printf(TEXT("READ %d"), BestIdx));
     }
     else

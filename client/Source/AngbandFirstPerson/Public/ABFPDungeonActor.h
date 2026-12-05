@@ -22,6 +22,20 @@ class UTexture2D;
 class UABFPVisualCatalog;
 struct FABFPMeshVariant;
 
+UENUM()
+enum class EABFPWeaponImpactStyle : uint8
+{
+    Slash = 0,     /* Swords, cutlasses, scimitars, katanas: diagonal silver-gold blade arc + steel sparks */
+    Pierce = 1,    /* Daggers, spears, arrows/bolts: razor forward piercing streak + crisp burst */
+    Crush = 2,     /* Maces, hammers, flails, clubs, staves: radial kinetic shockwave disc + impact burst */
+    Cleave = 3,    /* Axes, halberds, pickaxes: heavy X-cross cleave + crimson-gold sparks */
+    FireBrand = 4, /* Flaming / fire weapons or fire spells: molten fire explosion burst */
+    ColdBrand = 5, /* Frost / cold weapons or ice spells: icy cyan crystal shard cross burst */
+    ElecBrand = 6, /* Lightning / shock weapons or lightning spells: electric cyan-white bolt flash */
+    AcidPois = 7,  /* Acid / venom weapons or caustic spells: emerald-lime caustic splash */
+    HolyArcane = 8 /* Holy Avenger / blessed / Westernesse / arcane: radiant gold-white starburst */
+};
+
 USTRUCT()
 struct FABFPActiveProjectile
 {
@@ -36,6 +50,47 @@ struct FABFPActiveProjectile
     float Elapsed = 0.0f;
     float Duration = 0.24f;
     bool bIsExplosion = false;
+    bool bActive = false;
+};
+
+USTRUCT()
+struct FABFPActiveSpellRing
+{
+    GENERATED_BODY()
+
+    UPROPERTY(Transient) TObjectPtr<USceneComponent> Root = nullptr;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Segments;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Material = nullptr;
+    UPROPERTY(Transient) TObjectPtr<UPointLightComponent> Light = nullptr;
+    float Elapsed = 0.0f;
+    float Duration = 0.56f;
+    float StartScale = 0.35f;
+    float EndScale = 2.45f;
+    float BaseLightIntensity = 5.5f;
+    float SpinSpeed = 120.0f;
+    bool bActive = false;
+};
+
+USTRUCT()
+struct FABFPActiveHitEffect
+{
+    GENERATED_BODY()
+
+    UPROPERTY(Transient) TObjectPtr<USceneComponent> Root = nullptr;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> PrimaryMesh = nullptr;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SecondaryMesh = nullptr;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TertiaryMesh = nullptr;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> PrimaryMat = nullptr;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> AccentMat = nullptr;
+    UPROPERTY(Transient) TObjectPtr<UPointLightComponent> Light = nullptr;
+    EABFPWeaponImpactStyle Style = EABFPWeaponImpactStyle::Slash;
+    FVector AnchorPos = FVector::ZeroVector;
+    FRotator ImpactRot = FRotator::ZeroRotator;
+    float Elapsed = 0.0f;
+    float Duration = 0.24f;
+    float BaseLightIntensity = 9.0f;
+    float SlashSign = 1.0f;
+    float IntensityScale = 1.0f;
     bool bActive = false;
 };
 
@@ -64,7 +119,9 @@ public:
     UFUNCTION(BlueprintCallable, Category="Angband")
     void ApplySnapshot(const FABFPSnapshot& Snapshot);
 
-    void SetHighlightedTarget(int64 EntityId, bool bClearLineOfFire);
+    void SetPlayerWeaponImpactStyle(EABFPWeaponImpactStyle InStyle) { ActiveWeaponImpactStyle = InStyle; }
+    void SpawnSpellEffectRing(const FVector& WorldPos, const FLinearColor& Color,
+        float StartScale = 0.35f, float EndScale = 2.45f, float Duration = 0.56f, float LightIntensity = 5.5f);
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon")
     float CellSize = 400.0f;
@@ -105,8 +162,12 @@ private:
     void SpawnImpactFlash(const FVector& WorldPos, const FLinearColor& Color,
         float MaxRadiusScale, float Duration, float LightIntensity = 10.0f);
     void TickActiveProjectiles(float DeltaSeconds);
-    void EnsureTargetRing();
-    void TickTargetRing();
+    void EnsureSpellRingPool(int32 PoolSize);
+    void TickActiveSpellRings(float DeltaSeconds);
+    void EnsureHitEffectPool(int32 PoolSize);
+    void SpawnWeaponHitEffect(const FVector& HitPos, const FVector& AttackerPos,
+        EABFPWeaponImpactStyle Style, bool bIsLethal = false);
+    void TickActiveHitEffects(float DeltaSeconds);
 
     UPROPERTY() TObjectPtr<USceneComponent> SceneRoot;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Floors;
@@ -190,14 +251,12 @@ private:
     TMap<int64, FRotator> LastMonsterFacings;
     TMap<int64, bool> MonsterMovingAway;
     UPROPERTY(Transient) TArray<FABFPActiveProjectile> ActiveProjectiles;
-    UPROPERTY(Transient) TObjectPtr<USceneComponent> TargetRingRoot;
-    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> TargetRingSegments;
-    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TargetRingMat;
-    UPROPERTY(Transient) TObjectPtr<UPointLightComponent> TargetRingLight;
+    UPROPERTY(Transient) TArray<FABFPActiveSpellRing> ActiveSpellRings;
+    UPROPERTY(Transient) TArray<FABFPActiveHitEffect> ActiveHitEffects;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> BaseShapeMat;
 
-    int64 HighlightedTargetId = 0;
-    bool bHighlightedTargetClearLOF = true;
+    EABFPWeaponImpactStyle ActiveWeaponImpactStyle = EABFPWeaponImpactStyle::Slash;
+    int32 HitSlashCounter = 0;
     int32 LastDepth = INDEX_NONE;
     int32 ConfiguredVisualDepthCategory = INDEX_NONE;
     uint64 LastTerrainSignature = 0;

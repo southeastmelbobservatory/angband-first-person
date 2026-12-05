@@ -261,7 +261,9 @@ private:
     float LanternElapsed = 0.0f;
     float AttackSwingSeconds = 0.0f;
     float AttackSwingDuration = 0.24f;
-    uint8 ActiveSwingStyle = 0; /* 0=Slash, 1=Thrust, 2=Cleave, 3=Recoil, 4=SpellCast */
+    uint8 ActiveSwingStyle = 0; /* 0=SwordSlash, 1=DaggerJab, 2=HeavyCleave, 3=RangedRecoil, 4=SpellCast, 5=SpearThrust */
+    bool bSwingComboBackhand = false;
+    FString PendingEffectSpellName;
     float SpellCastFlashSeconds = 0.0f;
     float CameraTrauma = 0.0f;
     float CameraKickPitch = 0.0f;

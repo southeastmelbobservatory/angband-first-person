@@ -307,8 +307,11 @@ void AABFPHUD::DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
 
     bool bManualLock = false;
     const FABFPEntity* RangedTarget = Pawn->GetActiveRangedTarget(&bManualLock);
+    const FABFPSpellEntry* QuickSpell = Pawn->GetQuickCastSpell();
+    const bool bHasRangedOption = Snapshot.bHasLauncher ||
+        (QuickSpell != nullptr && (QuickSpell->Flags & ABFPSpellFlags::NeedsAim) != 0);
     FString LofBlocker;
-    const bool bLofBlocked = (RangedTarget != nullptr && !bAdjacentEnemy) &&
+    const bool bLofBlocked = (RangedTarget != nullptr && bManualLock && bHasRangedOption && !bAdjacentEnemy) &&
         !Pawn->HasClearLineOfFireTo(RangedTarget->X, RangedTarget->Y, &LofBlocker);
     bool bInteractAhead = Snapshot.Shop.bActive;
     if (!bInteractAhead)
@@ -365,8 +368,8 @@ void AABFPHUD::DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
     {
         UFont* SmallFont = GEngine->GetSmallFont();
         FString TagText = LofBlocker.IsEmpty()
-            ? TEXT("LOF BLOCKED")
-            : FString::Printf(TEXT("LOF BLOCKED (%s)"), *LofBlocker.Left(18).ToUpper());
+            ? TEXT("SHOT BLOCKED")
+            : FString::Printf(TEXT("SHOT BLOCKED BY %s"), *LofBlocker.Left(18).ToUpper());
         float TW = 0.0f, TH = 0.0f;
         GetTextSize(TagText, TW, TH, SmallFont, 0.82f);
         const float PillW = TW + 14.0f;

@@ -1512,6 +1512,20 @@ void AABFPDungeonActor::SpawnProjectileEffect(const FABFPEvent& Event)
     Chosen->Duration = bIsExplosion ? 0.36f : FMath::Clamp(Delta.Size() / 4200.0f, 0.14f, 0.32f);
     Chosen->bIsExplosion = bIsExplosion;
     Chosen->bActive = true;
+
+    /* Expanding arcane ground ring ONLY for magic / effect / area spells (never physical arrows). */
+    if (!bIsPhysicalMissile)
+    {
+        const FVector FloorPos(EndPos.X, EndPos.Y, 6.0f);
+        if (bIsExplosion)
+        {
+            SpawnSpellEffectRing(FloorPos, Color, 0.42f, 2.85f, 0.58f, 6.8f);
+        }
+        else
+        {
+            SpawnSpellEffectRing(FloorPos, Color, 0.24f, 1.32f, 0.38f, 4.2f);
+        }
+    }
 }
 
 void AABFPDungeonActor::SpawnImpactFlash(const FVector& WorldPos, const FLinearColor& Color,
@@ -1609,122 +1623,472 @@ void AABFPDungeonActor::TickActiveProjectiles(float DeltaSeconds)
     }
 }
 
-void AABFPDungeonActor::SetHighlightedTarget(int64 EntityId, bool bClearLineOfFire)
+void AABFPDungeonActor::EnsureSpellRingPool(int32 PoolSize)
 {
-    HighlightedTargetId = EntityId;
-    bHighlightedTargetClearLOF = bClearLineOfFire;
-    if (HighlightedTargetId != 0)
+    if (!GetWorld() || !FallbackCubeMesh || !BaseShapeMat) return;
+    while (ActiveSpellRings.Num() < PoolSize)
     {
-        EnsureTargetRing();
-    }
-    else if (TargetRingRoot)
-    {
-        TargetRingRoot->SetVisibility(false, true);
+        FABFPActiveSpellRing Slot;
+        Slot.Root = NewObject<USceneComponent>(this);
+        Slot.Root->SetupAttachment(SceneRoot);
+        Slot.Root->RegisterComponent();
+
+        Slot.Material = UMaterialInstanceDynamic::Create(BaseShapeMat.Get(), this);
+        if (Slot.Material)
+        {
+            Slot.Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.36f, 0.84f, 1.0f));
+        }
+
+        constexpr int32 SegCount = 12;
+        constexpr float RingRadius = 110.0f;
+        for (int32 SegIdx = 0; SegIdx < SegCount; ++SegIdx)
+        {
+            UStaticMeshComponent* SegMesh = NewObject<UStaticMeshComponent>(this);
+            SegMesh->SetupAttachment(Slot.Root);
+            SegMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            SegMesh->SetGenerateOverlapEvents(false);
+            SegMesh->SetCanEverAffectNavigation(false);
+            SegMesh->SetCastShadow(false);
+            SegMesh->SetStaticMesh(FallbackCubeMesh.Get());
+            if (Slot.Material) SegMesh->SetMaterial(0, Slot.Material.Get());
+            const float AngleRad = (2.0f * PI * static_cast<float>(SegIdx)) / static_cast<float>(SegCount);
+            const float AngleDeg = FMath::RadiansToDegrees(AngleRad);
+            SegMesh->SetRelativeLocation(FVector(
+                FMath::Cos(AngleRad) * RingRadius,
+                FMath::Sin(AngleRad) * RingRadius,
+                0.0f));
+            SegMesh->SetRelativeRotation(FRotator(0.0f, AngleDeg, 0.0f));
+            SegMesh->SetRelativeScale3D(FVector(0.08f, 0.56f, 0.030f));
+            SegMesh->RegisterComponent();
+            Slot.Segments.Add(SegMesh);
+        }
+
+        Slot.Light = NewObject<UPointLightComponent>(this);
+        Slot.Light->SetupAttachment(Slot.Root);
+        Slot.Light->SetRelativeLocation(FVector(0.0f, 0.0f, 36.0f));
+        Slot.Light->SetMobility(EComponentMobility::Movable);
+        Slot.Light->SetCastShadows(false);
+        Slot.Light->SetUseInverseSquaredFalloff(false);
+        Slot.Light->SetLightFalloffExponent(1.6f);
+        Slot.Light->SetIntensity(5.5f);
+        Slot.Light->SetAttenuationRadius(480.0f);
+        Slot.Light->RegisterComponent();
+
+        Slot.Root->SetVisibility(false, true);
+        Slot.bActive = false;
+        ActiveSpellRings.Add(MoveTemp(Slot));
     }
 }
 
-void AABFPDungeonActor::EnsureTargetRing()
+void AABFPDungeonActor::SpawnSpellEffectRing(const FVector& WorldPos, const FLinearColor& Color,
+    float StartScale, float EndScale, float Duration, float LightIntensity)
 {
-    if (TargetRingRoot || !GetWorld() || !FallbackCubeMesh || !BaseShapeMat) return;
+    EnsureSpellRingPool(6);
+    if (ActiveSpellRings.IsEmpty()) return;
 
-    TargetRingRoot = NewObject<USceneComponent>(this, TEXT("TargetRingRoot"));
-    TargetRingRoot->SetupAttachment(SceneRoot);
-    TargetRingRoot->RegisterComponent();
-
-    TargetRingMat = UMaterialInstanceDynamic::Create(BaseShapeMat.Get(), this);
-    if (TargetRingMat)
+    FABFPActiveSpellRing* Chosen = nullptr;
+    for (FABFPActiveSpellRing& Slot : ActiveSpellRings)
     {
-        TargetRingMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.84f, 0.22f));
+        if (!Slot.bActive) { Chosen = &Slot; break; }
     }
-
-    constexpr int32 SegCount = 8;
-    constexpr float RingRadius = 112.0f;
-    for (int32 SegIdx = 0; SegIdx < SegCount; ++SegIdx)
+    if (!Chosen)
     {
-        UStaticMeshComponent* SegMesh = NewObject<UStaticMeshComponent>(this);
-        SegMesh->SetupAttachment(TargetRingRoot);
-        SegMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        SegMesh->SetGenerateOverlapEvents(false);
-        SegMesh->SetCanEverAffectNavigation(false);
-        SegMesh->SetCastShadow(false);
-        SegMesh->SetStaticMesh(FallbackCubeMesh.Get());
-        if (TargetRingMat)
+        Chosen = &ActiveSpellRings[0];
+        for (FABFPActiveSpellRing& Slot : ActiveSpellRings)
         {
-            SegMesh->SetMaterial(0, TargetRingMat.Get());
+            if (Slot.Elapsed > Chosen->Elapsed) Chosen = &Slot;
         }
-        const float AngleRad = (2.0f * PI * static_cast<float>(SegIdx)) / static_cast<float>(SegCount);
-        const float AngleDeg = FMath::RadiansToDegrees(AngleRad);
-        SegMesh->SetRelativeLocation(FVector(
-            FMath::Cos(AngleRad) * RingRadius,
-            FMath::Sin(AngleRad) * RingRadius,
-            0.0f));
-        /* Tangent thin bar forming an 8-segment rotating floor halo around the creature's feet. */
-        SegMesh->SetRelativeRotation(FRotator(0.0f, AngleDeg, 0.0f));
-        SegMesh->SetRelativeScale3D(FVector(0.09f, 0.64f, 0.024f));
-        SegMesh->RegisterComponent();
-        TargetRingSegments.Add(SegMesh);
     }
 
-    TargetRingLight = NewObject<UPointLightComponent>(this, TEXT("TargetRingLight"));
-    TargetRingLight->SetupAttachment(TargetRingRoot);
-    TargetRingLight->SetRelativeLocation(FVector(0.0f, 0.0f, 32.0f));
-    TargetRingLight->SetMobility(EComponentMobility::Movable);
-    TargetRingLight->SetCastShadows(false);
-    TargetRingLight->SetUseInverseSquaredFalloff(false);
-    TargetRingLight->SetLightFalloffExponent(1.8f);
-    TargetRingLight->SetIntensity(1.6f);
-    TargetRingLight->SetAttenuationRadius(230.0f);
-    TargetRingLight->SetLightColor(FLinearColor(1.0f, 0.84f, 0.24f));
-    TargetRingLight->RegisterComponent();
+    Chosen->StartScale = FMath::Max(0.10f, StartScale);
+    Chosen->EndScale = FMath::Max(Chosen->StartScale + 0.1f, EndScale);
+    Chosen->Duration = FMath::Max(0.16f, Duration);
+    Chosen->Elapsed = 0.0f;
+    Chosen->BaseLightIntensity = LightIntensity;
+    Chosen->SpinSpeed = 115.0f;
+    Chosen->bActive = true;
 
-    TargetRingRoot->SetVisibility(false, true);
+    if (Chosen->Material)
+    {
+        Chosen->Material->SetVectorParameterValue(TEXT("Color"), Color);
+    }
+    if (Chosen->Light)
+    {
+        Chosen->Light->SetLightColor(Color);
+        Chosen->Light->SetIntensity(LightIntensity);
+    }
+    if (Chosen->Root)
+    {
+        Chosen->Root->SetWorldLocation(FVector(WorldPos.X, WorldPos.Y, FMath::Max(5.0f, WorldPos.Z)));
+        Chosen->Root->SetWorldRotation(FRotator::ZeroRotator);
+        Chosen->Root->SetWorldScale3D(FVector(Chosen->StartScale, Chosen->StartScale, 1.0f));
+        Chosen->Root->SetVisibility(true, true);
+    }
 }
 
-void AABFPDungeonActor::TickTargetRing()
+void AABFPDungeonActor::TickActiveSpellRings(float DeltaSeconds)
 {
-    if (!TargetRingRoot) return;
-    if (HighlightedTargetId == 0)
+    for (FABFPActiveSpellRing& Ring : ActiveSpellRings)
     {
-        if (TargetRingRoot->IsVisible())
+        if (!Ring.bActive) continue;
+        Ring.Elapsed += DeltaSeconds;
+        const float Alpha = FMath::Clamp(Ring.Elapsed / FMath::Max(0.01f, Ring.Duration), 0.0f, 1.0f);
+        if (Alpha >= 1.0f)
         {
-            TargetRingRoot->SetVisibility(false, true);
+            Ring.bActive = false;
+            if (Ring.Root) Ring.Root->SetVisibility(false, true);
+            continue;
         }
-        return;
-    }
-
-    TObjectPtr<AActor>* FoundPtr = SpawnedEntities.Find(HighlightedTargetId);
-    AActor* TargetActor = FoundPtr ? FoundPtr->Get() : nullptr;
-    if (!IsValid(TargetActor))
-    {
-        if (TargetRingRoot->IsVisible())
+        /* Crisp ease-out radial expansion with smooth vertical taper as the spell dissipates. */
+        const float EaseOut = 1.0f - (1.0f - Alpha) * (1.0f - Alpha);
+        const float RadiusScale = FMath::Lerp(Ring.StartScale, Ring.EndScale, EaseOut);
+        const float FadeZ = FMath::Clamp(1.0f - Alpha * Alpha, 0.04f, 1.0f);
+        if (Ring.Root)
         {
-            TargetRingRoot->SetVisibility(false, true);
+            Ring.Root->SetWorldScale3D(FVector(RadiusScale, RadiusScale, FadeZ));
+            Ring.Root->SetWorldRotation(FRotator(0.0f, FMath::Fmod(Ring.Elapsed * Ring.SpinSpeed, 360.0f), 0.0f));
         }
-        return;
+        if (Ring.Light)
+        {
+            Ring.Light->SetIntensity(Ring.BaseLightIntensity * (1.0f - Alpha) * (1.0f - Alpha));
+        }
+    }
+}
+
+void AABFPDungeonActor::EnsureHitEffectPool(int32 PoolSize)
+{
+    if (!GetWorld() || !FallbackCubeMesh || !FallbackSphereMesh || !BaseShapeMat) return;
+    while (ActiveHitEffects.Num() < PoolSize)
+    {
+        FABFPActiveHitEffect Slot;
+        Slot.Root = NewObject<USceneComponent>(this);
+        Slot.Root->SetupAttachment(SceneRoot);
+        Slot.Root->RegisterComponent();
+
+        Slot.PrimaryMat = UMaterialInstanceDynamic::Create(BaseShapeMat.Get(), this);
+        Slot.AccentMat = UMaterialInstanceDynamic::Create(BaseShapeMat.Get(), this);
+
+        auto MakeEffectPart = [this, &Slot](UStaticMesh* MeshAsset, UMaterialInstanceDynamic* Mat) -> UStaticMeshComponent*
+        {
+            UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+            Comp->SetupAttachment(Slot.Root);
+            Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Comp->SetGenerateOverlapEvents(false);
+            Comp->SetCanEverAffectNavigation(false);
+            Comp->SetCastShadow(false);
+            Comp->SetStaticMesh(MeshAsset);
+            if (Mat) Comp->SetMaterial(0, Mat);
+            Comp->RegisterComponent();
+            return Comp;
+        };
+
+        Slot.PrimaryMesh = MakeEffectPart(FallbackCubeMesh.Get(), Slot.PrimaryMat.Get());
+        Slot.SecondaryMesh = MakeEffectPart(FallbackCubeMesh.Get(), Slot.AccentMat.Get());
+        Slot.TertiaryMesh = MakeEffectPart(FallbackSphereMesh.Get(), Slot.AccentMat.Get());
+
+        Slot.Light = NewObject<UPointLightComponent>(this);
+        Slot.Light->SetupAttachment(Slot.Root);
+        Slot.Light->SetMobility(EComponentMobility::Movable);
+        Slot.Light->SetCastShadows(false);
+        Slot.Light->SetUseInverseSquaredFalloff(false);
+        Slot.Light->SetLightFalloffExponent(1.6f);
+        Slot.Light->SetAttenuationRadius(640.0f);
+        Slot.Light->SetIntensity(9.0f);
+        Slot.Light->RegisterComponent();
+
+        Slot.Root->SetVisibility(false, true);
+        Slot.bActive = false;
+        ActiveHitEffects.Add(MoveTemp(Slot));
+    }
+}
+
+void AABFPDungeonActor::SpawnWeaponHitEffect(const FVector& HitPos, const FVector& AttackerPos,
+    EABFPWeaponImpactStyle Style, bool bIsLethal)
+{
+    EnsureHitEffectPool(8);
+    if (ActiveHitEffects.IsEmpty()) return;
+
+    FABFPActiveHitEffect* Chosen = nullptr;
+    for (FABFPActiveHitEffect& Slot : ActiveHitEffects)
+    {
+        if (!Slot.bActive) { Chosen = &Slot; break; }
+    }
+    if (!Chosen)
+    {
+        Chosen = &ActiveHitEffects[0];
+        for (FABFPActiveHitEffect& Slot : ActiveHitEffects)
+        {
+            if (Slot.Elapsed > Chosen->Elapsed) Chosen = &Slot;
+        }
     }
 
-    const FVector TargetLoc = TargetActor->GetActorLocation();
-    const float Pulse = 1.0f + FMath::Sin(FlickerElapsed * 5.2f) * 0.065f;
-    TargetRingRoot->SetWorldLocation(FVector(TargetLoc.X, TargetLoc.Y, 3.5f));
-    TargetRingRoot->SetWorldRotation(FRotator(0.0f, FMath::Fmod(FlickerElapsed * 36.0f, 360.0f), 0.0f));
-    TargetRingRoot->SetWorldScale3D(FVector(Pulse, Pulse, 1.0f));
+    FVector ToAttacker = AttackerPos - HitPos;
+    ToAttacker.Z = 0.0f;
+    const FRotator FacingRot = ToAttacker.IsNearlyZero() ? FRotator::ZeroRotator : ToAttacker.Rotation();
+    const float Sign = ((HitSlashCounter++ & 1) == 0) ? 1.0f : -1.0f;
+    const float SizeBoost = bIsLethal ? 1.48f : 1.0f;
 
-    const FLinearColor RingCol = bHighlightedTargetClearLOF
-        ? FLinearColor(1.0f, 0.84f, 0.22f)
-        : FLinearColor(0.96f, 0.28f, 0.14f);
-    if (TargetRingMat)
+    FLinearColor PrimaryCol(0.98f, 0.94f, 0.80f);
+    FLinearColor AccentCol(1.00f, 0.68f, 0.22f);
+    float Dur = bIsLethal ? 0.32f : 0.22f;
+    float LightPower = bIsLethal ? 13.5f : 8.5f;
+
+    switch (Style)
     {
-        TargetRingMat->SetVectorParameterValue(TEXT("Color"), RingCol);
+        case EABFPWeaponImpactStyle::Slash:
+            PrimaryCol = FLinearColor(0.96f, 0.98f, 1.00f);
+            AccentCol = FLinearColor(1.00f, 0.78f, 0.30f);
+            Dur = bIsLethal ? 0.30f : 0.20f;
+            break;
+        case EABFPWeaponImpactStyle::Pierce:
+            PrimaryCol = FLinearColor(1.00f, 0.95f, 0.74f);
+            AccentCol = FLinearColor(0.96f, 0.44f, 0.16f);
+            Dur = bIsLethal ? 0.26f : 0.17f;
+            break;
+        case EABFPWeaponImpactStyle::Crush:
+            PrimaryCol = FLinearColor(1.00f, 0.78f, 0.34f);
+            AccentCol = FLinearColor(0.88f, 0.56f, 0.22f);
+            Dur = bIsLethal ? 0.36f : 0.26f;
+            LightPower = bIsLethal ? 15.0f : 10.5f;
+            break;
+        case EABFPWeaponImpactStyle::Cleave:
+            PrimaryCol = FLinearColor(1.00f, 0.86f, 0.52f);
+            AccentCol = FLinearColor(0.98f, 0.26f, 0.12f);
+            Dur = bIsLethal ? 0.34f : 0.24f;
+            LightPower = bIsLethal ? 15.0f : 10.5f;
+            break;
+        case EABFPWeaponImpactStyle::FireBrand:
+            PrimaryCol = FLinearColor(1.00f, 0.42f, 0.06f);
+            AccentCol = FLinearColor(1.00f, 0.88f, 0.22f);
+            Dur = bIsLethal ? 0.38f : 0.28f;
+            LightPower = bIsLethal ? 16.5f : 12.0f;
+            break;
+        case EABFPWeaponImpactStyle::ColdBrand:
+            PrimaryCol = FLinearColor(0.42f, 0.92f, 1.00f);
+            AccentCol = FLinearColor(0.88f, 0.98f, 1.00f);
+            Dur = bIsLethal ? 0.36f : 0.26f;
+            LightPower = bIsLethal ? 14.0f : 10.0f;
+            break;
+        case EABFPWeaponImpactStyle::ElecBrand:
+            PrimaryCol = FLinearColor(0.76f, 0.94f, 1.00f);
+            AccentCol = FLinearColor(0.32f, 0.62f, 1.00f);
+            Dur = bIsLethal ? 0.28f : 0.18f;
+            LightPower = bIsLethal ? 17.0f : 13.0f;
+            break;
+        case EABFPWeaponImpactStyle::AcidPois:
+            PrimaryCol = FLinearColor(0.44f, 0.98f, 0.18f);
+            AccentCol = FLinearColor(0.82f, 1.00f, 0.32f);
+            Dur = bIsLethal ? 0.36f : 0.26f;
+            LightPower = bIsLethal ? 13.5f : 9.5f;
+            break;
+        case EABFPWeaponImpactStyle::HolyArcane:
+            PrimaryCol = FLinearColor(1.00f, 0.94f, 0.56f);
+            AccentCol = FLinearColor(0.76f, 0.64f, 1.00f);
+            Dur = bIsLethal ? 0.36f : 0.26f;
+            LightPower = bIsLethal ? 15.5f : 11.5f;
+            break;
     }
-    if (TargetRingLight)
+
+    /* Pull impact slightly toward the viewer so slashes read crisply in front of the creature torso. */
+    const FVector ForwardOffset = ToAttacker.GetSafeNormal() * 44.0f;
+    const FVector Anchor = HitPos + ForwardOffset;
+
+    if (Chosen->PrimaryMat) Chosen->PrimaryMat->SetVectorParameterValue(TEXT("Color"), PrimaryCol);
+    if (Chosen->AccentMat) Chosen->AccentMat->SetVectorParameterValue(TEXT("Color"), AccentCol);
+    if (Chosen->Light)
     {
-        TargetRingLight->SetLightColor(RingCol);
-        TargetRingLight->SetIntensity((bHighlightedTargetClearLOF ? 1.65f : 1.95f) *
-            (0.90f + 0.14f * FMath::Sin(FlickerElapsed * 5.2f)));
+        Chosen->Light->SetLightColor(PrimaryCol);
+        Chosen->Light->SetIntensity(LightPower);
     }
-    if (!TargetRingRoot->IsVisible())
+
+    if (Chosen->PrimaryMesh && Chosen->SecondaryMesh && Chosen->TertiaryMesh)
     {
-        TargetRingRoot->SetVisibility(true, true);
+        if (Style == EABFPWeaponImpactStyle::Crush || Style == EABFPWeaponImpactStyle::FireBrand || Style == EABFPWeaponImpactStyle::AcidPois)
+        {
+            Chosen->PrimaryMesh->SetStaticMesh(FallbackSphereMesh.Get());
+            Chosen->SecondaryMesh->SetStaticMesh(FallbackCubeMesh.Get());
+            Chosen->TertiaryMesh->SetStaticMesh(FallbackSphereMesh.Get());
+        }
+        else
+        {
+            Chosen->PrimaryMesh->SetStaticMesh(FallbackCubeMesh.Get());
+            Chosen->SecondaryMesh->SetStaticMesh(FallbackCubeMesh.Get());
+            Chosen->TertiaryMesh->SetStaticMesh(FallbackSphereMesh.Get());
+        }
+        Chosen->PrimaryMesh->SetRelativeLocation(FVector::ZeroVector);
+        Chosen->SecondaryMesh->SetRelativeLocation(FVector::ZeroVector);
+        Chosen->TertiaryMesh->SetRelativeLocation(FVector::ZeroVector);
+        Chosen->PrimaryMesh->SetRelativeRotation(FRotator::ZeroRotator);
+        Chosen->SecondaryMesh->SetRelativeRotation(FRotator::ZeroRotator);
+        Chosen->TertiaryMesh->SetRelativeRotation(FRotator::ZeroRotator);
+    }
+
+    Chosen->Style = Style;
+    Chosen->AnchorPos = Anchor;
+    Chosen->ImpactRot = FacingRot;
+    Chosen->Elapsed = 0.0f;
+    Chosen->Duration = Dur;
+    Chosen->BaseLightIntensity = LightPower;
+    Chosen->SlashSign = Sign;
+    Chosen->IntensityScale = SizeBoost;
+    Chosen->bActive = true;
+
+    if (Chosen->Root)
+    {
+        Chosen->Root->SetWorldLocation(Anchor);
+        Chosen->Root->SetWorldRotation(FacingRot);
+        Chosen->Root->SetWorldScale3D(FVector::OneVector);
+        Chosen->Root->SetVisibility(true, true);
+    }
+}
+
+void AABFPDungeonActor::TickActiveHitEffects(float DeltaSeconds)
+{
+    for (FABFPActiveHitEffect& Fx : ActiveHitEffects)
+    {
+        if (!Fx.bActive) continue;
+        Fx.Elapsed += DeltaSeconds;
+        const float Alpha = FMath::Clamp(Fx.Elapsed / FMath::Max(0.01f, Fx.Duration), 0.0f, 1.0f);
+        if (Alpha >= 1.0f)
+        {
+            Fx.bActive = false;
+            if (Fx.Root) Fx.Root->SetVisibility(false, true);
+            continue;
+        }
+
+        const float EaseOut = 1.0f - (1.0f - Alpha) * (1.0f - Alpha);
+        const float Taper = FMath::Clamp(1.0f - Alpha, 0.02f, 1.0f);
+        const float S = Fx.IntensityScale;
+        const float Dir = Fx.SlashSign;
+
+        if (Fx.Light)
+        {
+            Fx.Light->SetIntensity(Fx.BaseLightIntensity * Taper * Taper);
+        }
+
+        if (!Fx.PrimaryMesh || !Fx.SecondaryMesh || !Fx.TertiaryMesh) continue;
+
+        if (Fx.Style == EABFPWeaponImpactStyle::Slash)
+        {
+            /* Fast gleaming diagonal sword slash sweeping across the target + twin flying spark streaks. */
+            const float ArcLen = FMath::Lerp(0.35f, 2.25f, EaseOut) * S;
+            const float ArcThin = FMath::Lerp(0.14f, 0.015f, Alpha) * S;
+            const float SweepY = FMath::Lerp(-24.0f * Dir, 26.0f * Dir, EaseOut) * S;
+            const float SweepZ = FMath::Lerp(22.0f, -22.0f, EaseOut) * S;
+            Fx.PrimaryMesh->SetRelativeLocation(FVector(0.0f, SweepY, SweepZ));
+            Fx.PrimaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 38.0f * Dir));
+            Fx.PrimaryMesh->SetRelativeScale3D(FVector(0.04f, ArcLen, ArcThin));
+
+            Fx.SecondaryMesh->SetRelativeLocation(FVector(4.0f, SweepY * 1.35f, SweepZ * 1.15f + 10.0f));
+            Fx.SecondaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 24.0f * Dir));
+            Fx.SecondaryMesh->SetRelativeScale3D(FVector(0.03f, ArcLen * 0.58f, ArcThin * 0.65f));
+
+            const float CoreS = FMath::Lerp(0.32f, 0.04f, Alpha) * S;
+            Fx.TertiaryMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+            Fx.TertiaryMesh->SetRelativeScale3D(FVector(CoreS));
+        }
+        else if (Fx.Style == EABFPWeaponImpactStyle::Cleave)
+        {
+            /* Brutal X-cross heavy axe cleave tearing across both diagonals + heavy impact burst. */
+            const float Len = FMath::Lerp(0.45f, 2.45f, EaseOut) * S;
+            const float Thick = FMath::Lerp(0.22f, 0.02f, Alpha) * S;
+            Fx.PrimaryMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+            Fx.PrimaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 44.0f));
+            Fx.PrimaryMesh->SetRelativeScale3D(FVector(0.06f, Len, Thick));
+
+            Fx.SecondaryMesh->SetRelativeLocation(FVector(3.0f, 0.0f, 0.0f));
+            Fx.SecondaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, -44.0f));
+            Fx.SecondaryMesh->SetRelativeScale3D(FVector(0.06f, Len * 0.90f, Thick * 0.90f));
+
+            const float Burst = FMath::Lerp(0.25f, 0.92f, FMath::Sin(Alpha * PI * 0.65f)) * S * Taper;
+            Fx.TertiaryMesh->SetRelativeLocation(FVector(-6.0f, 0.0f, 0.0f));
+            Fx.TertiaryMesh->SetRelativeScale3D(FVector(Burst));
+        }
+        else if (Fx.Style == EABFPWeaponImpactStyle::Pierce)
+        {
+            /* Razor-sharp forward thrust lance punching straight along impact axis + starburst sparks. */
+            const float ThrustX = FMath::Lerp(28.0f, -38.0f, EaseOut) * S;
+            const float LanceLen = FMath::Lerp(0.55f, 2.15f, EaseOut) * S;
+            const float LanceThin = FMath::Lerp(0.12f, 0.014f, Alpha) * S;
+            Fx.PrimaryMesh->SetRelativeLocation(FVector(ThrustX, 0.0f, 0.0f));
+            Fx.PrimaryMesh->SetRelativeRotation(FRotator::ZeroRotator);
+            Fx.PrimaryMesh->SetRelativeScale3D(FVector(LanceLen, LanceThin, LanceThin));
+
+            const float CrossW = FMath::Lerp(0.18f, 1.05f, EaseOut) * S;
+            Fx.SecondaryMesh->SetRelativeLocation(FVector(4.0f, 0.0f, 0.0f));
+            Fx.SecondaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, Alpha * 140.0f * Dir));
+            Fx.SecondaryMesh->SetRelativeScale3D(FVector(0.03f, CrossW, LanceThin * 0.8f));
+
+            const float FlashS = FMath::Lerp(0.42f, 0.03f, Alpha) * S;
+            Fx.TertiaryMesh->SetRelativeLocation(FVector(6.0f, 0.0f, 0.0f));
+            Fx.TertiaryMesh->SetRelativeScale3D(FVector(FlashS));
+        }
+        else if (Fx.Style == EABFPWeaponImpactStyle::Crush)
+        {
+            /* Heavy blunt shockwave disc expanding outward + dense kinetic core flash. */
+            const float Disc = FMath::Lerp(0.32f, 1.85f, EaseOut) * S;
+            const float DiscThin = FMath::Lerp(0.20f, 0.018f, Alpha) * S;
+            Fx.PrimaryMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+            Fx.PrimaryMesh->SetRelativeRotation(FRotator::ZeroRotator);
+            Fx.PrimaryMesh->SetRelativeScale3D(FVector(DiscThin, Disc, Disc));
+
+            const float DebrisSpread = FMath::Lerp(8.0f, 72.0f, EaseOut) * S;
+            Fx.SecondaryMesh->SetRelativeLocation(FVector(6.0f, DebrisSpread * Dir, 24.0f * EaseOut - 34.0f * Alpha * Alpha));
+            Fx.SecondaryMesh->SetRelativeRotation(FRotator(Alpha * 240.0f, Alpha * 180.0f, 0.0f));
+            Fx.SecondaryMesh->SetRelativeScale3D(FVector(0.16f * Taper * S));
+
+            Fx.TertiaryMesh->SetRelativeLocation(FVector(4.0f, -DebrisSpread * 0.85f * Dir, 18.0f * EaseOut - 30.0f * Alpha * Alpha));
+            Fx.TertiaryMesh->SetRelativeScale3D(FVector(0.22f * Taper * S));
+        }
+        else if (Fx.Style == EABFPWeaponImpactStyle::FireBrand || Fx.Style == EABFPWeaponImpactStyle::AcidPois)
+        {
+            /* Fiery explosion / caustic splash: expanding fiery sphere + rising secondary plume + diagonal slash spark. */
+            const float Expl = FMath::Lerp(0.28f, 1.45f, FMath::Sin(Alpha * PI * 0.65f)) * S;
+            Fx.PrimaryMesh->SetRelativeLocation(FVector(0.0f, 0.0f, EaseOut * 16.0f));
+            Fx.PrimaryMesh->SetRelativeScale3D(FVector(Expl * Taper + 0.05f));
+
+            const float FlareLen = FMath::Lerp(0.4f, 1.9f, EaseOut) * S;
+            Fx.SecondaryMesh->SetRelativeLocation(FVector(6.0f, 0.0f, EaseOut * 22.0f));
+            Fx.SecondaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 36.0f * Dir + Alpha * 40.0f * Dir));
+            Fx.SecondaryMesh->SetRelativeScale3D(FVector(0.06f, FlareLen, 0.14f * Taper * S));
+
+            Fx.TertiaryMesh->SetRelativeLocation(FVector(-6.0f, 28.0f * Dir * EaseOut, 36.0f * EaseOut));
+            Fx.TertiaryMesh->SetRelativeScale3D(FVector(0.55f * Taper * S));
+        }
+        else if (Fx.Style == EABFPWeaponImpactStyle::ColdBrand || Fx.Style == EABFPWeaponImpactStyle::HolyArcane)
+        {
+            /* Crystalline ice starburst / radiant holy cross spinning crisp facets outward. */
+            const float StarLen = FMath::Lerp(0.35f, 2.10f, EaseOut) * S;
+            const float StarThin = FMath::Lerp(0.15f, 0.02f, Alpha) * S;
+            const float Spin = Alpha * 65.0f * Dir;
+            Fx.PrimaryMesh->SetRelativeLocation(FVector::ZeroVector);
+            Fx.PrimaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, Spin));
+            Fx.PrimaryMesh->SetRelativeScale3D(FVector(0.05f, StarLen, StarThin));
+
+            Fx.SecondaryMesh->SetRelativeLocation(FVector(2.0f, 0.0f, 0.0f));
+            Fx.SecondaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, Spin + 90.0f));
+            Fx.SecondaryMesh->SetRelativeScale3D(FVector(0.05f, StarLen, StarThin));
+
+            const float Halo = FMath::Lerp(0.24f, 0.95f, EaseOut) * Taper * S;
+            Fx.TertiaryMesh->SetRelativeLocation(FVector::ZeroVector);
+            Fx.TertiaryMesh->SetRelativeScale3D(FVector(Halo));
+        }
+        else /* ElecBrand */
+        {
+            /* Jagged high-energy lightning bolt zigzag cracking across the target. */
+            const float BoltLen = FMath::Lerp(0.65f, 2.35f, EaseOut) * S;
+            const float Jitter = FMath::Sin(Fx.Elapsed * 140.0f) * 8.0f;
+            Fx.PrimaryMesh->SetRelativeLocation(FVector(0.0f, Jitter, 16.0f));
+            Fx.PrimaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 58.0f * Dir));
+            Fx.PrimaryMesh->SetRelativeScale3D(FVector(0.05f, BoltLen * 0.72f, 0.09f * Taper * S));
+
+            Fx.SecondaryMesh->SetRelativeLocation(FVector(2.0f, -Jitter, -18.0f));
+            Fx.SecondaryMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, -52.0f * Dir));
+            Fx.SecondaryMesh->SetRelativeScale3D(FVector(0.05f, BoltLen * 0.72f, 0.09f * Taper * S));
+
+            Fx.TertiaryMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+            Fx.TertiaryMesh->SetRelativeScale3D(FVector(0.58f * Taper * S));
+        }
     }
 }
 
@@ -1733,7 +2097,8 @@ void AABFPDungeonActor::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     FlickerElapsed += DeltaSeconds;
     TickActiveProjectiles(DeltaSeconds);
-    TickTargetRing();
+    TickActiveSpellRings(DeltaSeconds);
+    TickActiveHitEffects(DeltaSeconds);
 
     if (LastDepth <= 0) return;
     FlickerUpdateAccum += DeltaSeconds;
@@ -1767,8 +2132,16 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         LastMonsterGrids.Empty();
         LastMonsterFacings.Empty();
         MonsterMovingAway.Empty();
-        HighlightedTargetId = 0;
-        if (TargetRingRoot) TargetRingRoot->SetVisibility(false, true);
+        for (FABFPActiveSpellRing& Ring : ActiveSpellRings)
+        {
+            Ring.bActive = false;
+            if (Ring.Root) Ring.Root->SetVisibility(false, true);
+        }
+        for (FABFPActiveHitEffect& Fx : ActiveHitEffects)
+        {
+            Fx.bActive = false;
+            if (Fx.Root) Fx.Root->SetVisibility(false, true);
+        }
         LastDepth = INDEX_NONE;
         bHasBuiltTerrainOnce = false;
         return;
@@ -2630,6 +3003,30 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
      * snapshot. A lethal hit removes the monster from the authoritative
      * entity list in the same packet as its damage/death events.
      */
+    const FVector PlayerImpactOrigin = GridToWorld(Snapshot.PlayerX, Snapshot.PlayerY) + FVector(0.0f, 0.0f, 130.0f);
+    TMap<FIntPoint, EABFPWeaponImpactStyle> SpellHitStylesByCell;
+    for (const FABFPEvent& SpellEv : Snapshot.Events)
+    {
+        if (SpellEv.Type != EABFPEventType::Spell) continue;
+        EABFPWeaponImpactStyle MappedStyle = EABFPWeaponImpactStyle::HolyArcane;
+        if (SpellEv.Value == 0)
+        {
+            MappedStyle = EABFPWeaponImpactStyle::Pierce;
+        }
+        else
+        {
+            const int32 ProjIdx = (SpellEv.Value >= 1000) ? (SpellEv.Value - 1000) : (SpellEv.Value - 1);
+            if (ProjIdx == 24)                                     MappedStyle = EABFPWeaponImpactStyle::Pierce;
+            else if (ProjIdx == 0 || ProjIdx == 4)                 MappedStyle = EABFPWeaponImpactStyle::AcidPois;
+            else if (ProjIdx == 1)                                 MappedStyle = EABFPWeaponImpactStyle::ElecBrand;
+            else if (ProjIdx == 2 || ProjIdx == 19 || ProjIdx == 20) MappedStyle = EABFPWeaponImpactStyle::FireBrand;
+            else if (ProjIdx == 3 || ProjIdx == 13 || ProjIdx == 14) MappedStyle = EABFPWeaponImpactStyle::ColdBrand;
+            else if (ProjIdx == 7 || ProjIdx == 15 || ProjIdx == 16 || ProjIdx == 17) MappedStyle = EABFPWeaponImpactStyle::Crush;
+            else                                                   MappedStyle = EABFPWeaponImpactStyle::HolyArcane;
+        }
+        SpellHitStylesByCell.Add(FIntPoint(SpellEv.ToX, SpellEv.ToY), MappedStyle);
+    }
+
     for (const FABFPEvent& Event : Snapshot.Events)
     {
         if (Event.Type == EABFPEventType::Damage)
@@ -2639,8 +3036,16 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
                 if (AABFPCreatureActor* Creature = Cast<AABFPCreatureActor>(Target->Get()))
                 {
                     Creature->PlayHitReaction(Event.Value);
-                    const FVector HitPos = Creature->GetActorLocation() + FVector(0.0f, 0.0f, 110.0f);
-                    SpawnImpactFlash(HitPos, FLinearColor(1.0f, 0.72f, 0.24f), 0.75f, 0.16f, 8.5f);
+                    const FVector HitPos = Creature->GetActorLocation() + FVector(0.0f, 0.0f, 112.0f);
+                    EABFPWeaponImpactStyle HitStyle = ActiveWeaponImpactStyle;
+                    if (const FIntPoint* MonGrid = LastMonsterGrids.Find(Event.TargetId))
+                    {
+                        if (const EABFPWeaponImpactStyle* SpellStyle = SpellHitStylesByCell.Find(*MonGrid))
+                        {
+                            HitStyle = *SpellStyle;
+                        }
+                    }
+                    SpawnWeaponHitEffect(HitPos, PlayerImpactOrigin, HitStyle, false);
                 }
             }
         }
@@ -2658,8 +3063,16 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             {
                 if (AABFPCreatureActor* Creature = Cast<AABFPCreatureActor>(Target->Get()))
                 {
-                    const FVector DeathPos = Creature->GetActorLocation() + FVector(0.0f, 0.0f, 95.0f);
-                    SpawnImpactFlash(DeathPos, FLinearColor(1.0f, 0.34f, 0.14f), 1.45f, 0.32f, 13.0f);
+                    const FVector DeathPos = Creature->GetActorLocation() + FVector(0.0f, 0.0f, 100.0f);
+                    EABFPWeaponImpactStyle KillStyle = ActiveWeaponImpactStyle;
+                    if (const FIntPoint* MonGrid = LastMonsterGrids.Find(Event.SubjectId))
+                    {
+                        if (const EABFPWeaponImpactStyle* SpellStyle = SpellHitStylesByCell.Find(*MonGrid))
+                        {
+                            KillStyle = *SpellStyle;
+                        }
+                    }
+                    SpawnWeaponHitEffect(DeathPos, PlayerImpactOrigin, KillStyle, true);
                     Creature->PlayDeathReaction();
                 }
                 SpawnedEntities.Remove(Event.SubjectId);
