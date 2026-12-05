@@ -6,6 +6,8 @@
 #include "game-world.h"
 #include "init.h"
 #include "option.h"
+#include "obj-desc.h"
+#include "obj-gear.h"
 #include "obj-make.h"
 #include "obj-pile.h"
 #include "obj-util.h"
@@ -14,6 +16,7 @@
 #include "mon-util.h"
 #include "player-birth.h"
 #include "player-calcs.h"
+#include "player-timed.h"
 #include "savefile.h"
 #include "trap.h"
 #include "ui-game.h"
@@ -27,6 +30,7 @@
 #include <string.h>
 
 static bool bridge_registered;
+static bool headless_guards_installed;
 static bool initial_state_sent;
 static bool initial_autosave_done;
 static bool new_char_requested;
@@ -540,6 +544,184 @@ static bool abfp_host_get_check(const char *prompt)
     return false;
 }
 
+/*
+ * Non-blocking replacement for ui-display.c:see_floor_items().
+ * Stock Angband calls inkey_ex() whenever the player steps onto a square with
+ * 2+ floor objects (e.g., a monster dropping multiple items), which freezes the
+ * headless WSL game thread forever waiting for a terminal keypress.
+ */
+static void abfp_host_see_floor_items(game_event_type type, game_event_data *data, void *user)
+{
+    int floor_max;
+    struct object **floor_list;
+    int floor_num;
+    bool blind;
+    char o_name[80];
+
+    (void)type;
+    (void)data;
+    (void)user;
+    if (!player || !cave || !z_info) return;
+
+    floor_max = z_info->floor_size;
+    if (floor_max <= 0) return;
+    floor_list = mem_zalloc((size_t)floor_max * sizeof(*floor_list));
+    if (!floor_list) return;
+
+    floor_num = scan_floor(floor_list, floor_max, player,
+        OFLOOR_SENSE | OFLOOR_VISIBLE, NULL);
+    if (floor_num <= 0) {
+        mem_free(floor_list);
+        return;
+    }
+
+    blind = (player->timed[TMD_BLIND] != 0) || no_light(player);
+    object_desc(o_name, sizeof(o_name), floor_list[0],
+        ODESC_PREFIX | (blind ? ODESC_BASE : ODESC_FULL), player);
+
+    if (floor_num == 1) {
+        msg("You %s %s.", blind ? "feel" : "see", o_name);
+    } else {
+        msg("You %s %s and %d more item%s here.",
+            blind ? "feel" : "see", o_name, floor_num - 1,
+            (floor_num - 1) == 1 ? "" : "s");
+    }
+
+    mem_free(floor_list);
+}
+
+static int abfp_host_get_quantity(const char *prompt, int max)
+{
+    (void)prompt;
+    return max > 0 ? max : 0;
+}
+
+static bool abfp_host_get_item(struct object **choice, const char *pmt,
+    const char *str, cmd_code cmd, item_tester tester, int mode)
+{
+    struct object *obj;
+    (void)pmt;
+    (void)cmd;
+    if (!choice || !player) return false;
+
+    if (mode & USE_FLOOR) {
+        for (obj = cave ? square_object(cave, player->grid) : NULL; obj; obj = obj->next) {
+            if (!tester || tester(obj)) {
+                *choice = obj;
+                return true;
+            }
+        }
+    }
+    if (mode & USE_EQUIP) {
+        int slot;
+        for (slot = 0; slot < player->body.count; ++slot) {
+            obj = player->body.slots[slot].obj;
+            if (obj && (!tester || tester(obj))) {
+                *choice = obj;
+                return true;
+            }
+        }
+    }
+    if (mode & USE_INVEN) {
+        for (obj = player->gear; obj; obj = obj->next) {
+            if (object_is_equipped(player->body, obj)) continue;
+            if (!tester || tester(obj)) {
+                *choice = obj;
+                return true;
+            }
+        }
+    }
+    if (mode & USE_QUIVER) {
+        int q;
+        for (q = 0; player->upkeep && player->upkeep->quiver && q < z_info->quiver_size; ++q) {
+            obj = player->upkeep->quiver[q];
+            if (obj && (!tester || tester(obj))) {
+                *choice = obj;
+                return true;
+            }
+        }
+    }
+    if (str && *str) {
+        msg("%s", str);
+    }
+    return false;
+}
+
+static bool abfp_host_get_curse(int *choice, struct object *obj, char *dice_string)
+{
+    int i;
+    (void)dice_string;
+    if (!choice || !obj || !obj->curses || !z_info) return false;
+    for (i = 1; i < z_info->curse_max; ++i) {
+        if (obj->curses[i].power > 0) {
+            *choice = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+static int abfp_host_get_effect_from_list(const char *prompt,
+    struct effect *effect, int count, bool allow_random)
+{
+    (void)prompt;
+    (void)effect;
+    (void)allow_random;
+    return count > 0 ? 0 : -1;
+}
+
+static bool abfp_host_get_aim_dir(int *dir)
+{
+    if (!dir) return false;
+    *dir = 5;
+    return true;
+}
+
+static bool abfp_host_get_rep_dir(int *dir, bool allow_none)
+{
+    (void)allow_none;
+    if (!dir) return false;
+    *dir = 5;
+    return true;
+}
+
+static bool abfp_host_get_com(const char *prompt, char *command)
+{
+    (void)prompt;
+    (void)command;
+    return false;
+}
+
+static bool abfp_host_get_string(const char *prompt, char *buf, size_t len)
+{
+    (void)prompt;
+    (void)buf;
+    (void)len;
+    return false;
+}
+
+static void abfp_host_install_headless_guards(void)
+{
+    get_check_hook = abfp_host_get_check;
+    get_quantity_hook = abfp_host_get_quantity;
+    get_item_hook = abfp_host_get_item;
+    get_curse_hook = abfp_host_get_curse;
+    get_effect_from_list_hook = abfp_host_get_effect_from_list;
+    get_aim_dir_hook = abfp_host_get_aim_dir;
+    get_rep_dir_hook = abfp_host_get_rep_dir;
+    get_com_hook = abfp_host_get_com;
+    get_string_hook = abfp_host_get_string;
+
+    if (!headless_guards_installed) {
+        event_remove_handler_type(EVENT_SEEFLOOR);
+        event_add_handler(EVENT_SEEFLOOR, abfp_host_see_floor_items, NULL);
+        event_remove_handler_type(EVENT_ENTER_STORE);
+        event_remove_handler_type(EVENT_USE_STORE);
+        event_remove_handler_type(EVENT_LEAVE_STORE);
+        headless_guards_installed = true;
+    }
+}
+
 static errr abfp_host_get_command(cmd_context context)
 {
     abfp_command cmd;
@@ -551,9 +733,9 @@ static errr abfp_host_get_command(cmd_context context)
     /*
      * The 3D client receives authoritative state/events instead of reading
      * Angband's message line. Do not block the game thread on a terminal
-     * "-more-" acknowledgement or interactive get_check() y/n prompt.
+     * "-more-" acknowledgement, multi-item floor prompt, or interactive UI hook.
      */
-    get_check_hook = abfp_host_get_check;
+    abfp_host_install_headless_guards();
     if (player) {
         OPT(player, auto_more) = true;
         if (getenv("ABFP_TEST_FLOOR_ITEM"))
@@ -875,6 +1057,7 @@ bool abfp_host_run_birth(void)
     event_remove_handler(EVENT_BIRTHPOINTS, abfp_birth_points_handler, NULL);
     new_char_requested = false;
     initial_state_sent = false;
+    headless_guards_installed = false;
     return true;
 }
 
@@ -1016,6 +1199,7 @@ void abfp_host_game_closed(void)
         abfp_bridge_shutdown();
         bridge_registered = false;
     }
+    headless_guards_installed = false;
     initial_state_sent = false;
     initial_autosave_done = false;
     saves_dirty = true;
