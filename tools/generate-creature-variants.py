@@ -315,16 +315,19 @@ def merge_part_into(bucket, part):
 # Multi-material GLB writer (re-grounds to Y=0 and centers X/Z cleanly)
 # ---------------------------------------------------------------------------
 
-def write_multi_material_glb(dst_path: Path, material_buckets: list, ground_center: bool = True):
-    """material_buckets: list of dicts {name, pos, nor, uv, idx, img_bytes, img_mime, bcf, roughness, metallic}"""
+def write_multi_material_glb(dst_path: Path, material_buckets: list, ground_center: bool = True, center_pts=None):
+    """material_buckets: list of dicts {name, pos, nor, uv, idx, img_bytes, img_mime, bcf, roughness, metallic}.
+    When center_pts is provided (the character's core torso/head/legs BEFORE asymmetric held weapons),
+    centering uses core anatomy so outstretched mugs, staffs, and crossbows never pull the body off-center."""
     buckets = [b for b in material_buckets if b["pos"] and b["idx"]]
     if not buckets:
         raise RuntimeError(f"No geometry to write for {dst_path}")
 
     if ground_center:
-        xs = [p[0] for b in buckets for p in b["pos"]]
-        ys = [p[1] for b in buckets for p in b["pos"]]
-        zs = [p[2] for b in buckets for p in b["pos"]]
+        ref = center_pts if center_pts else [p for b in buckets for p in b["pos"]]
+        xs = [p[0] for p in ref]
+        ys = [p[1] for p in ref]
+        zs = [p[2] for p in ref]
         cx = 0.5 * (min(xs) + max(xs))
         cz = 0.5 * (min(zs) + max(zs))
         min_y = min(ys)
@@ -493,8 +496,10 @@ def build_kaykit_variant(
             })
 
     # Core torso, legs, head, cape, hat (excluding arms which get posed)
+    core_center_pts = []
     for node_name in keep_body_parts:
         nl = node_name.lower()
+        is_arm = ("armleft" in nl or "armright" in nl)
         if "armleft" in nl:
             xf = mat4_mul(s_mat, m_arm_l)
         elif "armright" in nl:
@@ -504,6 +509,8 @@ def build_kaykit_variant(
         part = extract_nodes_geometry(body_glb, lambda nm, _i, target=nl: nm.lower() == target, extra_xform=xf)
         if part["pos"]:
             merge_part_into(primary, part)
+            if not is_arm:
+                core_center_pts.extend(part["pos"])
 
     if extra_parts:
         for src_glb, node_name, same_mat in extra_parts:
@@ -541,7 +548,7 @@ def build_kaykit_variant(
             if part["pos"]:
                 add_to_buckets(part, same_mat, f"{dst_path.stem}_HeadGear_Mat", metallic=0.45, roughness=0.42)
 
-    write_multi_material_glb(dst_path, buckets)
+    write_multi_material_glb(dst_path, buckets, center_pts=core_center_pts or None)
 
 
 # ---------------------------------------------------------------------------
@@ -716,7 +723,7 @@ def build_quaternius_variant(
                 "bcf": part["bcf"], "roughness": 0.56, "metallic": 0.25,
             })
 
-    write_multi_material_glb(dst_path, buckets)
+    write_multi_material_glb(dst_path, buckets, center_pts=body["pos"] or None)
 
 
 # ---------------------------------------------------------------------------

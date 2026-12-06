@@ -484,34 +484,60 @@ namespace
         return -1;
     }
 
+    bool ContainsWholeWord(const FString& LowerText, const TCHAR* Word)
+    {
+        if (!Word || !*Word) return false;
+        const FString Needle(Word);
+        const int32 NeedleLen = Needle.Len();
+        const int32 TextLen = LowerText.Len();
+        int32 SearchFrom = 0;
+        while (SearchFrom <= TextLen - NeedleLen)
+        {
+            const int32 FoundIdx = LowerText.Find(Needle, ESearchCase::CaseSensitive, ESearchDir::FromStart, SearchFrom);
+            if (FoundIdx == INDEX_NONE) return false;
+            const bool bLeftOk = (FoundIdx == 0) || !FChar::IsAlpha(LowerText[FoundIdx - 1]);
+            const int32 RightIdx = FoundIdx + NeedleLen;
+            const bool bRightOk = (RightIdx >= TextLen) || !FChar::IsAlpha(LowerText[RightIdx]);
+            if (bLeftOk && bRightOk)
+            {
+                return true;
+            }
+            SearchFrom = FoundIdx + 1;
+        }
+        return false;
+    }
+
     FVector ComputeVariantScaleMul(const FString& Lower, bool bUnique)
     {
         FVector Mul(1.0f, 1.0f, 1.0f);
-        if (Lower.Contains(TEXT("small ")) || Lower.Contains(TEXT("baby ")) ||
-            Lower.Contains(TEXT("little ")) || Lower.Contains(TEXT("scruffy ")) || Lower.Contains(TEXT("tiny ")))
+        if (ContainsWholeWord(Lower, TEXT("small")) || ContainsWholeWord(Lower, TEXT("baby")) ||
+            ContainsWholeWord(Lower, TEXT("little")) || ContainsWholeWord(Lower, TEXT("scruffy")) ||
+            ContainsWholeWord(Lower, TEXT("tiny")))
         {
             Mul = FVector(0.76f, 0.76f, 0.74f);
         }
-        else if (Lower.Contains(TEXT("young ")) || Lower.Contains(TEXT("novice ")) ||
-                 Lower.Contains(TEXT("apprentice")) || Lower.Contains(TEXT("acolyte")) ||
-                 Lower.Contains(TEXT("filthy ")) || Lower.Contains(TEXT("pitiful")))
+        else if (ContainsWholeWord(Lower, TEXT("young")) || ContainsWholeWord(Lower, TEXT("novice")) ||
+                 ContainsWholeWord(Lower, TEXT("apprentice")) || ContainsWholeWord(Lower, TEXT("acolyte")) ||
+                 ContainsWholeWord(Lower, TEXT("filthy")) || ContainsWholeWord(Lower, TEXT("pitiful")))
         {
             Mul = FVector(0.88f, 0.88f, 0.88f);
         }
-        else if (Lower.Contains(TEXT("ancient ")) || Lower.Contains(TEXT("great ")) ||
-                 Lower.Contains(TEXT("greater ")) || Lower.Contains(TEXT("elder ")) ||
-                 Lower.Contains(TEXT("grand master")) || Lower.Contains(TEXT("archlich")) || Lower.Contains(TEXT("wyrm")))
+        else if (ContainsWholeWord(Lower, TEXT("ancient")) || ContainsWholeWord(Lower, TEXT("great")) ||
+                 ContainsWholeWord(Lower, TEXT("greater")) || ContainsWholeWord(Lower, TEXT("elder")) ||
+                 ContainsWholeWord(Lower, TEXT("grand master")) || ContainsWholeWord(Lower, TEXT("archlich")) ||
+                 ContainsWholeWord(Lower, TEXT("wyrm")))
         {
             Mul = FVector(1.20f, 1.22f, 1.24f);
         }
-        else if (Lower.Contains(TEXT("uruk")) || Lower.Contains(TEXT("captain")) ||
-                 Lower.Contains(TEXT("chieftain")) || Lower.Contains(TEXT("chief")) ||
-                 Lower.Contains(TEXT("king")) || Lower.Contains(TEXT("lord")) || Lower.Contains(TEXT("master ")))
+        else if (ContainsWholeWord(Lower, TEXT("uruk")) || ContainsWholeWord(Lower, TEXT("captain")) ||
+                 ContainsWholeWord(Lower, TEXT("chieftain")) || ContainsWholeWord(Lower, TEXT("chief")) ||
+                 ContainsWholeWord(Lower, TEXT("king")) || ContainsWholeWord(Lower, TEXT("lord")) ||
+                 ContainsWholeWord(Lower, TEXT("master")))
         {
             Mul = FVector(1.12f, 1.15f, 1.12f);
         }
-        else if (Lower.Contains(TEXT("large ")) || Lower.Contains(TEXT("mature ")) ||
-                 Lower.Contains(TEXT("cave ")) || Lower.Contains(TEXT("veteran")))
+        else if (ContainsWholeWord(Lower, TEXT("large")) || ContainsWholeWord(Lower, TEXT("mature")) ||
+                 ContainsWholeWord(Lower, TEXT("cave")) || ContainsWholeWord(Lower, TEXT("veteran")))
         {
             Mul = FVector(1.09f, 1.11f, 1.07f);
         }
@@ -847,26 +873,26 @@ void AABFPCreatureActor::ConfigureCreatureAccessory(const FString& LowerName)
     uint8 DesiredKind = 0;
     if (bUsingCustomVisual && !bDying)
     {
-        const bool bHasSculptedCrown = LowerName.Contains(TEXT("morgoth")) || LowerName.Contains(TEXT("sauron")) ||
-            LowerName.Contains(TEXT("archlich")) || LowerName.Contains(TEXT("witch-king")) ||
-            LowerName.Contains(TEXT("nazg")) || LowerName.Contains(TEXT("ringwraith"));
-        const bool bIsRoyaltyOrBoss = bIsUniqueBoss || LowerName.Contains(TEXT("king")) ||
-            LowerName.Contains(TEXT("queen")) || LowerName.Contains(TEXT("emperor")) ||
-            LowerName.Contains(TEXT("chieftain")) || LowerName.Contains(TEXT("overlord")) ||
-            LowerName.Contains(TEXT("lord"));
-        const bool bIsSpellcaster = LowerName.Contains(TEXT("mage")) || LowerName.Contains(TEXT("wizard")) ||
-            LowerName.Contains(TEXT("sorcerer")) || LowerName.Contains(TEXT("shaman")) ||
-            LowerName.Contains(TEXT("priest")) || LowerName.Contains(TEXT("druid")) ||
-            LowerName.Contains(TEXT("necromancer")) || LowerName.Contains(TEXT("illusionist")) ||
-            LowerName.Contains(TEXT("mystic")) || LowerName.Contains(TEXT("conjurer")) ||
-            LowerName.Contains(TEXT("warlock")) || LowerName.Contains(TEXT("acolyte")) ||
-            LowerName.Contains(TEXT("apprentice")) || LowerName.Contains(TEXT("witch")) ||
-            LowerName.Contains(TEXT("lich"));
-        const bool bIsArmoredElite = LowerName.Contains(TEXT("knight")) || LowerName.Contains(TEXT("paladin")) ||
-            LowerName.Contains(TEXT("captain")) || LowerName.Contains(TEXT("warlord")) ||
-            LowerName.Contains(TEXT("champion")) || LowerName.Contains(TEXT("guard")) ||
-            LowerName.Contains(TEXT("berserker")) || LowerName.Contains(TEXT("uruk")) ||
-            LowerName.Contains(TEXT("veteran")) || LowerName.Contains(TEXT("gladiator"));
+        const bool bHasSculptedCrown = ContainsWholeWord(LowerName, TEXT("morgoth")) || ContainsWholeWord(LowerName, TEXT("sauron")) ||
+            ContainsWholeWord(LowerName, TEXT("archlich")) || ContainsWholeWord(LowerName, TEXT("witch-king")) ||
+            LowerName.Contains(TEXT("nazg")) || ContainsWholeWord(LowerName, TEXT("ringwraith"));
+        const bool bIsRoyaltyOrBoss = bIsUniqueBoss || ContainsWholeWord(LowerName, TEXT("king")) ||
+            ContainsWholeWord(LowerName, TEXT("queen")) || ContainsWholeWord(LowerName, TEXT("emperor")) ||
+            ContainsWholeWord(LowerName, TEXT("chieftain")) || ContainsWholeWord(LowerName, TEXT("overlord")) ||
+            ContainsWholeWord(LowerName, TEXT("lord"));
+        const bool bIsSpellcaster = ContainsWholeWord(LowerName, TEXT("mage")) || ContainsWholeWord(LowerName, TEXT("wizard")) ||
+            ContainsWholeWord(LowerName, TEXT("sorcerer")) || ContainsWholeWord(LowerName, TEXT("shaman")) ||
+            ContainsWholeWord(LowerName, TEXT("priest")) || ContainsWholeWord(LowerName, TEXT("druid")) ||
+            ContainsWholeWord(LowerName, TEXT("necromancer")) || ContainsWholeWord(LowerName, TEXT("illusionist")) ||
+            ContainsWholeWord(LowerName, TEXT("mystic")) || ContainsWholeWord(LowerName, TEXT("conjurer")) ||
+            ContainsWholeWord(LowerName, TEXT("warlock")) || ContainsWholeWord(LowerName, TEXT("acolyte")) ||
+            ContainsWholeWord(LowerName, TEXT("apprentice")) || ContainsWholeWord(LowerName, TEXT("witch")) ||
+            ContainsWholeWord(LowerName, TEXT("lich"));
+        const bool bIsArmoredElite = ContainsWholeWord(LowerName, TEXT("knight")) || ContainsWholeWord(LowerName, TEXT("paladin")) ||
+            ContainsWholeWord(LowerName, TEXT("captain")) || ContainsWholeWord(LowerName, TEXT("warlord")) ||
+            ContainsWholeWord(LowerName, TEXT("champion")) || ContainsWholeWord(LowerName, TEXT("guard")) ||
+            ContainsWholeWord(LowerName, TEXT("berserker")) || ContainsWholeWord(LowerName, TEXT("uruk")) ||
+            ContainsWholeWord(LowerName, TEXT("veteran")) || ContainsWholeWord(LowerName, TEXT("gladiator"));
 
         if (bIsRoyaltyOrBoss && !bHasSculptedCrown)
         {
@@ -1757,7 +1783,7 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             if (AccessoryKind == 1)
             {
                 const float CrownBob = FMath::Sin(Phase * 2.4f) * 4.5f;
-                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + FVector(Offset.X * 0.5f, 0.0f, Offset.Z + CrownBob));
+                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + FVector(Offset.X * 0.5f, Offset.Y * 0.5f, Offset.Z + CrownBob));
                 AccessoryRoot->SetRelativeRotation(FRotator(0.0f, FMath::Fmod(Phase * 42.0f, 360.0f), 0.0f));
             }
             else if (AccessoryKind == 2)

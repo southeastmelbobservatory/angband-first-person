@@ -293,6 +293,7 @@ def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
     primary = {"pos": [], "nor": [], "uv": [], "idx": [], "img_bytes": img_bytes, "img_mime": img_mime, "name": f"{dst_path.stem}_Mat"}
     buckets = [primary]
 
+    core_body_pts = []
     nodes = gltf.get("nodes", [])
     for idx, node in enumerate(nodes):
         if "mesh" not in node:
@@ -303,11 +304,15 @@ def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
         if any(ex == name_l for ex in skip_extra):
             continue
         extra_m = None
+        is_arm = ("armleft" in name_l or "armright" in name_l)
         if "armleft" in name_l:
             extra_m = m_arm_l
         elif "armright" in name_l:
             extra_m = m_arm_r
+        before_n = len(primary["pos"])
         _append_node_mesh(gltf, bin_data, node, world_mats.get(idx, mat4_identity()), extra_m, primary)
+        if not is_arm:
+            core_body_pts.extend(primary["pos"][before_n:])
 
     # Attach posed signature gear (either from this GLB or companion KayKit GLB)
     if preset:
@@ -345,10 +350,12 @@ def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
     if not buckets:
         return False
 
-    # Re-ground bottom of merged mesh cleanly to Y = 0 and center X/Z
-    xs = [p[0] for b in buckets for p in b["pos"]]
-    ys = [p[1] for b in buckets for p in b["pos"]]
-    zs = [p[2] for b in buckets for p in b["pos"]]
+    # Re-ground bottom of merged mesh cleanly to Y = 0 and center X/Z on the core body
+    # (never letting asymmetric outstretched weapons/mugs/shields pull the character off-center)
+    ref_pts = core_body_pts if core_body_pts else [p for b in buckets for p in b["pos"]]
+    xs = [p[0] for p in ref_pts]
+    ys = [p[1] for p in ref_pts]
+    zs = [p[2] for p in ref_pts]
     cx = 0.5 * (min(xs) + max(xs))
     cz = 0.5 * (min(zs) + max(zs))
     min_y = min(ys)
