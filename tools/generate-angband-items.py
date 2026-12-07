@@ -113,80 +113,83 @@ def make_item_pbr_atlases(size: int = 512):
             metal = 0.0
             h = n
 
-            # Row 0: Woods & Leathers
-            if idx == 0:  # Aged dark walnut / oak wood grain
-                grain = sin((lu * 22.0 + n * 2.8) * pi)
-                r = 74.0 + d * 0.6 + grain * 11.0
-                g = 46.0 + d * 0.45 + grain * 7.5
-                b = 26.0 + d * 0.35 + grain * 4.5
-                rough = 0.68 - grain * 0.05 + (n - 0.5) * 0.08
-                ao = 0.88 + grain * 0.06
-                h = 0.5 + grain * 0.28 + (n - 0.5) * 0.25
-            elif idx == 1:  # Warm oiled yew / hickory wood
-                grain = sin((lu * 18.0 + n * 2.2) * pi)
-                r = 128.0 + d * 0.65 + grain * 12.0
-                g = 82.0 + d * 0.48 + grain * 8.0
-                b = 42.0 + d * 0.35 + grain * 4.5
-                rough = 0.62 - grain * 0.05 + (n - 0.5) * 0.07
-                ao = 0.90 + grain * 0.05
-                h = 0.5 + grain * 0.24 + (n - 0.5) * 0.22
-            elif idx == 2:  # Oiled stitched saddle leather
-                pebble = _noise(lu * 38.0 + 3.1, lv * 38.0 + 9.4)
-                stitch = 1.0 if (abs(lu - 0.14) < 0.018 or abs(lu - 0.86) < 0.018) and (int(lv * 26) % 2 == 0) else 0.0
-                r = 96.0 + d * 0.85 + (pebble - 0.5) * 14.0 + stitch * 54.0
-                g = 52.0 + d * 0.55 + (pebble - 0.5) * 9.0 + stitch * 44.0
-                b = 27.0 + d * 0.35 + (pebble - 0.5) * 6.0 + stitch * 30.0
-                rough = 0.58 + (pebble - 0.5) * 0.14
-                ao = 0.88 + pebble * 0.10
-                h = 0.45 + pebble * 0.26 + stitch * 0.24
-            elif idx == 3:  # Deep charcoal-brown grip leather with diagonal wrap ribs
-                rib = sin((lu * 10.0 + lv * 14.0) * pi)
-                pebble = _noise(lu * 34.0 + 1.7, lv * 34.0 + 6.2)
-                r = 46.0 + d * 0.5 + rib * 6.0 + (pebble - 0.5) * 8.0
-                g = 31.0 + d * 0.4 + rib * 4.5 + (pebble - 0.5) * 6.0
-                b = 22.0 + d * 0.3 + rib * 3.5 + (pebble - 0.5) * 5.0
-                rough = 0.64 - rib * 0.07 + (pebble - 0.5) * 0.10
-                ao = 0.84 + rib * 0.10
-                h = 0.5 + rib * 0.30 + (pebble - 0.5) * 0.18
+            # Row 0: Woods & Leathers (warm, rich, crisp directional grain — zero grey mud or blotches)
+            if idx == 0:  # Rich warm chestnut / seasoned oak wood grain
+                w_fib = sin((lu * 38.0 + sin(lv * 9.0 + n * 2.2) * 1.35) * pi)
+                pore = sin((lu * 84.0 + n * 4.0) * pi) * 0.35
+                streak = (_noise(lu * 24.0 + 1.1, lv * 5.5 + 2.3) - 0.5) * 18.0
+                r = 128.0 + streak + w_fib * 16.0 + pore * 6.0
+                g = 76.0 + streak * 0.65 + w_fib * 10.5 + pore * 4.0
+                b = 36.0 + streak * 0.40 + w_fib * 5.5 + pore * 2.5
+                rough = 0.56 - w_fib * 0.05 + (n - 0.5) * 0.05
+                ao = 0.90 + w_fib * 0.06
+                h = 0.5 + w_fib * 0.26 + pore * 0.14
+            elif idx == 1:  # Golden amber-honey yew / hickory wood
+                w_fib = sin((lu * 34.0 + sin(lv * 7.0 + n * 1.8) * 1.1) * pi)
+                streak = (_noise(lu * 20.0 + 4.2, lv * 5.0 + 8.1) - 0.5) * 16.0
+                r = 168.0 + streak + w_fib * 14.0
+                g = 108.0 + streak * 0.72 + w_fib * 9.5
+                b = 52.0 + streak * 0.45 + w_fib * 5.0
+                rough = 0.54 - w_fib * 0.05
+                ao = 0.92 + w_fib * 0.05
+                h = 0.5 + w_fib * 0.22 + (n - 0.5) * 0.10
+            elif idx == 2:  # Warm cognac-russet stitched saddle leather
+                pebble = _noise(lu * 54.0 + 3.1, lv * 54.0 + 9.4)
+                stitch = 1.0 if (abs(lu - 0.12) < 0.016 or abs(lu - 0.88) < 0.016) and (int(lv * 28) % 2 == 0) else 0.0
+                r = 136.0 + (n - 0.5) * 12.0 + (pebble - 0.5) * 14.0 + stitch * 68.0
+                g = 70.0 + (n - 0.5) * 8.0 + (pebble - 0.5) * 9.0 + stitch * 60.0
+                b = 32.0 + (n - 0.5) * 5.0 + (pebble - 0.5) * 5.0 + stitch * 44.0
+                rough = 0.54 + (pebble - 0.5) * 0.12
+                ao = 0.90 + pebble * 0.08
+                h = 0.46 + pebble * 0.24 + stitch * 0.26
+            elif idx == 3:  # Deep warm mahogany cord-wrapped grip leather
+                rib = sin((lu * 12.0 + lv * 16.0) * pi)
+                pebble = _noise(lu * 48.0 + 1.7, lv * 48.0 + 6.2)
+                r = 76.0 + (n - 0.5) * 8.0 + rib * 10.0 + (pebble - 0.5) * 8.0
+                g = 44.0 + (n - 0.5) * 6.0 + rib * 6.5 + (pebble - 0.5) * 5.5
+                b = 24.0 + (n - 0.5) * 4.0 + rib * 4.0 + (pebble - 0.5) * 4.0
+                rough = 0.58 - rib * 0.08 + (pebble - 0.5) * 0.08
+                ao = 0.86 + rib * 0.10
+                h = 0.5 + rib * 0.30 + (pebble - 0.5) * 0.14
 
-            # Row 1: Metals (authentic PBR F0 albedo for crisp specular highlights under torchlight)
+            # Row 1: Metals (crisp linear whetstone/burnished finish — high PBR F0 contrast)
             elif idx == 4:  # Brushed forged weapon steel / armor plate
-                brush = sin((lv * 48.0 + n * 5.0) * pi) * 8.0
-                hammer = (_noise(lu * 18.0 + 2.0, lv * 18.0 + 4.0) - 0.5) * 18.0
-                r = 166.0 + brush + hammer + d * 0.45
-                g = 172.0 + brush + hammer + d * 0.45
-                b = 184.0 + brush + hammer + d * 0.45
-                rough = 0.24 + (n - 0.5) * 0.10
+                brush = sin((lv * 76.0 + sin(lu * 8.0) * 1.4) * pi) * 7.5
+                fine = (_noise(lu * 32.0 + 2.0, lv * 12.0 + 4.0) - 0.5) * 12.0
+                r = 186.0 + brush + fine
+                g = 194.0 + brush + fine
+                b = 208.0 + brush + fine
+                rough = 0.21 + (n - 0.5) * 0.07
+                metal = 0.95
+                ao = 0.96 + (n - 0.5) * 0.04
+                h = 0.5 + brush * 0.018 + fine * 0.008
+            elif idx == 5:  # Cool oil-quenched dark wrought iron
+                hammer = (_noise(lu * 30.0 + 6.0, lv * 30.0 + 1.5) - 0.5) * 18.0
+                r = 74.0 + hammer * 0.6 + (n - 0.5) * 8.0
+                g = 80.0 + hammer * 0.6 + (n - 0.5) * 8.0
+                b = 92.0 + hammer * 0.65 + (n - 0.5) * 8.0
+                rough = 0.38 + (n - 0.5) * 0.10
+                metal = 0.88
+                ao = 0.90 + (n - 0.5) * 0.08
+                h = 0.5 + hammer * 0.020
+            elif idx == 6:  # Royal burnished antique brass / gold
+                sheen = sin((lu * 18.0 + lv * 10.0) * pi) * 10.0
+                r = 224.0 + (n - 0.5) * 10.0 + sheen
+                g = 174.0 + (n - 0.5) * 8.0 + sheen * 0.72
+                b = 62.0 + (n - 0.5) * 6.0 + sheen * 0.25
+                rough = 0.21 + (n - 0.5) * 0.07
                 metal = 0.94
-                ao = 0.95 + (n - 0.5) * 0.06
-                h = 0.5 + (brush * 0.015) + (hammer * 0.014)
-            elif idx == 5:  # Blackened hand-forged wrought iron
-                hammer = (_noise(lu * 22.0 + 6.0, lv * 22.0 + 1.5) - 0.5) * 22.0
-                r = 72.0 + hammer * 0.7 + d * 0.5
-                g = 75.0 + hammer * 0.7 + d * 0.5
-                b = 82.0 + hammer * 0.75 + d * 0.5
-                rough = 0.44 + (n - 0.5) * 0.14
-                metal = 0.86
-                ao = 0.88 + (n - 0.5) * 0.12
-                h = 0.5 + hammer * 0.022 + (n - 0.5) * 0.20
-            elif idx == 6:  # Burnished antique bronze-gold (refined, non-neon)
-                sheen = sin((lu * 10.0 + lv * 6.0) * pi) * 9.0
-                r = 204.0 + d * 0.50 + sheen
-                g = 158.0 + d * 0.44 + sheen * 0.72
-                b = 62.0 + d * 0.28 + sheen * 0.25
-                rough = 0.24 + (n - 0.5) * 0.09
-                metal = 0.93
-                ao = 0.95 + (n - 0.5) * 0.05
-                h = 0.5 + (n - 0.5) * 0.22
-            elif idx == 7:  # Gleaming silvered elven mithril
-                polish = sin((lv * 32.0 + n * 3.0) * pi) * 6.0
-                r = 202.0 + d * 0.40 + polish
-                g = 214.0 + d * 0.40 + polish
-                b = 230.0 + d * 0.35 + polish
-                rough = 0.16 + (n - 0.5) * 0.07
-                metal = 0.96
-                ao = 0.97
-                h = 0.5 + polish * 0.014
+                ao = 0.96 + (n - 0.5) * 0.04
+                h = 0.5 + sheen * 0.012
+            elif idx == 7:  # Mirror-polished elven silver / mithril
+                polish = sin((lv * 54.0 + n * 2.0) * pi) * 6.0
+                r = 214.0 + (n - 0.5) * 8.0 + polish
+                g = 226.0 + (n - 0.5) * 8.0 + polish
+                b = 242.0 + (n - 0.5) * 6.0 + polish
+                rough = 0.14 + (n - 0.5) * 0.05
+                metal = 0.97
+                ao = 0.98
+                h = 0.5 + polish * 0.012
 
             # Row 2: Fabrics, Scales & Aged Parchment
             elif idx == 8:  # Woven forest-emerald wool cloak cloth
@@ -974,15 +977,15 @@ def build_torch_hand(out_path: Path, atlases):
     mb.add_sphere(0.0, 0.014, 0.0, 0.025, 0.019, 0.025, UV_GOLD, rings=10, segs=18)
     mb.add_frustum_y(0.0, 0.0, 0.018, 0.042, 0.025, 0.020, UV_IRON, segs=18)
 
-    # Smooth tapered oiled-oak shaft
-    mb.add_frustum_y(0.0, 0.0, 0.038, 0.292, 0.0195, 0.0285, UV_OAK, segs=20)
+    # Smooth tapered seasoned-oak shaft (warm chestnut wood!)
+    mb.add_frustum_y(0.0, 0.0, 0.038, 0.292, 0.0195, 0.0285, UV_OAK, segs=22)
 
-    # Stitched spiral dark-leather grip bands + brass bolster guard ring
+    # Tight flush spiral mahogany-leather grip wrap + gleaming antique-brass bolster guard rings
     for b in range(6):
-        by = 0.056 + b * 0.022
-        mb.add_torus(0.0, by, 0.0, 0.0225 + b * 0.0009, 0.0058, UV_DARK_LEATHER, major_segs=20, minor_segs=8, tilt_x=0.16)
-    mb.add_torus(0.0, 0.195, 0.0, 0.0275, 0.006, UV_GOLD, major_segs=20, minor_segs=8)
-    mb.add_torus(0.0, 0.278, 0.0, 0.0315, 0.0068, UV_GOLD, major_segs=20, minor_segs=8)
+        by = 0.056 + b * 0.021
+        mb.add_torus(0.0, by, 0.0, 0.0206 + b * 0.0008, 0.0038, UV_DARK_LEATHER, major_segs=22, minor_segs=8, tilt_x=0.14)
+    mb.add_torus(0.0, 0.192, 0.0, 0.0268, 0.0052, UV_GOLD, major_segs=22, minor_segs=8)
+    mb.add_torus(0.0, 0.278, 0.0, 0.0308, 0.0062, UV_GOLD, major_segs=22, minor_segs=8)
 
     # Smooth flared forged-iron tulip sconce bowl (lofted bell profile)
     cup_rings = []
@@ -1061,24 +1064,24 @@ def build_mace(out_path: Path, atlases):
     mb.add_torus(0, 0.560, 0, 0.034, 0.008, UV_GOLD, major_segs=18, minor_segs=8)
     mb.add_frustum_y(0, 0, 0.560, 0.785, 0.032, 0.036, UV_STEEL, segs=16)
 
-    # 6 sculpted double-beveled Gothic crescent steel flanges around the mace head
+    # 6 sculpted double-beveled Gothic peaked steel flanges around the mace head
     for s in range(6):
         a = s * (math.pi / 3.0)
         ca, sa = math.cos(a), math.sin(a)
         tx, tz = -sa, ca  # tangent vector
         flange_rings = []
-        for r_off, yb, yt, half_t in [
-            (0.028, 0.575, 0.775, 0.011),
-            (0.062, 0.592, 0.768, 0.0075),
-            (0.092, 0.625, 0.742, 0.0038),
-            (0.106, 0.662, 0.712, 0.0010),
+        for r_off, yb, ymid, yt, half_t in [
+            (0.028, 0.568, 0.692, 0.780, 0.0105),
+            (0.062, 0.592, 0.698, 0.768, 0.0072),
+            (0.092, 0.635, 0.704, 0.746, 0.0036),
+            (0.114, 0.684, 0.706, 0.722, 0.0009),
         ]:
             ring = [
                 (ca * r_off + tx * half_t, yb, sa * r_off + tz * half_t),
-                (ca * r_off + tx * half_t, 0.5 * (yb + yt), sa * r_off + tz * half_t),
+                (ca * r_off + tx * half_t, ymid, sa * r_off + tz * half_t),
                 (ca * r_off + tx * half_t, yt, sa * r_off + tz * half_t),
                 (ca * r_off - tx * half_t, yt, sa * r_off - tz * half_t),
-                (ca * r_off - tx * half_t, 0.5 * (yb + yt), sa * r_off - tz * half_t),
+                (ca * r_off - tx * half_t, ymid, sa * r_off - tz * half_t),
                 (ca * r_off - tx * half_t, yb, sa * r_off - tz * half_t),
             ]
             flange_rings.append(ring)

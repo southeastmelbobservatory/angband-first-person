@@ -1548,56 +1548,57 @@ def _ensure_solid_helper_texture(tex_name: str, dest_folder: str, rgb: tuple, is
     """Create or load a tiny 4x4 PNG Texture2D with exact Masks or Normal compression so
     MaterialExpressionTextureSampleParameter2D defaults always match sampler_type cleanly."""
     asset_path = f"{dest_folder}/{tex_name}"
-    if unreal.EditorAssetLibrary.does_asset_exist(asset_path):
-        tex = unreal.EditorAssetLibrary.load_asset(asset_path)
-        if isinstance(tex, unreal.Texture2D):
-            return tex
-
-    w = h = 4
-    raw = bytearray()
-    r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
-    for _ in range(h):
-        raw.append(0)
-        for _ in range(w):
-            raw.extend((r, g, b))
-
-    def _chunk(ct, data):
-        crc = zlib.crc32(ct + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + ct + data + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-    png_bytes = (
-        b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", ihdr)
-        + _chunk(b"IDAT", zlib.compress(bytes(raw), level=6))
-        + _chunk(b"IEND", b"")
+    desired_cs = (
+        unreal.TextureCompressionSettings.TC_NORMALMAP
+        if is_normal
+        else unreal.TextureCompressionSettings.TC_MASKS
     )
-    tmp_dir = Path(unreal.Paths.project_saved_dir()) / "ABFP_TempTextures"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    tmp_png = tmp_dir / f"{tex_name}.png"
-    tmp_png.write_bytes(png_bytes)
+    tex = None
+    if unreal.EditorAssetLibrary.does_asset_exist(asset_path):
+        loaded = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if isinstance(loaded, unreal.Texture2D):
+            tex = loaded
 
-    task = unreal.AssetImportTask()
-    task.filename = str(tmp_png)
-    task.destination_path = dest_folder
-    task.destination_name = tex_name
-    task.replace_existing = True
-    task.automated = True
-    task.save = True
-    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    if tex is None:
+        w = h = 4
+        raw = bytearray()
+        r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        for _ in range(h):
+            raw.append(0)
+            for _ in range(w):
+                raw.extend((r, g, b))
 
-    tex = unreal.EditorAssetLibrary.load_asset(asset_path)
+        def _chunk(ct, data):
+            crc = zlib.crc32(ct + data) & 0xFFFFFFFF
+            return struct.pack(">I", len(data)) + ct + data + struct.pack(">I", crc)
+
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+        png_bytes = (
+            b"\x89PNG\r\n\x1a\n"
+            + _chunk(b"IHDR", ihdr)
+            + _chunk(b"IDAT", zlib.compress(bytes(raw), level=6))
+            + _chunk(b"IEND", b"")
+        )
+        tmp_dir = Path(unreal.Paths.project_saved_dir()) / "ABFP_TempTextures"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        tmp_png = tmp_dir / f"{tex_name}.png"
+        tmp_png.write_bytes(png_bytes)
+
+        paths = import_asset(tmp_png, dest_folder, is_skeletal=False, asset_name=tex_name)
+        tex = find_asset_in_paths_or_folder(paths, dest_folder, unreal.Texture2D, tex_name)
+
     if isinstance(tex, unreal.Texture2D):
         try:
+            tex.set_editor_property("compression_settings", desired_cs)
             tex.set_editor_property("srgb", False)
-            tex.set_editor_property(
-                "compression_settings",
-                unreal.TextureCompressionSettings.TC_NORMALMAP if is_normal else unreal.TextureCompressionSettings.TC_MASKS,
-            )
-            tex.post_edit_change()
             unreal.EditorAssetLibrary.save_loaded_asset(tex)
+            actual_cs = tex.get_editor_property("compression_settings")
+            if actual_cs != desired_cs:
+                unreal.log_warning(f"[ABFP] Helper texture {tex_name} compression mismatch: {actual_cs} != {desired_cs}")
+                return None
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Could not configure helper texture {tex_name}: {exc}")
+            return None
         return tex
     return None
 
@@ -1612,6 +1613,10 @@ def build_item_pbr_master_material():
 
     default_orm = _ensure_solid_helper_texture("T_ABFP_DefaultItemORM", mat_folder, (255, 165, 0), is_normal=False)
     default_nor = _ensure_solid_helper_texture("T_ABFP_DefaultItemNormal", mat_folder, (128, 128, 255), is_normal=True)
+    if default_nor is None:
+        eng_nor = unreal.EditorAssetLibrary.load_asset("/Engine/EngineMaterials/DefaultNormal")
+        if isinstance(eng_nor, unreal.Texture2D):
+            default_nor = eng_nor
     default_white = unreal.EditorAssetLibrary.load_asset("/Engine/EngineResources/WhiteSquareTexture")
 
     mat_name = "M_ABFP_ItemPBRMaster"
@@ -1789,16 +1794,28 @@ def build_item_pbr_master_material():
 
 
 def _find_item_pbr_textures(orig_mat, dest_folder: str):
-    """Extract (albedo_tex, orm_tex, normal_tex) from an Interchange-imported item material/folder."""
+    """Extract (albedo_tex, orm_tex, normal_tex) from an Interchange-imported item folder/material.
+    Scans dest_folder first so freshly re-imported 3-map GLB textures always take priority over
+    any previously wrapped MaterialInstance or legacy single-texture assets."""
     tex_pool = []
     seen = set()
 
     def _add_tex(t):
-        if isinstance(t, unreal.Texture2D):
-            p = t.get_path_name()
-            if p not in seen:
-                seen.add(p)
-                tex_pool.append(t)
+        if not isinstance(t, unreal.Texture2D):
+            return
+        p = t.get_path_name()
+        pl = p.lower()
+        # Never accidentally pick engine fallbacks or our shared default helper textures
+        if pl.startswith("/engine/") or "/materials/items/t_abfp_default" in pl or "whitesquare" in pl:
+            return
+        if p not in seen:
+            seen.add(p)
+            tex_pool.append(t)
+
+    if unreal.EditorAssetLibrary.does_directory_exist(dest_folder):
+        for ap in sorted(unreal.EditorAssetLibrary.list_assets(dest_folder, recursive=True, include_folder=False)):
+            obj = unreal.EditorAssetLibrary.load_asset(ap)
+            _add_tex(obj)
 
     if orig_mat:
         try:
@@ -1806,12 +1823,9 @@ def _find_item_pbr_textures(orig_mat, dest_folder: str):
                 _add_tex(t)
         except Exception:
             pass
-    if unreal.EditorAssetLibrary.does_directory_exist(dest_folder):
-        for ap in unreal.EditorAssetLibrary.list_assets(dest_folder, recursive=True, include_folder=False):
-            obj = unreal.EditorAssetLibrary.load_asset(ap)
-            _add_tex(obj)
 
     albedo = orm = normal = None
+    legacy_albedo = None
     for t in tex_pool:
         nl = t.get_name().lower()
         if any(k in nl for k in ("_normal", "normal", "_nor", "_nrm")):
@@ -1820,9 +1834,14 @@ def _find_item_pbr_textures(orig_mat, dest_folder: str):
         elif any(k in nl for k in ("_orm", "_arm", "rough", "metal")):
             if orm is None:
                 orm = t
-        elif any(k in nl for k in ("_albedo", "basecolor", "diffuse", "_tex")):
+        elif any(k in nl for k in ("_albedo", "basecolor", "diffuse")):
             if albedo is None:
                 albedo = t
+        elif "_tex" in nl:
+            if legacy_albedo is None:
+                legacy_albedo = t
+    if albedo is None:
+        albedo = legacy_albedo
     if albedo is None:
         for t in tex_pool:
             if t is not orm and t is not normal:
@@ -1850,22 +1869,38 @@ def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, i
         albedo, orm, normal = _find_item_pbr_textures(sm.material_interface, dest_folder)
         if not albedo:
             continue
+
+        # Ensure exact UE 5.8 compression_settings + sRGB matching M_ABFP_ItemPBRMaster samplers
+        albedo_ok = False
+        try:
+            albedo.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+            albedo.set_editor_property("srgb", True)
+            unreal.EditorAssetLibrary.save_loaded_asset(albedo)
+            albedo_ok = (albedo.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_DEFAULT)
+        except Exception as exc:
+            unreal.log_warning(f"[ABFP] Could not configure albedo texture for {entry['id']}: {exc}")
+        if not albedo_ok:
+            continue
+
+        orm_ok = False
         if orm:
             try:
-                orm.set_editor_property("srgb", False)
                 orm.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-                orm.post_edit_change()
+                orm.set_editor_property("srgb", False)
                 unreal.EditorAssetLibrary.save_loaded_asset(orm)
-            except Exception:
-                pass
+                orm_ok = (orm.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_MASKS)
+            except Exception as exc:
+                unreal.log_warning(f"[ABFP] Could not configure ORM texture for {entry['id']}: {exc}")
+
+        normal_ok = False
         if normal:
             try:
-                normal.set_editor_property("srgb", False)
                 normal.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-                normal.post_edit_change()
+                normal.set_editor_property("srgb", False)
                 unreal.EditorAssetLibrary.save_loaded_asset(normal)
-            except Exception:
-                pass
+                normal_ok = (normal.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_NORMALMAP)
+            except Exception as exc:
+                unreal.log_warning(f"[ABFP] Could not configure Normal texture for {entry['id']}: {exc}")
 
         inst_name = f"MI_ABFP_ItemPBR_{entry['id']}_{idx}"
         inst_path = f"{mat_folder}/{inst_name}"
@@ -1877,11 +1912,15 @@ def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, i
             )
         if not isinstance(mic, unreal.MaterialInstanceConstant):
             continue
+        try:
+            mel.clear_all_material_instance_parameters(mic)
+        except Exception:
+            pass
         mel.set_material_instance_parent(mic, item_pbr_master)
         mel.set_material_instance_texture_parameter_value(mic, "BaseTexture", albedo)
-        if orm:
+        if orm and orm_ok:
             mel.set_material_instance_texture_parameter_value(mic, "ORMTexture", orm)
-        if normal:
+        if normal and normal_ok:
             mel.set_material_instance_texture_parameter_value(mic, "NormalTexture", normal)
         mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", float(rect[0]))
         mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", float(rect[1]))
@@ -1896,6 +1935,12 @@ def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, i
         sm.material_interface = mic
         changed = True
         wrapped += 1
+        if idx == 0:
+            unreal.log(
+                f"[ABFP] ItemPBR {entry['id']}: albedo={albedo.get_name()} "
+                f"orm={orm.get_name() if (orm and orm_ok) else 'default'} "
+                f"nor={normal.get_name() if (normal and normal_ok) else 'default'}"
+            )
 
     if changed:
         mesh_obj.set_editor_property("static_materials", slots)
