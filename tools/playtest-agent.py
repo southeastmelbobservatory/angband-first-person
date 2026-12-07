@@ -836,17 +836,17 @@ class VisualCatalogAuditor:
             elif category_id == 8 and rule.entry_id == "abfp_spear":
                 if "scythe" in lower:
                     proxy_mismatch = ("scythe_as_spear", "Scythe renders using spear mesh (abfp_spear)")
-            elif category_id == 4 and rule.entry_id == "kk_arrows":
+            elif category_id == 4 and rule.entry_id in ("kk_arrows", "abfp_arrows"):
                 if "bolt" in lower:
-                    proxy_mismatch = ("bolts_as_arrows", "Crossbow bolts render using arrow quiver mesh (kk_arrows)")
+                    proxy_mismatch = ("bolts_as_arrows", f"Crossbow bolts render using arrow quiver mesh ({rule.entry_id})")
             elif category_id == 28 and rule.entry_id in ("kk_food_ration", "abfp_food_ration"):
                 if any(w in lower for w in ("ale", "wine", "pint", "whisky", "whiskey")):
-                    proxy_mismatch = ("drink_as_ration", "Drinkable ale/wine/whisky renders using food ration mesh (kk_food_ration)")
+                    proxy_mismatch = ("drink_as_ration", f"Drinkable ale/wine/whisky renders using food ration mesh ({rule.entry_id})")
                 elif "slime mold" in lower:
-                    proxy_mismatch = ("slime_mold_as_ration", "Slime mold renders using bread/ration mesh (kk_food_ration)")
-            elif category_id == 35 and rule.entry_id == "kk_gold_coins":
+                    proxy_mismatch = ("slime_mold_as_ration", f"Slime mold renders using bread/ration mesh ({rule.entry_id})")
+            elif category_id == 35 and rule.entry_id in ("kk_gold_coins", "abfp_gold_coins"):
                 if any(w in lower for w in ("garnet", "opal", "sapphire", "ruby", "rubies", "emerald", "diamond")):
-                    proxy_mismatch = ("gems_as_coins", "Precious gems render using gold coins mesh (kk_gold_coins)")
+                    proxy_mismatch = ("gems_as_coins", f"Precious gems render using gold coins mesh ({rule.entry_id})")
             elif category_id == 16 and rule.entry_id == "abfp_leather_armor":
                 if any(w in lower for w in ("robe", "rag")):
                     proxy_mismatch = ("robe_as_leather", "Robe/rags render using leather armor tunic mesh (abfp_leather_armor)")

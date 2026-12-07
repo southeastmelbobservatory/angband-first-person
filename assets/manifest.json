@@ -597,7 +597,6 @@
       "dest": "terrain/abfp_torch_flame.glb",
       "unreal_dest": "/Game/Assets/Terrain",
       "catalog_slot": "dungeon.torch_flame",
-      "use_own_material": true,
       "scale": [
         1.0,
         1.0,
@@ -636,8 +635,8 @@
         0.375,
         0.75
       ],
-      "hit_sound": "sfx_hit_bone",
-      "death_sound": "sfx_death_bone",
+      "hit_sound": "abfp_bone_hit",
+      "death_sound": "abfp_bone_death",
       "keywords": [
         "skeleton archer",
         "skeletal archer",
@@ -673,8 +672,8 @@
         0.25,
         1.0
       ],
-      "hit_sound": "sfx_hit_bone",
-      "death_sound": "sfx_death_bone",
+      "hit_sound": "abfp_bone_hit",
+      "death_sound": "abfp_bone_death",
       "keywords": [
         "archlich",
         "master lich",
@@ -682,14 +681,22 @@
         "demilich",
         "ringwraith",
         "nazgul",
-        "nazg\u00fbl",
+        "nazgûl",
         "witch-king",
         "feagwath",
-        "kham\u00fbl",
+        "khamûl",
         "khamul",
         "dreadlord",
         "vecna",
-        "emperor wight"
+        "emperor wight",
+        "dreadmaster",
+        "nightwing",
+        "uvatha",
+        "adunaphel",
+        "akhorahil",
+        "ren the unclean",
+        "ji indur",
+        "hoarmurath"
       ]
     },
     {
@@ -711,8 +718,8 @@
         0.375,
         0.75
       ],
-      "hit_sound": "sfx_hit_bone",
-      "death_sound": "sfx_death_bone",
+      "hit_sound": "abfp_bone_hit",
+      "death_sound": "abfp_bone_death",
       "keywords": [
         "lich",
         "necromancer",
@@ -769,7 +776,9 @@
         "shadow",
         "wisp",
         "phantom",
-        "shade"
+        "shade",
+        "ossë",
+        "herald of ulmo"
       ],
       "scale": [
         1.0,
@@ -786,8 +795,8 @@
         -90,
         0
       ],
-      "hit_sound": "undead_hurt",
-      "death_sound": "undead_death",
+      "hit_sound": "abfp_undead_hurt",
+      "death_sound": "abfp_undead_death",
       "license": "CC0-1.0",
       "target_height_cm": 178,
       "tint_uv_rect": [
@@ -805,7 +814,9 @@
       "rigged": false,
       "keywords": [
         "revenant",
-        "wight"
+        "wight",
+        "hand druj",
+        "skull druj"
       ],
       "scale": [
         1.0,
@@ -994,8 +1005,8 @@
         1.0,
         1.0
       ],
-      "hit_sound": "sfx_hit_magic",
-      "death_sound": "sfx_death_magic",
+      "hit_sound": "abfp_magic_hit",
+      "death_sound": "abfp_magic_death",
       "keywords": [
         "vortex",
         "shardstorm",
@@ -1010,7 +1021,9 @@
         "vargo",
         "waldern",
         "quaker",
-        "ariel"
+        "ariel",
+        "maelstrom",
+        "storm of unmagic"
       ]
     },
     {
@@ -1439,7 +1452,8 @@
         "anaconda",
         "viper",
         "serpent",
-        "rattlesnake"
+        "rattlesnake",
+        "nightcrawler"
       ],
       "scale": [
         1.0,
@@ -1965,7 +1979,9 @@
       "rigged": false,
       "keywords": [
         "dragon",
-        "wyrm"
+        "wyrm",
+        "dracolich",
+        "tarrasque"
       ],
       "scale": [
         1.3,
@@ -2007,8 +2023,8 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "kobold shaman",
         "orc shaman",
@@ -2036,8 +2052,8 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "kobold archer",
         "orc archer",
@@ -2064,8 +2080,8 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
       "keywords": [
         "uruk",
         "black orc",
@@ -2075,7 +2091,7 @@
         "gorbag",
         "bolg",
         "azog",
-        "ugl\u00fak",
+        "uglúk",
         "ugluk",
         "lugdush",
         "golfimbul",
@@ -2101,8 +2117,8 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "kobold",
         "goblin"
@@ -2127,13 +2143,13 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "yeek",
         "boldor",
         "orfax",
-        "sm\u00e9agol",
+        "sméagol",
         "smeagol",
         "gollum"
       ]
@@ -2148,7 +2164,7 @@
         "orc",
         "snaga",
         "lagduf",
-        "grishn\u00e1kh",
+        "grishnákh",
         "grishnakh",
         "ufthak",
         "half-orc"
@@ -2198,8 +2214,8 @@
         0.25,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_roar",
+      "hit_sound": "brute_hurt",
+      "death_sound": "abfp_roar_death",
       "keywords": [
         "morgoth",
         "sauron",
@@ -2234,13 +2250,14 @@
         0.25,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_roar",
+      "hit_sound": "brute_hurt",
+      "death_sound": "abfp_roar_death",
       "keywords": [
         "balrog",
         "gothmog",
         "lungorthin",
-        "flame demon"
+        "flame demon",
+        "meássë"
       ]
     },
     {
@@ -2262,8 +2279,8 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_roar",
+      "hit_sound": "brute_hurt",
+      "death_sound": "abfp_roar_death",
       "keywords": [
         "pit fiend",
         "vrock",
@@ -2276,7 +2293,13 @@
         "bloodthirster",
         "cyberdemon",
         "major demon",
-        "mephistopheles"
+        "mephistopheles",
+        "barbazu",
+        "osyluth",
+        "gelugon",
+        "horned reaper",
+        "fury",
+        "pazuzu"
       ]
     },
     {
@@ -2370,8 +2393,8 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_roar",
+      "hit_sound": "brute_hurt",
+      "death_sound": "abfp_roar_death",
       "keywords": [
         "troll",
         "olog",
@@ -2398,8 +2421,8 @@
         0.09375,
         1.0
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_roar",
+      "hit_sound": "brute_hurt",
+      "death_sound": "abfp_roar_death",
       "keywords": [
         "hill giant",
         "stone giant",
@@ -2415,7 +2438,9 @@
         "behemoth",
         "cronus",
         "atlas",
-        "giantess"
+        "giantess",
+        "giant of eruman",
+        "nan, the giant"
       ]
     },
     {
@@ -2607,7 +2632,8 @@
         "umber",
         "statue",
         "automaton",
-        "pukelman"
+        "pukelman",
+        "drolem"
       ],
       "scale": [
         1.15,
@@ -3019,7 +3045,7 @@
       "keywords": [
         "mammoth",
         "mumak",
-        "m\u00fbmak",
+        "mûmak",
         "oliphaunt",
         "elephant",
         "mastodon"
@@ -3213,8 +3239,8 @@
         0.375,
         0.5
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "apprentice",
         "acolyte",
@@ -3242,8 +3268,8 @@
         0.375,
         0.5
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "priest",
         "druid",
@@ -3274,8 +3300,8 @@
         0.375,
         0.5
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_magic",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "abfp_magic_death",
       "keywords": [
         "sorcerer",
         "archmage",
@@ -3343,8 +3369,8 @@
         0.375,
         0.5
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "beggar",
         "idiot",
@@ -3387,8 +3413,8 @@
         0.375,
         0.5
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "archer",
         "ranger",
@@ -3421,8 +3447,8 @@
         0.375,
         0.5
       ],
-      "hit_sound": "sfx_hit_flesh",
-      "death_sound": "sfx_death_grunt",
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
       "keywords": [
         "soldier",
         "mercenary",
@@ -3435,10 +3461,11 @@
         "dwarf",
         "dwarven",
         "stonefoot",
-        "m\u00eem",
+        "mîm",
         "mim",
         "easterling",
-        "umbar"
+        "umbar",
+        "fundin"
       ]
     },
     {
@@ -3459,11 +3486,13 @@
         "uldor",
         "ulfang",
         "gorlim",
-        "d\u00fanadan",
+        "dúnadan",
         "dunadan",
         "warrior",
-        "carn d\u00fbm",
-        "carn dum"
+        "carn dûm",
+        "carn dum",
+        "ar-pharazôn",
+        "pharazôn"
       ],
       "scale": [
         1.0,
@@ -3545,7 +3574,8 @@
         "street",
         "rogue",
         "bandit",
-        "brigand"
+        "brigand",
+        "maeglin"
       ],
       "scale": [
         1.0,
@@ -3747,11 +3777,13 @@
       "scoped_keywords": [
         "flail",
         "morningstar",
-        "morning star"
+        "morning star",
+        "ball-and-chain"
       ],
       "keywords": [
         "flail",
-        "morningstar"
+        "morningstar",
+        "ball-and-chain"
       ],
       "scale": [
         1.35,
@@ -3853,7 +3885,13 @@
         0.35,
         0.55
       ],
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "tint_uv_rect": [
+        0.25,
+        0.75,
+        1.0,
+        1.0
+      ]
     },
     {
       "id": "abfp_bottle_drink",
@@ -5312,6 +5350,62 @@
       "catalog_slot": "dungeon_ambient_sound",
       "looping": true,
       "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_bone_hit",
+      "source": "procedural",
+      "dest": "audio/abfp_bone_hit.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "license": "CC0-1.0",
+      "role": "Skeletal bone impact hit"
+    },
+    {
+      "id": "abfp_bone_death",
+      "source": "procedural",
+      "dest": "audio/abfp_bone_death.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "license": "CC0-1.0",
+      "role": "Skeletal bone collapse death"
+    },
+    {
+      "id": "abfp_magic_hit",
+      "source": "procedural",
+      "dest": "audio/abfp_magic_hit.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "license": "CC0-1.0",
+      "role": "Arcane elemental disruption hit"
+    },
+    {
+      "id": "abfp_magic_death",
+      "source": "procedural",
+      "dest": "audio/abfp_magic_death.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "license": "CC0-1.0",
+      "role": "Arcane implosion death"
+    },
+    {
+      "id": "abfp_roar_death",
+      "source": "procedural",
+      "dest": "audio/abfp_roar_death.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "license": "CC0-1.0",
+      "role": "Monstrous cavernous boss/giant death roar"
+    },
+    {
+      "id": "abfp_undead_hurt",
+      "source": "procedural",
+      "dest": "audio/abfp_undead_hurt.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "license": "CC0-1.0",
+      "role": "Spectral wraith/ghost hit"
+    },
+    {
+      "id": "abfp_undead_death",
+      "source": "procedural",
+      "dest": "audio/abfp_undead_death.wav",
+      "unreal_dest": "/Game/Assets/Audio",
+      "license": "CC0-1.0",
+      "role": "Spectral wraith/ghost dissipating death wail"
     }
   ]
 }

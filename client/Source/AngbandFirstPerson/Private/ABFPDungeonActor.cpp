@@ -142,6 +142,16 @@ AABFPDungeonActor::AABFPDungeonActor()
     TownSunLight->SetCastShadows(false);
     TownSunLight->SetVisibility(false);
 
+    /* Soft opposite sky-bounce fill in sunlit Town so walls facing away from the sun never clip black. */
+    TownSkyFillLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("TownSkyFillLight"));
+    TownSkyFillLight->SetupAttachment(SceneRoot);
+    TownSkyFillLight->SetRelativeRotation(FRotator(-34.0f, 135.0f, 0.0f));
+    TownSkyFillLight->SetIntensity(0.85f);
+    TownSkyFillLight->SetLightColor(FLinearColor(0.76f, 0.86f, 1.00f));
+    TownSkyFillLight->SetAtmosphereSunLight(false);
+    TownSkyFillLight->SetCastShadows(false);
+    TownSkyFillLight->SetVisibility(false);
+
     AtmospherePostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("AtmospherePostProcess"));
     AtmospherePostProcess->SetupAttachment(SceneRoot);
     AtmospherePostProcess->bUnbound = true;
@@ -904,6 +914,10 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     {
         TownSunLight->SetVisibility(DepthCategory == 0);
     }
+    if (TownSkyFillLight)
+    {
+        TownSkyFillLight->SetVisibility(DepthCategory == 0);
+    }
     if (AmbientSky)
     {
         switch (DepthCategory)
@@ -939,6 +953,7 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
             AmbientSky->SetLowerHemisphereColor(FLinearColor(0.024f, 0.008f, 0.006f));
             break;
         }
+        AmbientSky->RecaptureSky();
     }
     switch (DepthCategory)
     {

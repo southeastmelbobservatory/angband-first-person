@@ -304,6 +304,168 @@ def gen_ambient_dungeon(out_path: Path) -> None:
     _write_wav(out_path, buf)
 
 
+def gen_bone_hit(out_path: Path) -> None:
+    """Crisp hollow skeletal bone clack + brittle impact."""
+    rng = random.Random(901)
+    n = int(SR * 0.22)
+    raw = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    crisp = _lp_filter(raw, 2800.0)
+    buf = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        # Dual woody/hollow resonant modes (skeleton rib/femur impact)
+        clack = (
+            math.sin(2.0 * math.pi * 680.0 * t) * 0.45
+            + math.sin(2.0 * math.pi * 1190.0 * t) * 0.35
+            + math.sin(2.0 * math.pi * 1840.0 * t) * 0.20
+        ) * math.exp(-t * 34.0)
+        rattle = crisp[i] * math.exp(-t * 26.0) * 0.45
+        # Secondary tiny bone bounce at 55ms
+        t2 = max(0.0, t - 0.055)
+        bounce = (
+            math.sin(2.0 * math.pi * 920.0 * t2) * math.exp(-t2 * 48.0) * 0.32
+            if t >= 0.055
+            else 0.0
+        )
+        buf[i] = clack + rattle + bounce
+    _write_wav(out_path, buf)
+
+
+def gen_bone_death(out_path: Path) -> None:
+    """Cascading skeletal collapse: bones rattling and clattering onto stone flagstones."""
+    rng = random.Random(902)
+    n = int(SR * 0.58)
+    raw = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    noise = _lp_filter(raw, 2600.0)
+    buf = [0.0] * n
+    hits = [
+        (0.00, 620.0, 1.00),
+        (0.05, 980.0, 0.85),
+        (0.11, 740.0, 0.78),
+        (0.18, 1280.0, 0.65),
+        (0.24, 540.0, 0.62),
+        (0.32, 1060.0, 0.45),
+        (0.40, 840.0, 0.30),
+    ]
+    for st, freq, amp in hits:
+        s0 = int(st * SR)
+        for i in range(int(SR * 0.14)):
+            pos = s0 + i
+            if pos >= n:
+                break
+            t = i / SR
+            env = math.exp(-t * 36.0) * amp
+            tone = (
+                math.sin(2.0 * math.pi * freq * t) * 0.55
+                + math.sin(2.0 * math.pi * (freq * 1.62) * t) * 0.30
+                + noise[pos] * 0.35
+            )
+            buf[pos] += tone * env * 0.58
+    _write_wav(out_path, buf)
+
+
+def gen_magic_hit(out_path: Path) -> None:
+    """Crackling elemental/arcane energy disruption impact."""
+    rng = random.Random(903)
+    n = int(SR * 0.28)
+    raw = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    spark = _lp_filter(raw, 3600.0)
+    buf = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        f = 980.0 * math.exp(-t * 4.5) + 260.0
+        env = (1.0 - math.exp(-t * 90.0)) * math.exp(-t * 14.0)
+        ring = (
+            math.sin(2.0 * math.pi * f * t) * 0.48
+            + math.sin(2.0 * math.pi * (f * 1.5) * t + math.sin(2.0 * math.pi * 42.0 * t) * 1.8) * 0.34
+        )
+        buf[i] = (ring + spark[i] * 0.32) * env
+    _write_wav(out_path, buf)
+
+
+def gen_magic_death(out_path: Path) -> None:
+    """Arcane implosion with descending harmonic shimmer & dissipating mist."""
+    rng = random.Random(904)
+    n = int(SR * 0.56)
+    raw = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    mist = _lp_filter(raw, 2200.0)
+    buf = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        env = (1.0 - math.exp(-t * 38.0)) * math.exp(-t * 5.2)
+        f1 = 760.0 * math.exp(-t * 2.4) + 140.0
+        f2 = 1140.0 * math.exp(-t * 3.0) + 210.0
+        shimmer = (
+            math.sin(2.0 * math.pi * f1 * t) * 0.44
+            + math.sin(2.0 * math.pi * f2 * t) * 0.32
+            + math.sin(2.0 * math.pi * 92.0 * t) * math.exp(-t * 9.0) * 0.42
+        )
+        buf[i] = (shimmer + mist[i] * 0.30) * env
+    _write_wav(out_path, buf)
+
+
+def gen_roar_death(out_path: Path) -> None:
+    """Deep cavernous monstrous roar collapsing into low subterranean growl."""
+    rng = random.Random(905)
+    n = int(SR * 0.72)
+    raw = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    gravel = _lp_filter(raw, 520.0)
+    buf = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        env = (1.0 - math.exp(-t * 22.0)) * math.exp(-t * 3.6)
+        # Falling vocal fundamental 135 Hz -> 52 Hz with coarse formant modulation
+        f = 52.0 + 88.0 * math.exp(-t * 3.2)
+        fm = math.sin(2.0 * math.pi * 24.0 * t) * 2.2
+        roar = (
+            math.sin(2.0 * math.pi * f * t + fm) * 0.48
+            + math.sin(2.0 * math.pi * (f * 2.02) * t + fm * 0.6) * 0.30
+            + math.sin(2.0 * math.pi * (f * 3.05) * t) * 0.16
+        )
+        buf[i] = (roar * 0.72 + gravel[i] * 0.52) * env
+    _write_wav(out_path, _lp_filter(buf, 1600.0))
+
+
+def gen_undead_hurt(out_path: Path) -> None:
+    """Chilling hollow spectral hiss & ghostly vocal rasp."""
+    rng = random.Random(906)
+    n = int(SR * 0.30)
+    raw = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    hiss = _lp_filter(raw, 2400.0)
+    buf = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        env = (1.0 - math.exp(-t * 45.0)) * math.exp(-t * 10.5)
+        f = 460.0 + 180.0 * math.sin(2.0 * math.pi * 6.5 * t)
+        wail = (
+            math.sin(2.0 * math.pi * f * t) * 0.42
+            + math.sin(2.0 * math.pi * (f * 1.49) * t) * 0.28
+        )
+        buf[i] = (wail * 0.62 + hiss[i] * 0.55) * env
+    _write_wav(out_path, buf)
+
+
+def gen_undead_death(out_path: Path) -> None:
+    """Haunting descending ethereal wail fading into cold dungeon air."""
+    rng = random.Random(907)
+    n = int(SR * 0.66)
+    raw = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    breath = _lp_filter(raw, 1500.0)
+    buf = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        env = (1.0 - math.exp(-t * 18.0)) * math.exp(-t * 4.2)
+        f = 580.0 * math.exp(-t * 2.2) + 120.0
+        vib = math.sin(2.0 * math.pi * 7.5 * t) * 1.4
+        wail = (
+            math.sin(2.0 * math.pi * f * t + vib) * 0.46
+            + math.sin(2.0 * math.pi * (f * 1.505) * t - vib * 0.5) * 0.30
+            + math.sin(2.0 * math.pi * (f * 2.01) * t) * 0.16
+        )
+        buf[i] = (wail * 0.68 + breath[i] * 0.46) * env
+    _write_wav(out_path, buf)
+
+
 def generate_all(raw_root: Path) -> int:
     audio_dir = raw_root / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
@@ -317,7 +479,14 @@ def generate_all(raw_root: Path) -> int:
     gen_level_up(audio_dir / "abfp_level_up.wav")
     gen_trap_trigger(audio_dir / "abfp_trap_trigger.wav")
     gen_ambient_dungeon(audio_dir / "abfp_ambient_dungeon.wav")
-    return 10
+    gen_bone_hit(audio_dir / "abfp_bone_hit.wav")
+    gen_bone_death(audio_dir / "abfp_bone_death.wav")
+    gen_magic_hit(audio_dir / "abfp_magic_hit.wav")
+    gen_magic_death(audio_dir / "abfp_magic_death.wav")
+    gen_roar_death(audio_dir / "abfp_roar_death.wav")
+    gen_undead_hurt(audio_dir / "abfp_undead_hurt.wav")
+    gen_undead_death(audio_dir / "abfp_undead_death.wav")
+    return 17
 
 
 if __name__ == "__main__":

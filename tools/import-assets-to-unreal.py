@@ -23,14 +23,14 @@ from pathlib import Path
 import unreal
 
 
-def load_kaykit_merger(repo_root: Path):
+def load_glb_merger_module(repo_root: Path):
     merger_path = repo_root / "tools" / "merge-kaykit-glb.py"
     if not merger_path.is_file():
         return None
     spec = importlib.util.spec_from_file_location("abfp_merge_kaykit", str(merger_path))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.merge_kaykit_glb
+    return mod
 
 
 def find_repo_root() -> Path:
@@ -788,6 +788,7 @@ def build_instanced_master_material(unreal_mat_folder: str, default_lf_tex=None)
     if not isinstance(mat, unreal.Material):
         return None
 
+    default_white = unreal.EditorAssetLibrary.load_asset("/Engine/EngineResources/WhiteSquareTexture")
     mel = unreal.MaterialEditingLibrary
     mel.delete_all_material_expressions(mat)
     mat.set_editor_property("used_with_instanced_static_meshes", True)
@@ -796,6 +797,8 @@ def build_instanced_master_material(unreal_mat_folder: str, default_lf_tex=None)
         mat, unreal.MaterialExpressionTextureSampleParameter2D, -420, -140
     )
     tex_param.set_editor_property("parameter_name", "BaseColorTexture")
+    if isinstance(default_white, unreal.Texture2D):
+        tex_param.texture = default_white
     if not wire_world_light_field(mel, mat, tex_param, "", default_lf_tex, label="InstancedMaster", wire_specular=True):
         connect_rgb_to_property(mel, tex_param, unreal.MaterialProperty.MP_BASE_COLOR, "InstancedMaster.BaseColor")
 
@@ -833,10 +836,44 @@ def make_instanced_material_for_mesh(entry_id: str, imported_paths: list, dest_s
         return None
 
     mel = unreal.MaterialEditingLibrary
+    try:
+        mel.clear_all_material_instance_parameters(mic)
+    except Exception:
+        pass
     mel.set_material_instance_parent(mic, master_mat)
-    tex = find_asset_in_paths_or_folder(imported_paths, dest_sub, unreal.Texture2D)
+
+    # Prefer the mesh's own albedo Texture2D (never accidentally pick normal/ORM or helper textures)
+    tex = None
+    candidates = []
+    seen = set()
+    for p in list(imported_paths or []) + (
+        list(unreal.EditorAssetLibrary.list_assets(dest_sub, recursive=True, include_folder=False))
+        if unreal.EditorAssetLibrary.does_directory_exist(dest_sub)
+        else []
+    ):
+        if p in seen:
+            continue
+        seen.add(p)
+        obj = unreal.EditorAssetLibrary.load_asset(p)
+        if isinstance(obj, unreal.Texture2D):
+            nl = obj.get_name().lower()
+            if any(bad in nl for bad in ("_normal", "_nor", "_nrm", "_orm", "_arm", "whitesquare")):
+                continue
+            candidates.append(obj)
+    if candidates:
+        tex = candidates[0]
     if tex:
+        try:
+            tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+            tex.set_editor_property("srgb", True)
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+        except Exception:
+            pass
         mel.set_material_instance_texture_parameter_value(mic, "BaseColorTexture", tex)
+    try:
+        mel.update_material_instance(mic)
+    except Exception:
+        pass
     unreal.EditorAssetLibrary.save_asset(inst_path, only_if_is_dirty=False)
     return mic
 
@@ -1515,7 +1552,7 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
             mel.set_material_instance_parent(mic, textured_master)
             mel.set_material_instance_texture_parameter_value(mic, "BaseTexture", tex)
             mel.set_material_instance_scalar_parameter_value(mic, "Roughness", roughness)
-            if idx == 0:
+            if idx == 0 or not entry.get("merge_kaykit_body"):
                 mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", float(rect[0]))
                 mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", float(rect[1]))
                 mel.set_material_instance_scalar_parameter_value(mic, "TintUMax", float(rect[2]))
@@ -2457,13 +2494,21 @@ def main():
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed generating dungeon features: {exc}")
 
+    glb_merger_mod = load_glb_merger_module(repo_root)
+    merge_kaykit_fn = getattr(glb_merger_mod, "merge_kaykit_glb", None) if glb_merger_mod else None
+    needs_multimesh_merge_fn = getattr(glb_merger_mod, "needs_static_multimesh_merge", None) if glb_merger_mod else None
+    merge_multimesh_fn = getattr(glb_merger_mod, "merge_static_multimesh_gltf", None) if glb_merger_mod else None
+
     has_custom_closed_door = False
     has_custom_open_door = False
     has_custom_broken_door = False
     has_custom_shop_facade = False
+    imported_terrain = 0
+    failed_terrain = []
     for entry in manifest.get("terrain_meshes", []):
         src = raw_root / entry["dest"]
         if not src.exists():
+            failed_terrain.append(f"{entry['id']}(missing-file)")
             continue
         try:
             unreal.log(f"[ABFP] Importing terrain prop {entry['id']}...")
@@ -2472,11 +2517,16 @@ def main():
             mesh = find_asset_in_paths_or_folder(paths, dest_sub, unreal.StaticMesh)
             if not mesh:
                 unreal.log_warning(f"[ABFP] No StaticMesh imported for {entry['id']}")
+                failed_terrain.append(f"{entry['id']}(no-mesh)")
                 continue
+            imported_terrain += 1
 
+            slot = entry.get("catalog_slot", "")
             mat_slots = entry.get("material_slots")
             mat_override = None
-            if mat_slots:
+            if slot == "dungeon.torch_flame" and torch_flame_mat:
+                mat_override = torch_flame_mat
+            elif mat_slots:
                 for slot_idx, mat_name in enumerate(mat_slots):
                     slot_mat = materials_by_name.get(mat_name)
                     if slot_mat:
@@ -2501,7 +2551,6 @@ def main():
                 loc=tuple(entry.get("location_offset", [0.0, 0.0, 0.0])),
                 rot=tuple(entry.get("rotation_offset", [0.0, 0.0, 0.0])),
             )
-            slot = entry.get("catalog_slot", "")
             if slot == "dungeon.floor":
                 floor_variants.append(variant)
             elif slot == "town.floor":
@@ -2601,26 +2650,39 @@ def main():
     item_entries = []
     polyhaven_item_configs = []
     default_item_entry = None
+    imported_polyhaven = 0
+    failed_polyhaven = []
     for entry in manifest.get("polyhaven_models", []):
         model_dir = raw_root / entry["dest_dir"]
         gltf_file = next(model_dir.glob("*.gltf"), None)
         if not gltf_file:
+            failed_polyhaven.append(f"{entry['id']}(missing-gltf)")
             continue
         try:
-            unreal.log(f"[ABFP] Importing Poly Haven 3D prop {entry['id']}...")
-            paths = import_asset(gltf_file, entry["unreal_dest"], is_skeletal=False)
-            hero_mesh = find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.StaticMesh)
-            if entry["id"] == "Lantern_01" and hero_mesh:
+            import_src = gltf_file
+            if needs_multimesh_merge_fn and merge_multimesh_fn and needs_multimesh_merge_fn(gltf_file):
+                unified_path = gltf_file.with_name(f"{entry['id']}_unified.glb")
+                if merge_multimesh_fn(gltf_file, unified_path):
+                    import_src = unified_path
+                    unreal.log(f"[ABFP] Merged multi-mesh Poly Haven prop {entry['id']} -> {unified_path.name}")
+            unreal.log(f"[ABFP] Importing Poly Haven 3D prop {entry['id']} from {import_src.name}...")
+            paths = import_asset(import_src, entry["unreal_dest"], is_skeletal=False)
+            hero_mesh = find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.StaticMesh, import_src.stem)
+            if not hero_mesh:
+                failed_polyhaven.append(f"{entry['id']}(no-mesh)")
+                continue
+            imported_polyhaven += 1
+            if entry["id"] == "Lantern_01":
                 catalog.set_editor_property(
                     "first_person_lantern",
                     make_mesh_variant(hero_mesh, scale=(0.76, 0.76, 0.76), loc=(0.0, 2.0, -7.0), rot=(0.0, 180.0, 0.0)),
                 )
-            elif entry["id"] == "antique_estoc" and hero_mesh:
+            elif entry["id"] == "antique_estoc":
                 catalog.set_editor_property(
                     "first_person_weapon",
                     make_mesh_variant(hero_mesh, scale=(0.65, 0.65, 0.65), loc=(0.0, 0.0, -6.0), rot=(-25.0, 12.0, 38.0)),
                 )
-            if "catalog_item" in entry and hero_mesh:
+            if "catalog_item" in entry:
                 polyhaven_item_configs.append((hero_mesh, entry["catalog_item"]))
                 if entry["id"] == "brass_goblets" and default_item_entry is None:
                     di = unreal.ABFPItemVisualEntry()
@@ -2634,6 +2696,7 @@ def main():
                     default_item_entry = di
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed importing Poly Haven prop {entry['id']}: {exc}")
+            failed_polyhaven.append(f"{entry['id']}(exc)")
 
     # 6. Generate & Import Floor Item Meshes + Dynamic First-Person ViewModels
     item_gen_path = repo_root / "tools" / "generate-angband-items.py"
@@ -2651,10 +2714,12 @@ def main():
     item_pbr_master = build_item_pbr_master_material()
 
     item_meshes_by_id = {}
+    failed_items = []
     for entry in manifest.get("item_meshes", []):
         src = raw_root / entry["dest"]
         if not src.exists():
             unreal.log_warning(f"[ABFP] Missing item mesh file: {src}")
+            failed_items.append(f"{entry['id']}(missing-file)")
             continue
         try:
             unreal.log(f"[ABFP] Importing item mesh {entry['id']}...")
@@ -2663,6 +2728,7 @@ def main():
             mesh = find_asset_in_paths_or_folder(paths, dest_sub, unreal.StaticMesh)
             if not mesh:
                 unreal.log_warning(f"[ABFP] No StaticMesh imported for item {entry['id']}")
+                failed_items.append(f"{entry['id']}(no-mesh)")
                 continue
             if item_pbr_master:
                 wrap_item_mesh_with_pbr_materials(mesh, entry, dest_sub, item_pbr_master)
@@ -2670,6 +2736,7 @@ def main():
             emit_item_visual_entries(item_entries, mesh, entry)
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed importing item {entry['id']}: {exc}")
+            failed_items.append(f"{entry['id']}(exc)")
 
     # Append Poly Haven item rules after specific item_meshes so scoped overrides stay prioritized
     for hero_mesh, ci in polyhaven_item_configs:
@@ -2696,22 +2763,19 @@ def main():
                 rot=(0.0, 0.0, 0.0),
             ),
         )
-    dagger_mesh = item_meshes_by_id.get("abfp_dagger") or item_meshes_by_id.get("kk_dagger")
-    if dagger_mesh:
-        is_hero_dagger = "abfp_dagger" in item_meshes_by_id
+    if "abfp_dagger" in item_meshes_by_id:
         catalog.set_editor_property(
             "first_person_dagger",
             make_mesh_variant(
-                dagger_mesh,
-                scale=(0.74, 0.74, 0.74) if is_hero_dagger else compute_viewmodel_scale(dagger_mesh, 34.0, 0.30),
-                loc=(5.0, -3.0, -14.0) if is_hero_dagger else (4.0, -2.0, -6.0),
-                rot=(-24.0, 16.0, -14.0) if is_hero_dagger else (-26.0, 12.0, -16.0),
+                item_meshes_by_id["abfp_dagger"],
+                scale=(0.74, 0.74, 0.74),
+                loc=(5.0, -3.0, -14.0),
+                rot=(-24.0, 16.0, -14.0),
             ),
         )
-    axe_mesh = item_meshes_by_id.get("abfp_axe") or item_meshes_by_id.get("kk_axe")
-    if axe_mesh:
-        is_hero_axe = "abfp_axe" in item_meshes_by_id
-        axe_yaw = 12.0 if is_hero_axe else 10.0
+    if "abfp_axe" in item_meshes_by_id:
+        axe_mesh = item_meshes_by_id["abfp_axe"]
+        axe_yaw = 12.0
         try:
             if float(axe_mesh.get_bounds().origin.x) < -3.0:
                 axe_yaw = 190.0
@@ -2721,8 +2785,8 @@ def main():
             "first_person_axe",
             make_mesh_variant(
                 axe_mesh,
-                scale=(0.62, 0.62, 0.62) if is_hero_axe else compute_viewmodel_scale(axe_mesh, 46.0, 0.37),
-                loc=(4.0, -2.0, -16.0) if is_hero_axe else (4.0, -2.0, -10.0),
+                scale=(0.62, 0.62, 0.62),
+                loc=(4.0, -2.0, -16.0),
                 rot=(-22.0, axe_yaw, -14.0),
             ),
         )
@@ -2746,16 +2810,14 @@ def main():
                 rot=(-34.0, -8.0, -10.0),
             ),
         )
-    staff_mesh = item_meshes_by_id.get("abfp_staff") or item_meshes_by_id.get("kk_staff")
-    if staff_mesh:
-        is_hero_staff = "abfp_staff" in item_meshes_by_id
+    if "abfp_staff" in item_meshes_by_id:
         catalog.set_editor_property(
             "first_person_staff",
             make_mesh_variant(
-                staff_mesh,
-                scale=(0.48, 0.48, 0.48) if is_hero_staff else compute_viewmodel_scale(staff_mesh, 66.0, 0.31),
-                loc=(6.0, -3.0, -30.0) if is_hero_staff else (6.0, -3.0, -10.0),
-                rot=(-26.0, -8.0, -10.0) if is_hero_staff else (-28.0, -6.0, -10.0),
+                item_meshes_by_id["abfp_staff"],
+                scale=(0.48, 0.48, 0.48),
+                loc=(6.0, -3.0, -30.0),
+                rot=(-26.0, -8.0, -10.0),
             ),
         )
     if "abfp_pickaxe" in item_meshes_by_id:
@@ -2830,7 +2892,6 @@ def main():
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed generating creature variants: {exc}")
 
-    merge_kaykit_fn = load_kaykit_merger(repo_root)
     creature_pbr_master = build_creature_pbr_master_material(raw_root)
     if not creature_tex_master:
         creature_tex_master = build_creature_textured_master_material()
@@ -2852,6 +2913,7 @@ def main():
     }
     imported_species = 0
     failed_species = []
+    missing_creature_audio = []
     for entry in manifest.get("creatures", []):
         src = raw_root / entry["dest"]
         if not src.exists():
@@ -2866,6 +2928,16 @@ def main():
                     import_src = merged_path
                     is_skeletal = False
                     unreal.log(f"[ABFP] Merged KayKit body parts -> {merged_path.name}")
+            elif (
+                not is_skeletal
+                and needs_multimesh_merge_fn is not None
+                and merge_multimesh_fn is not None
+                and needs_multimesh_merge_fn(src)
+            ):
+                merged_path = src.with_name(f"{src.stem}_unified.glb")
+                if merge_multimesh_fn(src, merged_path):
+                    import_src = merged_path
+                    unreal.log(f"[ABFP] Merged multi-mesh static creature -> {merged_path.name}")
             unreal.log(f"[ABFP] Importing creature {entry['id']} from {import_src.name}...")
             paths = import_asset(import_src, entry["unreal_dest"], is_skeletal=is_skeletal)
 
@@ -2915,8 +2987,14 @@ def main():
                         f"idle={bool(idle_anim)} walk={bool(walk_anim)} atk={bool(attack_anim)} "
                         f"hit={bool(hit_anim)} death={bool(death_anim)}"
                     )
-            hit_sound = audio_by_id.get(entry.get("hit_sound", ""))
-            death_sound = audio_by_id.get(entry.get("death_sound", ""))
+            hit_sound_id = entry.get("hit_sound", "")
+            death_sound_id = entry.get("death_sound", "")
+            hit_sound = audio_by_id.get(hit_sound_id)
+            death_sound = audio_by_id.get(death_sound_id)
+            if hit_sound_id and not hit_sound:
+                missing_creature_audio.append(f"{entry['id']}.hit={hit_sound_id}")
+            if death_sound_id and not death_sound:
+                missing_creature_audio.append(f"{entry['id']}.death={death_sound_id}")
             fit_scale, fit_loc = compute_creature_fit(skel_mesh or static_mesh, entry)
             fit_rot = entry.get("rotation_offset", [0.0, -90.0, 0.0])
             unreal_fit_rot = unreal.Rotator(pitch=float(fit_rot[0]), yaw=float(fit_rot[1]), roll=float(fit_rot[2]))
@@ -3029,6 +3107,17 @@ def main():
         f"{len(materials_by_name)} PBR materials, {len(floor_variants)} floors, {len(wall_variants)} walls, "
         f"{len(creature_entries)} creature rules, {len(item_entries)} item rules, {len(audio_by_id)} sounds."
     )
+    unreal.log(
+        f"[ABFP] Asset Audit Summary: "
+        f"terrain={imported_terrain}/{len(manifest.get('terrain_meshes', []))} (failed={failed_terrain}), "
+        f"polyhaven={imported_polyhaven}/{len(manifest.get('polyhaven_models', []))} (failed={failed_polyhaven}), "
+        f"items={len(item_meshes_by_id)}/{len(manifest.get('item_meshes', []))} (failed={failed_items}), "
+        f"creatures={imported_species}/{len(manifest.get('creatures', []))} (failed={failed_species}), "
+        f"audio={len(audio_by_id)}/{len(manifest.get('audio', []))}, "
+        f"missing_creature_audio={len(missing_creature_audio)}"
+    )
+    if missing_creature_audio:
+        unreal.log_warning(f"[ABFP] Missing creature audio bindings: {missing_creature_audio}")
 
 
 if __name__ == "__main__":

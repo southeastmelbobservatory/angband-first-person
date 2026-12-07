@@ -286,7 +286,8 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
                 FVector(6.0f, 3.0f, -6.0f), FRotator(-18.0f, -12.0f, 6.0f), FVector(0.42f));
             if (!WeaponVariant) WeaponVariant = PickOrFallback(LoadedVisualCatalog->FirstPersonMace);
         }
-        else if (Lower.Contains(TEXT("flail")) || Lower.Contains(TEXT("morningstar")) || Lower.Contains(TEXT("morning star")))
+        else if (Lower.Contains(TEXT("flail")) || Lower.Contains(TEXT("morningstar")) ||
+            Lower.Contains(TEXT("morning star")) || Lower.Contains(TEXT("ball-and-chain")))
         {
             WeaponKey = TEXT("FLAIL");
             WeaponVariant = TryCatalogItemViewModel(TEXT("flail"),

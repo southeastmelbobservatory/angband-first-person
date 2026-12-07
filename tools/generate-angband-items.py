@@ -152,44 +152,44 @@ def make_item_pbr_atlases(size: int = 512):
                 ao = 0.86 + rib * 0.10
                 h = 0.5 + rib * 0.30 + (pebble - 0.5) * 0.14
 
-            # Row 1: Metals (crisp linear whetstone/burnished finish — high PBR F0 contrast)
-            elif idx == 4:  # Brushed forged weapon steel / armor plate
-                brush = sin((lv * 76.0 + sin(lu * 8.0) * 1.4) * pi) * 7.5
-                fine = (_noise(lu * 32.0 + 2.0, lv * 12.0 + 4.0) - 0.5) * 12.0
-                r = 186.0 + brush + fine
-                g = 194.0 + brush + fine
-                b = 208.0 + brush + fine
-                rough = 0.21 + (n - 0.5) * 0.07
-                metal = 0.95
-                ao = 0.96 + (n - 0.5) * 0.04
-                h = 0.5 + brush * 0.018 + fine * 0.008
-            elif idx == 5:  # Cool oil-quenched dark wrought iron
-                hammer = (_noise(lu * 30.0 + 6.0, lv * 30.0 + 1.5) - 0.5) * 18.0
-                r = 74.0 + hammer * 0.6 + (n - 0.5) * 8.0
-                g = 80.0 + hammer * 0.6 + (n - 0.5) * 8.0
-                b = 92.0 + hammer * 0.65 + (n - 0.5) * 8.0
-                rough = 0.38 + (n - 0.5) * 0.10
-                metal = 0.88
-                ao = 0.90 + (n - 0.5) * 0.08
-                h = 0.5 + hammer * 0.020
-            elif idx == 6:  # Royal burnished antique brass / gold
-                sheen = sin((lu * 18.0 + lv * 10.0) * pi) * 10.0
-                r = 224.0 + (n - 0.5) * 10.0 + sheen
-                g = 174.0 + (n - 0.5) * 8.0 + sheen * 0.72
-                b = 62.0 + (n - 0.5) * 6.0 + sheen * 0.25
-                rough = 0.21 + (n - 0.5) * 0.07
+            # Row 1: Metals (sleek hand-forged linear luster — smooth specular flow, zero zebra normal ripples)
+            elif idx == 4:  # Hand-forged polished weapon steel / armor plate
+                grain = (_noise(lu * 14.0 + 2.0, lv * 4.5 + 4.0) - 0.5) * 11.0
+                micro = (_noise(lu * 28.0 + 7.1, lv * 9.0 + 1.3) - 0.5) * 5.0
+                r = 188.0 + grain + micro
+                g = 196.0 + grain + micro
+                b = 210.0 + grain + micro
+                rough = 0.22 + (n - 0.5) * 0.06
                 metal = 0.94
                 ao = 0.96 + (n - 0.5) * 0.04
-                h = 0.5 + sheen * 0.012
+                h = 0.5 + (n - 0.5) * 0.016 + micro * 0.0012
+            elif idx == 5:  # Cool oil-quenched dark wrought iron
+                hammer = (_noise(lu * 18.0 + 6.0, lv * 18.0 + 1.5) - 0.5) * 14.0
+                r = 76.0 + hammer * 0.55 + (n - 0.5) * 8.0
+                g = 82.0 + hammer * 0.55 + (n - 0.5) * 8.0
+                b = 94.0 + hammer * 0.60 + (n - 0.5) * 8.0
+                rough = 0.36 + (n - 0.5) * 0.09
+                metal = 0.88
+                ao = 0.92 + (n - 0.5) * 0.06
+                h = 0.5 + hammer * 0.0032 + (n - 0.5) * 0.018
+            elif idx == 6:  # Royal burnished antique brass / gold
+                sheen = (_noise(lu * 10.0 + 3.2, lv * 6.0 + 5.7) - 0.5) * 12.0
+                r = 224.0 + (n - 0.5) * 8.0 + sheen
+                g = 174.0 + (n - 0.5) * 7.0 + sheen * 0.72
+                b = 64.0 + (n - 0.5) * 5.0 + sheen * 0.28
+                rough = 0.21 + (n - 0.5) * 0.06
+                metal = 0.94
+                ao = 0.96 + (n - 0.5) * 0.04
+                h = 0.5 + (n - 0.5) * 0.012
             elif idx == 7:  # Mirror-polished elven silver / mithril
-                polish = sin((lv * 54.0 + n * 2.0) * pi) * 6.0
-                r = 214.0 + (n - 0.5) * 8.0 + polish
-                g = 226.0 + (n - 0.5) * 8.0 + polish
-                b = 242.0 + (n - 0.5) * 6.0 + polish
-                rough = 0.14 + (n - 0.5) * 0.05
+                polish = (_noise(lu * 12.0 + 8.4, lv * 5.0 + 2.1) - 0.5) * 9.0
+                r = 216.0 + (n - 0.5) * 6.0 + polish
+                g = 228.0 + (n - 0.5) * 6.0 + polish
+                b = 244.0 + (n - 0.5) * 5.0 + polish
+                rough = 0.14 + (n - 0.5) * 0.04
                 metal = 0.97
                 ao = 0.98
-                h = 0.5 + polish * 0.012
+                h = 0.5 + (n - 0.5) * 0.009
 
             # Row 2: Fabrics, Scales & Aged Parchment
             elif idx == 8:  # Woven forest-emerald wool cloak cloth

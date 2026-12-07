@@ -309,10 +309,15 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
     bIsCursedItem = (Meta & ABFPObjectMetaFlags::Cursed) != 0;
 
     const int32 Tval = Entity.CategoryId;
+    const FString LowerItemName = Entity.Name.ToLower();
+    const bool bGemTreasure = (Tval == 35) &&
+        (LowerItemName.Contains(TEXT("garnet")) || LowerItemName.Contains(TEXT("opal")) ||
+         LowerItemName.Contains(TEXT("sapphire")) || LowerItemName.Contains(TEXT("rub")) ||
+         LowerItemName.Contains(TEXT("emerald")) || LowerItemName.Contains(TEXT("diamond")));
     /* Flavor-colored Angband categories: Amulet(20), Ring(21), Staff(22), Wand(23), Rod(24),
-       Scroll(25), Potion(26), Spellbooks(30..33), Gold(35). */
+       Potion(26), Spellbooks(30..34), and Precious Gems (35). */
     const bool bFlavorColored = (Tval == 20 || Tval == 21 || Tval == 22 || Tval == 23 ||
-        Tval == 24 || Tval == 26 || (Tval >= 30 && Tval <= 33));
+        Tval == 24 || Tval == 26 || (Tval >= 30 && Tval <= 34) || bGemTreasure);
     const bool bGoldItem = (Tval == 35);
 
     FLinearColor FlavorTint = (Attr >= 0) ? AngbandItemColorForAttr(Attr) : AccentGlowColor;

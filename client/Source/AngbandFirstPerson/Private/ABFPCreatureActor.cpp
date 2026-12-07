@@ -871,40 +871,14 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
 void AABFPCreatureActor::ConfigureCreatureAccessory(const FString& LowerName)
 {
     uint8 DesiredKind = 0;
-    if (bUsingCustomVisual && !bDying)
+    if (bUsingCustomVisual && !bDying && bIsUniqueBoss)
     {
         const bool bHasSculptedCrown = ContainsWholeWord(LowerName, TEXT("morgoth")) || ContainsWholeWord(LowerName, TEXT("sauron")) ||
             ContainsWholeWord(LowerName, TEXT("archlich")) || ContainsWholeWord(LowerName, TEXT("witch-king")) ||
             LowerName.Contains(TEXT("nazg")) || ContainsWholeWord(LowerName, TEXT("ringwraith"));
-        const bool bIsRoyaltyOrBoss = bIsUniqueBoss || ContainsWholeWord(LowerName, TEXT("king")) ||
-            ContainsWholeWord(LowerName, TEXT("queen")) || ContainsWholeWord(LowerName, TEXT("emperor")) ||
-            ContainsWholeWord(LowerName, TEXT("chieftain")) || ContainsWholeWord(LowerName, TEXT("overlord")) ||
-            ContainsWholeWord(LowerName, TEXT("lord"));
-        const bool bIsSpellcaster = ContainsWholeWord(LowerName, TEXT("mage")) || ContainsWholeWord(LowerName, TEXT("wizard")) ||
-            ContainsWholeWord(LowerName, TEXT("sorcerer")) || ContainsWholeWord(LowerName, TEXT("shaman")) ||
-            ContainsWholeWord(LowerName, TEXT("priest")) || ContainsWholeWord(LowerName, TEXT("druid")) ||
-            ContainsWholeWord(LowerName, TEXT("necromancer")) || ContainsWholeWord(LowerName, TEXT("illusionist")) ||
-            ContainsWholeWord(LowerName, TEXT("mystic")) || ContainsWholeWord(LowerName, TEXT("conjurer")) ||
-            ContainsWholeWord(LowerName, TEXT("warlock")) || ContainsWholeWord(LowerName, TEXT("acolyte")) ||
-            ContainsWholeWord(LowerName, TEXT("apprentice")) || ContainsWholeWord(LowerName, TEXT("witch")) ||
-            ContainsWholeWord(LowerName, TEXT("lich"));
-        const bool bIsArmoredElite = ContainsWholeWord(LowerName, TEXT("knight")) || ContainsWholeWord(LowerName, TEXT("paladin")) ||
-            ContainsWholeWord(LowerName, TEXT("captain")) || ContainsWholeWord(LowerName, TEXT("warlord")) ||
-            ContainsWholeWord(LowerName, TEXT("champion")) || ContainsWholeWord(LowerName, TEXT("guard")) ||
-            ContainsWholeWord(LowerName, TEXT("berserker")) || ContainsWholeWord(LowerName, TEXT("uruk")) ||
-            ContainsWholeWord(LowerName, TEXT("veteran")) || ContainsWholeWord(LowerName, TEXT("gladiator"));
-
-        if (bIsRoyaltyOrBoss && !bHasSculptedCrown)
+        if (!bHasSculptedCrown)
         {
-            DesiredKind = 1; /* Radiant golden boss/monarch halo crown */
-        }
-        else if (bIsSpellcaster)
-        {
-            DesiredKind = 2; /* Orbiting elemental spell-focus orb */
-        }
-        else if (bIsArmoredElite)
-        {
-            DesiredKind = 3; /* Forged-steel heraldic buckler crest */
+            DesiredKind = 1; /* Radiant golden boss halo crown strictly for unique bosses without sculpted crowns */
         }
     }
 
@@ -914,7 +888,7 @@ void AABFPCreatureActor::ConfigureCreatureAccessory(const FString& LowerName)
         if (AccessoryRoot) AccessoryRoot->SetVisibility(false, true);
         return;
     }
-    if (!GetWorld() || !CachedBasicMat || !CachedSphereMesh || !CachedCylinderMesh || !CachedCubeMesh || !CachedConeMesh)
+    if (!GetWorld() || !CachedBasicMat || !CachedCylinderMesh || !CachedConeMesh)
     {
         return;
     }
@@ -943,73 +917,23 @@ void AABFPCreatureActor::ConfigureCreatureAccessory(const FString& LowerName)
         AccessoryParts.Add(AccPart);
     }
 
-    if (AccessoryKind == 1)
+    /* Floating 3-spike radiant gold crown/halo centered cleanly above the unique boss's head. */
+    BaseAccessoryLocation = FVector(0.0f, 0.0f, CachedMeshTopZ + 11.0f);
+    if (AccessoryMat) AccessoryMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.80f, 0.22f));
+    AccessoryParts[0]->SetStaticMesh(CachedCylinderMesh.Get());
+    AccessoryParts[0]->SetRelativeLocation(FVector::ZeroVector);
+    AccessoryParts[0]->SetRelativeRotation(FRotator::ZeroRotator);
+    AccessoryParts[0]->SetRelativeScale3D(FVector(0.38f, 0.38f, 0.045f));
+    AccessoryParts[0]->SetVisibility(true);
+    for (int32 SpIdx = 0; SpIdx < 3; ++SpIdx)
     {
-        /* Floating 3-spike radiant gold crown/halo centered cleanly above the boss's head. */
-        BaseAccessoryLocation = FVector(0.0f, 0.0f, CachedMeshTopZ + 11.0f);
-        if (AccessoryMat) AccessoryMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.80f, 0.22f));
-        AccessoryParts[0]->SetStaticMesh(CachedCylinderMesh.Get());
-        AccessoryParts[0]->SetRelativeLocation(FVector::ZeroVector);
-        AccessoryParts[0]->SetRelativeRotation(FRotator::ZeroRotator);
-        AccessoryParts[0]->SetRelativeScale3D(FVector(0.38f, 0.38f, 0.045f));
-        AccessoryParts[0]->SetVisibility(true);
-        for (int32 SpIdx = 0; SpIdx < 3; ++SpIdx)
-        {
-            const float Ang = static_cast<float>(SpIdx) * (2.0f * PI / 3.0f);
-            UStaticMeshComponent* Spike = AccessoryParts[SpIdx + 1];
-            Spike->SetStaticMesh(CachedConeMesh.Get());
-            Spike->SetRelativeLocation(FVector(FMath::Cos(Ang) * 16.0f, FMath::Sin(Ang) * 16.0f, 9.0f));
-            Spike->SetRelativeRotation(FRotator::ZeroRotator);
-            Spike->SetRelativeScale3D(FVector(0.075f, 0.075f, 0.14f));
-            Spike->SetVisibility(true);
-        }
-    }
-    else if (AccessoryKind == 2)
-    {
-        /* Luminous orbiting spell-focus crystal orb + twin hovering rune shards beside casting hand. */
-        BaseAccessoryLocation = FVector(24.0f, 48.0f * VariantScaleMul.Y, FMath::Clamp(CachedMeshTopZ * 0.62f, 52.0f, 165.0f));
-        FLinearColor OrbCol = bVariantHasTint ? VariantTintColor : FLinearColor(0.36f, 0.82f, 1.0f);
-        OrbCol.R = FMath::Clamp(OrbCol.R * 1.15f + 0.16f, 0.18f, 1.0f);
-        OrbCol.G = FMath::Clamp(OrbCol.G * 1.15f + 0.16f, 0.18f, 1.0f);
-        OrbCol.B = FMath::Clamp(OrbCol.B * 1.15f + 0.20f, 0.22f, 1.0f);
-        if (AccessoryMat) AccessoryMat->SetVectorParameterValue(TEXT("Color"), OrbCol);
-        AccessoryParts[0]->SetStaticMesh(CachedSphereMesh.Get());
-        AccessoryParts[0]->SetRelativeLocation(FVector::ZeroVector);
-        AccessoryParts[0]->SetRelativeRotation(FRotator::ZeroRotator);
-        AccessoryParts[0]->SetRelativeScale3D(FVector(0.16f, 0.16f, 0.16f));
-        AccessoryParts[0]->SetVisibility(true);
-        AccessoryParts[1]->SetStaticMesh(CachedConeMesh.Get());
-        AccessoryParts[1]->SetRelativeLocation(FVector(14.0f, 0.0f, 4.0f));
-        AccessoryParts[1]->SetRelativeRotation(FRotator(0.0f, 0.0f, 25.0f));
-        AccessoryParts[1]->SetRelativeScale3D(FVector(0.045f, 0.045f, 0.095f));
-        AccessoryParts[1]->SetVisibility(true);
-        AccessoryParts[2]->SetStaticMesh(CachedConeMesh.Get());
-        AccessoryParts[2]->SetRelativeLocation(FVector(-14.0f, 0.0f, -4.0f));
-        AccessoryParts[2]->SetRelativeRotation(FRotator(180.0f, 0.0f, -25.0f));
-        AccessoryParts[2]->SetRelativeScale3D(FVector(0.045f, 0.045f, 0.095f));
-        AccessoryParts[2]->SetVisibility(true);
-        AccessoryParts[3]->SetVisibility(false);
-    }
-    else
-    {
-        /* Darkened steel + brass kite buckler emblem at off-hand flank for knights/captains/warlords. */
-        BaseAccessoryLocation = FVector(26.0f, -46.0f * VariantScaleMul.Y, FMath::Clamp(CachedMeshTopZ * 0.56f, 48.0f, 155.0f));
-        FLinearColor ShieldCol = bVariantHasTint
-            ? FLinearColor::LerpUsingHSV(FLinearColor(0.24f, 0.26f, 0.30f), VariantTintColor, 0.42f)
-            : FLinearColor(0.32f, 0.34f, 0.38f);
-        if (AccessoryMat) AccessoryMat->SetVectorParameterValue(TEXT("Color"), ShieldCol);
-        AccessoryParts[0]->SetStaticMesh(CachedCubeMesh.Get());
-        AccessoryParts[0]->SetRelativeLocation(FVector::ZeroVector);
-        AccessoryParts[0]->SetRelativeRotation(FRotator(0.0f, 14.0f, 0.0f));
-        AccessoryParts[0]->SetRelativeScale3D(FVector(0.055f, 0.34f, 0.44f));
-        AccessoryParts[0]->SetVisibility(true);
-        AccessoryParts[1]->SetStaticMesh(CachedSphereMesh.Get());
-        AccessoryParts[1]->SetRelativeLocation(FVector(4.0f, 0.0f, 2.0f));
-        AccessoryParts[1]->SetRelativeRotation(FRotator::ZeroRotator);
-        AccessoryParts[1]->SetRelativeScale3D(FVector(0.06f, 0.11f, 0.11f));
-        AccessoryParts[1]->SetVisibility(true);
-        AccessoryParts[2]->SetVisibility(false);
-        AccessoryParts[3]->SetVisibility(false);
+        const float Ang = static_cast<float>(SpIdx) * (2.0f * PI / 3.0f);
+        UStaticMeshComponent* Spike = AccessoryParts[SpIdx + 1];
+        Spike->SetStaticMesh(CachedConeMesh.Get());
+        Spike->SetRelativeLocation(FVector(FMath::Cos(Ang) * 16.0f, FMath::Sin(Ang) * 16.0f, 9.0f));
+        Spike->SetRelativeRotation(FRotator::ZeroRotator);
+        Spike->SetRelativeScale3D(FVector(0.075f, 0.075f, 0.14f));
+        Spike->SetVisibility(true);
     }
 
     AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation);
@@ -1778,26 +1702,11 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             }
         }
 
-        if (AccessoryKind != 0 && AccessoryRoot && AccessoryRoot->IsVisible())
+        if (AccessoryKind == 1 && AccessoryRoot && AccessoryRoot->IsVisible())
         {
-            if (AccessoryKind == 1)
-            {
-                const float CrownBob = FMath::Sin(Phase * 2.4f) * 4.5f;
-                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + FVector(Offset.X * 0.5f, Offset.Y * 0.5f, Offset.Z + CrownBob));
-                AccessoryRoot->SetRelativeRotation(FRotator(0.0f, FMath::Fmod(Phase * 42.0f, 360.0f), 0.0f));
-            }
-            else if (AccessoryKind == 2)
-            {
-                const float OrbBob = FMath::Sin(Phase * 3.4f) * 6.5f;
-                const float OrbOrbit = FMath::Cos(Phase * 1.9f) * 5.0f;
-                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + FVector(Offset.X + OrbOrbit, 0.0f, Offset.Z + OrbBob));
-                AccessoryRoot->SetRelativeRotation(FRotator(0.0f, FMath::Fmod(Phase * 78.0f, 360.0f), FMath::Sin(Phase * 2.0f) * 14.0f));
-            }
-            else
-            {
-                AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + Offset);
-                AccessoryRoot->SetRelativeRotation(FRotator(RotDelta.Pitch * 0.6f, RotDelta.Yaw, RotDelta.Roll * 0.6f));
-            }
+            const float CrownBob = FMath::Sin(Phase * 2.4f) * 4.5f;
+            AccessoryRoot->SetRelativeLocation(BaseAccessoryLocation + FVector(Offset.X * 0.5f, Offset.Y * 0.5f, Offset.Z + CrownBob));
+            AccessoryRoot->SetRelativeRotation(FRotator(0.0f, FMath::Fmod(Phase * 42.0f, 360.0f), 0.0f));
         }
 
         const bool bNeedIdleCustom = (bIdleAnimActive || bHasStatusVisual) &&

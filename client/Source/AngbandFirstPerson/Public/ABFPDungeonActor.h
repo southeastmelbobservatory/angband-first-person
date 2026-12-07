@@ -220,6 +220,7 @@ private:
     UPROPERTY() TObjectPtr<USkyLightComponent> AmbientSky;
     UPROPERTY() TObjectPtr<USkyAtmosphereComponent> TownSky;
     UPROPERTY() TObjectPtr<UDirectionalLightComponent> TownSunLight;
+    UPROPERTY() TObjectPtr<UDirectionalLightComponent> TownSkyFillLight;
     UPROPERTY() TObjectPtr<UPostProcessComponent> AtmospherePostProcess;
     UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RoomLights;
     UPROPERTY(Transient) TArray<float> RoomLightPhases;

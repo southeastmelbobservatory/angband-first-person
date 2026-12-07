@@ -8,6 +8,8 @@ assets, and lowers T-pose arms into combat-ready stances holding class-appropria
 Uses Python 3 standard library only (no external dependencies).
 """
 
+import base64
+import copy
 import json
 import math
 import struct
@@ -441,6 +443,282 @@ def merge_kaykit_glb(src_path: Path, dst_path: Path) -> bool:
     header = struct.pack("<III", 0x46546C67, 2, total_len)
     jchunk = struct.pack("<II", len(jbytes), 0x4E4F534A) + jbytes
     bchunk = struct.pack("<II", len(buf), 0x004E4942) + bytes(buf)
+
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    dst_path.write_bytes(header + jchunk + bchunk)
+    return True
+
+
+def _load_gltf_or_glb(path: Path):
+    """Load either a binary .glb or JSON .gltf (resolving .bin / base64 buffers) and compute world transforms."""
+    ext = path.suffix.lower()
+    if ext == ".glb":
+        data = path.read_bytes()
+        if len(data) < 28 or data[:4] != b"glTF":
+            return None, None, None
+        json_len = struct.unpack_from("<I", data, 12)[0]
+        gltf = json.loads(data[20 : 20 + json_len].decode("utf-8"))
+        bin_off = 20 + json_len + 8
+        bin_len = struct.unpack_from("<I", data, 20 + json_len)[0]
+        buffers = [data[bin_off : bin_off + bin_len]]
+    elif ext == ".gltf":
+        gltf = json.loads(path.read_text(encoding="utf-8"))
+        buffers = []
+        for b in gltf.get("buffers", []):
+            uri = b.get("uri", "")
+            if uri.startswith("data:"):
+                b64 = uri.split(",", 1)[1]
+                buffers.append(base64.b64decode(b64))
+            elif uri:
+                buffers.append((path.parent / uri).read_bytes())
+            else:
+                buffers.append(b"")
+    else:
+        return None, None, None
+
+    nodes = gltf.get("nodes", [])
+    scenes = gltf.get("scenes", [])
+    root_nodes = scenes[gltf.get("scene", 0)].get("nodes", []) if scenes else list(range(len(nodes)))
+    world_mats = {}
+
+    def walk(idx, parent_m):
+        m = mat4_mul(parent_m, node_local_mat(nodes[idx]))
+        world_mats[idx] = m
+        for ch in nodes[idx].get("children", []):
+            walk(ch, m)
+
+    for r in root_nodes:
+        walk(r, mat4_identity())
+    return gltf, buffers, world_mats
+
+
+def _read_accessor_bufs(gltf, buffers, acc_idx):
+    acc = gltf["accessors"][acc_idx]
+    bv = gltf["bufferViews"][acc["bufferView"]]
+    bin_data = buffers[bv.get("buffer", 0)]
+    count = acc["count"]
+    comp_type = acc["componentType"]
+    acc_type = acc["type"]
+    fmt_map = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
+    size_map = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+    num_map = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+    n_comp = num_map[acc_type]
+    c_fmt = fmt_map[comp_type]
+    elem_size = size_map[comp_type] * n_comp
+    stride = bv.get("byteStride", elem_size)
+    offset = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    s_obj = struct.Struct("<" + c_fmt * n_comp)
+    out = []
+    for i in range(count):
+        vals = s_obj.unpack_from(bin_data, offset + i * stride)
+        out.append(vals[0] if n_comp == 1 else vals)
+    return out
+
+
+def needs_static_multimesh_merge(src_path: Path) -> bool:
+    """Return True if a static glTF/GLB has multiple mesh nodes or multiple meshes
+    (which UE 5.8 Interchange would otherwise split into separate StaticMesh assets)."""
+    try:
+        ext = src_path.suffix.lower()
+        if ext == ".glb":
+            data = src_path.read_bytes()
+            if len(data) < 28 or data[:4] != b"glTF":
+                return False
+            json_len = struct.unpack_from("<I", data, 12)[0]
+            gltf = json.loads(data[20 : 20 + json_len].decode("utf-8"))
+        elif ext == ".gltf":
+            gltf = json.loads(src_path.read_text(encoding="utf-8"))
+        else:
+            return False
+        if gltf.get("skins"):
+            return False
+        if "KHR_draco_mesh_compression" in gltf.get("extensionsRequired", []):
+            return False
+        mesh_nodes = [n for n in gltf.get("nodes", []) if "mesh" in n]
+        return len(gltf.get("meshes", [])) > 1 or len(mesh_nodes) > 1
+    except Exception:
+        return False
+
+
+def merge_static_multimesh_gltf(src_path: Path, dst_path: Path) -> bool:
+    """Merge a multi-mesh static .glb or .gltf into ONE single-mesh, multi-primitive GLB
+    preserving all original materials, PBR textures (albedo/normal/ORM/emissive), and
+    node hierarchy transforms so UE 5.8 Interchange imports one complete StaticMesh."""
+    gltf, buffers, world_mats = _load_gltf_or_glb(src_path)
+    if gltf is None:
+        return False
+    if gltf.get("skins") or "KHR_draco_mesh_compression" in gltf.get("extensionsRequired", []):
+        return False
+
+    nodes = gltf.get("nodes", [])
+    meshes = gltf.get("meshes", [])
+    mesh_nodes = [(idx, n) for idx, n in enumerate(nodes) if "mesh" in n]
+    if not mesh_nodes:
+        return False
+
+    out_buf = bytearray()
+
+    def add_chunk(raw_bytes):
+        while len(out_buf) % 4 != 0:
+            out_buf.append(0)
+        off = len(out_buf)
+        out_buf.extend(raw_bytes)
+        return off, len(raw_bytes)
+
+    buffer_views = []
+    accessors = []
+    out_images = []
+    out_textures = copy.deepcopy(gltf.get("textures", []))
+    out_materials = copy.deepcopy(gltf.get("materials", []))
+    out_samplers = copy.deepcopy(gltf.get("samplers", []))
+
+    # Copy/embed all images (from bufferView, data URI, or external relative file)
+    for ii, img in enumerate(gltf.get("images", [])):
+        img_bytes = None
+        mime = img.get("mimeType", "")
+        if "bufferView" in img:
+            ibv = gltf["bufferViews"][img["bufferView"]]
+            ibuf = buffers[ibv.get("buffer", 0)]
+            ioff = ibv.get("byteOffset", 0)
+            img_bytes = ibuf[ioff : ioff + ibv["byteLength"]]
+        elif img.get("uri", "").startswith("data:"):
+            hdr, b64 = img["uri"].split(",", 1)
+            img_bytes = base64.b64decode(b64)
+            if not mime and ";" in hdr:
+                mime = hdr.split(":", 1)[1].split(";", 1)[0]
+        elif img.get("uri"):
+            ip = src_path.parent / img["uri"]
+            if ip.is_file():
+                img_bytes = ip.read_bytes()
+                if not mime:
+                    mime = "image/jpeg" if ip.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+        if not img_bytes:
+            return False
+        if not mime:
+            mime = "image/jpeg" if img_bytes[:2] == b"\xff\xd8" else "image/png"
+        ioff, ilen = add_chunk(img_bytes)
+        ibv_idx = len(buffer_views)
+        buffer_views.append({"buffer": 0, "byteOffset": ioff, "byteLength": ilen})
+        entry = {"bufferView": ibv_idx, "mimeType": mime}
+        if img.get("name"):
+            entry["name"] = img["name"]
+        else:
+            entry["name"] = f"{dst_path.stem}_Img{ii}"
+        out_images.append(entry)
+
+    # Group transformed geometry by material index so each material slot becomes 1 clean primitive
+    buckets_by_mat = {}
+    mat_order = []
+    for node_idx, node in mesh_nodes:
+        wm = world_mats.get(node_idx, mat4_identity())
+        # Check determinant sign in case of negative mirror scale (flip winding if det < 0)
+        det3 = (
+            wm[0] * (wm[5] * wm[10] - wm[6] * wm[9])
+            - wm[4] * (wm[1] * wm[10] - wm[2] * wm[9])
+            + wm[8] * (wm[1] * wm[6] - wm[2] * wm[5])
+        )
+        flip_wind = det3 < 0.0
+        mesh = meshes[node["mesh"]]
+        for prim in mesh.get("primitives", []):
+            attrs = prim.get("attributes", {})
+            if "POSITION" not in attrs:
+                continue
+            mat_idx = prim.get("material", 0)
+            if mat_idx not in buckets_by_mat:
+                buckets_by_mat[mat_idx] = {"pos": [], "nor": [], "uv": [], "idx": []}
+                mat_order.append(mat_idx)
+            bkt = buckets_by_mat[mat_idx]
+            pos = _read_accessor_bufs(gltf, buffers, attrs["POSITION"])
+            nor = _read_accessor_bufs(gltf, buffers, attrs["NORMAL"]) if "NORMAL" in attrs else [(0.0, 1.0, 0.0)] * len(pos)
+            uv = _read_accessor_bufs(gltf, buffers, attrs["TEXCOORD_0"]) if "TEXCOORD_0" in attrs else [(0.0, 0.0)] * len(pos)
+            indices = _read_accessor_bufs(gltf, buffers, prim["indices"]) if "indices" in prim else list(range(len(pos)))
+
+            base_v = len(bkt["pos"])
+            for p, n, t in zip(pos, nor, uv):
+                bkt["pos"].append(transform_point(wm, p[0], p[1], p[2]))
+                bkt["nor"].append(transform_normal(wm, n[0], n[1], n[2]))
+                bkt["uv"].append((float(t[0]), float(t[1])))
+            if flip_wind:
+                for ti in range(0, len(indices) - 2, 3):
+                    bkt["idx"].extend((base_v + int(indices[ti]), base_v + int(indices[ti + 2]), base_v + int(indices[ti + 1])))
+            else:
+                for k in indices:
+                    bkt["idx"].append(base_v + int(k))
+
+    primitives = []
+    for mat_idx in mat_order:
+        bkt = buckets_by_mat[mat_idx]
+        pos, nor, uv, idx_arr = bkt["pos"], bkt["nor"], bkt["uv"], bkt["idx"]
+        if not pos or not idx_arr:
+            continue
+        pmin = [min(p[k] for p in pos) for k in range(3)]
+        pmax = [max(p[k] for p in pos) for k in range(3)]
+        pos_off, pos_len = add_chunk(struct.pack(f"<{len(pos) * 3}f", *[v for p in pos for v in p]))
+        nor_off, nor_len = add_chunk(struct.pack(f"<{len(nor) * 3}f", *[v for n in nor for v in n]))
+        uv_off, uv_len = add_chunk(struct.pack(f"<{len(uv) * 2}f", *[v for t in uv for v in t]))
+        use_u16 = len(pos) < 65535
+        idx_ct = 5123 if use_u16 else 5125
+        idx_off, idx_len = add_chunk(struct.pack(f"<{len(idx_arr)}{'H' if use_u16 else 'I'}", *idx_arr))
+
+        bv0 = len(buffer_views)
+        buffer_views.extend([
+            {"buffer": 0, "byteOffset": pos_off, "byteLength": pos_len, "target": 34962},
+            {"buffer": 0, "byteOffset": nor_off, "byteLength": nor_len, "target": 34962},
+            {"buffer": 0, "byteOffset": uv_off, "byteLength": uv_len, "target": 34962},
+            {"buffer": 0, "byteOffset": idx_off, "byteLength": idx_len, "target": 34963},
+        ])
+        acc0 = len(accessors)
+        accessors.extend([
+            {"bufferView": bv0 + 0, "componentType": 5126, "count": len(pos), "type": "VEC3", "min": pmin, "max": pmax},
+            {"bufferView": bv0 + 1, "componentType": 5126, "count": len(nor), "type": "VEC3"},
+            {"bufferView": bv0 + 2, "componentType": 5126, "count": len(uv), "type": "VEC2"},
+            {"bufferView": bv0 + 3, "componentType": idx_ct, "count": len(idx_arr), "type": "SCALAR", "min": [0], "max": [max(idx_arr)]},
+        ])
+        prim_def = {
+            "attributes": {"POSITION": acc0 + 0, "NORMAL": acc0 + 1, "TEXCOORD_0": acc0 + 2},
+            "indices": acc0 + 3,
+        }
+        if out_materials and 0 <= mat_idx < len(out_materials):
+            prim_def["material"] = mat_idx
+        primitives.append(prim_def)
+
+    if not primitives:
+        return False
+
+    while len(out_buf) % 4 != 0:
+        out_buf.append(0)
+
+    out_gltf = {
+        "asset": {"version": "2.0", "generator": "ABFP Static Multi-Mesh Unified Merger"},
+        "scene": 0,
+        "scenes": [{"name": "Scene", "nodes": [0]}],
+        "nodes": [{"name": dst_path.stem, "mesh": 0}],
+        "meshes": [{"name": dst_path.stem, "primitives": primitives}],
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+        "buffers": [{"byteLength": len(out_buf)}],
+    }
+    if out_materials:
+        out_gltf["materials"] = out_materials
+    if out_images:
+        out_gltf["images"] = out_images
+    if out_textures:
+        out_gltf["textures"] = out_textures
+    if out_samplers:
+        out_gltf["samplers"] = out_samplers
+    if gltf.get("extensionsUsed"):
+        keep_ext = [e for e in gltf["extensionsUsed"] if e != "KHR_draco_mesh_compression"]
+        if keep_ext:
+            out_gltf["extensionsUsed"] = keep_ext
+
+    jbytes = json.dumps(out_gltf, separators=(",", ":")).encode("utf-8")
+    while len(jbytes) % 4 != 0:
+        jbytes += b" "
+
+    total_len = 12 + 8 + len(jbytes) + 8 + len(out_buf)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    jchunk = struct.pack("<II", len(jbytes), 0x4E4F534A) + jbytes
+    bchunk = struct.pack("<II", len(out_buf), 0x004E4942) + bytes(out_buf)
 
     dst_path.parent.mkdir(parents=True, exist_ok=True)
     dst_path.write_bytes(header + jchunk + bchunk)
