@@ -139,6 +139,8 @@ AABFPDungeonActor::AABFPDungeonActor()
     TownSunLight->SetIntensity(2.4f);
     TownSunLight->SetLightColor(FLinearColor(1.0f, 0.84f, 0.66f));
     TownSunLight->SetAtmosphereSunLight(true);
+    TownSunLight->AtmosphereSunLightIndex = 0;
+    TownSunLight->ForwardShadingPriority = 2;
     TownSunLight->SetCastShadows(false);
     TownSunLight->SetVisibility(false);
 
@@ -149,6 +151,9 @@ AABFPDungeonActor::AABFPDungeonActor()
     TownSkyFillLight->SetIntensity(0.85f);
     TownSkyFillLight->SetLightColor(FLinearColor(0.76f, 0.86f, 1.00f));
     TownSkyFillLight->SetAtmosphereSunLight(false);
+    TownSkyFillLight->AtmosphereSunLightIndex = 1;
+    TownSkyFillLight->ForwardShadingPriority = 0;
+    TownSkyFillLight->bAffectTranslucentLighting = false;
     TownSkyFillLight->SetCastShadows(false);
     TownSkyFillLight->SetVisibility(false);
 
