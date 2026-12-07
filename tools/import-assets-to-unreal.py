@@ -976,120 +976,253 @@ def build_creature_textured_material(entry_id: str, tex_path: Path, roughness: f
 
 
 def wire_creature_vertex_motion(mel, mat, tag: str):
-    """Attach lightweight GPU WorldPositionOffset breathing + wing-flutter motion to creature
-    master materials. Driven per-instance by AnimAmp (cm), AnimWingAmp (cm), AnimSpeed (Hz),
-    and AnimPhase (0..1). Defaults to 0 amplitude so unconfigured meshes stay static.
-    Feet near Z=0 remain pinned via Saturate((WorldPos.Z - ObjPos.Z) * 0.0085)."""
+    """Attach zero-branch GPU WorldPositionOffset articulated animation to creature master
+    materials (Tier 2 static-creature animation + subtle skeletal breath).
+
+    Parameters (all default to 0.0 amplitude so unconfigured meshes/thumbnails stay static):
+      - AnimFacing      : (FwdX, FwdY, MeshHeightCm, 0) for actor-aligned local coords
+      - AnimAmp         : gentle torso breathing bob (cm)
+      - AnimWingAmp     : wing-beat vertical sweep driven by lateral Side^2 (cm)
+      - AnimStridePhase : continuous stride cycle (0..1 cycles, matching UE Sine period=1)
+      - AnimStrideAmp   : alternating leg-stride & counter-arm swing along Forward (cm)
+      - AnimSlitherAmp  : traveling lateral S-wave along Forward + Height (cm)
+      - AnimAttackPulse : 0..1 strike curve snapping upper torso/claws forward (feet planted)
+      - AnimSpeed       : idle breath / wing / slither frequency (Hz)
+      - AnimPhase       : per-actor phase offset (0..1)
+    """
     try:
-        anim_amp = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 860)
-        anim_amp.set_editor_property("parameter_name", "AnimAmp")
-        anim_amp.set_editor_property("default_value", 0.0)
+        def _scalar(name, val, gx, gy):
+            p = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, gx, gy)
+            p.set_editor_property("parameter_name", name)
+            p.set_editor_property("default_value", float(val))
+            return p
 
-        anim_wing_amp = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 950)
-        anim_wing_amp.set_editor_property("parameter_name", "AnimWingAmp")
-        anim_wing_amp.set_editor_property("default_value", 0.0)
+        def _const(val, gx, gy):
+            c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, gx, gy)
+            c.set_editor_property("r", float(val))
+            return c
 
-        anim_speed = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 1040)
-        anim_speed.set_editor_property("parameter_name", "AnimSpeed")
-        anim_speed.set_editor_property("default_value", 0.42)
+        def _mask(node, r, g, b, gx, gy):
+            m = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, gx, gy)
+            m.set_editor_property("r", bool(r))
+            m.set_editor_property("g", bool(g))
+            m.set_editor_property("b", bool(b))
+            m.set_editor_property("a", False)
+            connect_single_input(mel, node, "", m)
+            return m
 
-        anim_phase = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -960, 1130)
-        anim_phase.set_editor_property("parameter_name", "AnimPhase")
-        anim_phase.set_editor_property("default_value", 0.0)
+        def _bin(expr_cls, a, b, gx, gy):
+            n = mel.create_material_expression(mat, expr_cls, gx, gy)
+            mel.connect_material_expressions(a, "", n, "A")
+            mel.connect_material_expressions(b, "", n, "B")
+            return n
 
-        wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1180, 740)
-        opos = mel.create_material_expression(mat, unreal.MaterialExpressionObjectPositionWS, -1180, 840)
-        rel_pos = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -960, 760)
-        mel.connect_material_expressions(wpos, "", rel_pos, "A")
-        mel.connect_material_expressions(opos, "", rel_pos, "B")
+        def _unary(expr_cls, a, gx, gy):
+            n = mel.create_material_expression(mat, expr_cls, gx, gy)
+            connect_single_input(mel, a, "", n)
+            return n
 
-        rel_z = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -760, 740)
-        rel_z.set_editor_property("r", False)
-        rel_z.set_editor_property("g", False)
-        rel_z.set_editor_property("b", True)
-        rel_z.set_editor_property("a", False)
-        connect_single_input(mel, rel_pos, "", rel_z)
+        anim_amp = _scalar("AnimAmp", 0.0, -1180, 900)
+        anim_wing_amp = _scalar("AnimWingAmp", 0.0, -1180, 980)
+        anim_speed = _scalar("AnimSpeed", 0.42, -1180, 1060)
+        anim_phase = _scalar("AnimPhase", 0.0, -1180, 1140)
+        anim_stride_phase = _scalar("AnimStridePhase", 0.0, -1180, 1220)
+        anim_stride_amp = _scalar("AnimStrideAmp", 0.0, -1180, 1300)
+        anim_slither_amp = _scalar("AnimSlitherAmp", 0.0, -1180, 1380)
+        anim_attack_pulse = _scalar("AnimAttackPulse", 0.0, -1180, 1460)
 
-        h_scale = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -760, 820)
-        h_scale.set_editor_property("r", 0.0085)
-        h_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 760)
-        mel.connect_material_expressions(rel_z, "", h_mul, "A")
-        mel.connect_material_expressions(h_scale, "", h_mul, "B")
-        h_weight = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, -420, 760)
-        connect_single_input(mel, h_mul, "", h_weight)
+        anim_facing = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -1420, 1120)
+        anim_facing.set_editor_property("parameter_name", "AnimFacing")
+        anim_facing.set_editor_property("default_value", unreal.LinearColor(1.0, 0.0, 150.0, 0.0))
 
-        # Primary breathing + subtle torso sway wave
-        t_node = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -760, 1020)
-        t_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 1020)
-        mel.connect_material_expressions(t_node, "", t_mul, "A")
-        mel.connect_material_expressions(anim_speed, "", t_mul, "B")
-        t_phase = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -420, 1040)
-        mel.connect_material_expressions(t_mul, "", t_phase, "A")
-        mel.connect_material_expressions(anim_phase, "", t_phase, "B")
+        # Actor-local offset RelPos = WorldPosition - ActorPositionWS (feet at Z=0 on floor!)
+        wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1420, 740)
+        try:
+            opos = mel.create_material_expression(mat, unreal.MaterialExpressionActorPositionWS, -1420, 840)
+        except Exception:
+            opos = mel.create_material_expression(mat, unreal.MaterialExpressionObjectPositionWS, -1420, 840)
+        rel_pos = _bin(unreal.MaterialExpressionSubtract, wpos, opos, -1200, 780)
 
-        wave = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -260, 1040)
-        connect_single_input(mel, t_phase, "", wave)
+        rel_x = _mask(rel_pos, True, False, False, -1000, 720)
+        rel_y = _mask(rel_pos, False, True, False, -1000, 780)
+        rel_z = _mask(rel_pos, False, False, True, -1000, 840)
 
-        breath_amp = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, 860)
-        mel.connect_material_expressions(anim_amp, "", breath_amp, "A")
-        mel.connect_material_expressions(h_weight, "", breath_amp, "B")
+        fwd_x = _mask(anim_facing, True, False, False, -1200, 1560)
+        fwd_y = _mask(anim_facing, False, True, False, -1200, 1620)
+        raw_h = _mask(anim_facing, False, False, True, -1200, 1680)
 
-        breath_s = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 920)
-        mel.connect_material_expressions(wave, "", breath_s, "A")
-        mel.connect_material_expressions(breath_amp, "", breath_s, "B")
+        # Pin-explicit safe height floor (avoids relying on Clamp min_default/max_default properties)
+        safe_h = _bin(unreal.MaterialExpressionMax, raw_h, _const(40.0, -1120, 1740), -1020, 1680)
 
-        breath_dir = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -100, 820)
-        breath_dir.set_editor_property("constant", unreal.LinearColor(0.24, 0.18, 1.0, 1.0))
-        breath_vec = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 80, 860)
-        mel.connect_material_expressions(breath_dir, "", breath_vec, "A")
-        mel.connect_material_expressions(breath_s, "", breath_vec, "B")
+        # HeightNorm = Saturate(RelZ / safe_h), FootPin = Saturate(HeightNorm * 4.5)
+        h_norm = _unary(unreal.MaterialExpressionSaturate, _bin(unreal.MaterialExpressionDivide, rel_z, safe_h, -840, 840), -680, 840)
+        foot_pin = _unary(unreal.MaterialExpressionSaturate, _bin(unreal.MaterialExpressionMultiply, h_norm, _const(4.5, -840, 920), -680, 920), -520, 920)
 
-        # Secondary symmetric wing-flutter wave driven by radial XY distance^2 from spine
-        xy_mask = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -760, 1180)
-        xy_mask.set_editor_property("constant", unreal.LinearColor(1.0, 1.0, 0.0, 1.0))
-        rel_xy = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 1180)
-        mel.connect_material_expressions(rel_pos, "", rel_xy, "A")
-        mel.connect_material_expressions(xy_mask, "", rel_xy, "B")
+        # Actor-aligned horizontal coordinates:
+        #   FwdCoord  = RelX * FwdX + RelY * FwdY
+        #   SideCoord = RelY * FwdX - RelX * FwdY  (- Left, + Right)
+        fwd_coord = _bin(
+            unreal.MaterialExpressionAdd,
+            _bin(unreal.MaterialExpressionMultiply, rel_x, fwd_x, -820, 1460),
+            _bin(unreal.MaterialExpressionMultiply, rel_y, fwd_y, -820, 1540),
+            -640, 1500,
+        )
+        side_coord = _bin(
+            unreal.MaterialExpressionSubtract,
+            _bin(unreal.MaterialExpressionMultiply, rel_y, fwd_x, -820, 1620),
+            _bin(unreal.MaterialExpressionMultiply, rel_x, fwd_y, -820, 1700),
+            -640, 1660,
+        )
 
-        rad_sq = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -420, 1180)
-        mel.connect_material_expressions(rel_xy, "", rad_sq, "A")
-        mel.connect_material_expressions(rel_xy, "", rad_sq, "B")
+        # World horizontal unit vectors FwdVec3 = (FwdX, FwdY, 0), RightVec3 = (-FwdY, FwdX, 0)
+        zero_c = _const(0.0, -820, 1780)
+        fwd_xy = _bin(unreal.MaterialExpressionAppendVector, fwd_x, fwd_y, -820, 1840)
+        fwd_vec3 = _bin(unreal.MaterialExpressionAppendVector, fwd_xy, zero_c, -640, 1840)
+        neg_fwd_y = _bin(unreal.MaterialExpressionMultiply, fwd_y, _const(-1.0, -1000, 1920), -820, 1920)
+        right_xy = _bin(unreal.MaterialExpressionAppendVector, neg_fwd_y, fwd_x, -640, 1920)
+        right_vec3 = _bin(unreal.MaterialExpressionAppendVector, right_xy, zero_c, -460, 1920)
 
-        rad_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -420, 1270)
-        rad_k.set_editor_property("r", 0.00018)
-        rad_sc = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, 1200)
-        mel.connect_material_expressions(rad_sq, "", rad_sc, "A")
-        mel.connect_material_expressions(rad_k, "", rad_sc, "B")
-        wing_mask = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, -100, 1200)
-        connect_single_input(mel, rad_sc, "", wing_mask)
+        # Shared time phase (UE Sine period=1.0 -> cycles)
+        t_node = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -980, 1040)
+        t_phase = _bin(
+            unreal.MaterialExpressionAdd,
+            _bin(unreal.MaterialExpressionMultiply, t_node, anim_speed, -820, 1040),
+            anim_phase,
+            -660, 1040,
+        )
 
-        wing_freq_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -580, 1100)
-        wing_freq_k.set_editor_property("r", 2.15)
-        wing_phase = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -420, 1110)
-        mel.connect_material_expressions(t_phase, "", wing_phase, "A")
-        mel.connect_material_expressions(wing_freq_k, "", wing_phase, "B")
-        wing_wave = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -260, 1110)
-        connect_single_input(mel, wing_phase, "", wing_wave)
+        # 1. Breathing + subtle torso sway (feet strictly pinned via h_norm)
+        breath_wave = _unary(unreal.MaterialExpressionSine, t_phase, -480, 1040)
+        breath_s = _bin(
+            unreal.MaterialExpressionMultiply,
+            breath_wave,
+            _bin(unreal.MaterialExpressionMultiply, anim_amp, h_norm, -480, 940),
+            -300, 980,
+        )
+        breath_dir = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 860)
+        breath_dir.set_editor_property("constant", unreal.LinearColor(0.22, 0.16, 1.0, 1.0))
+        breath_vec = _bin(unreal.MaterialExpressionMultiply, breath_dir, breath_s, -120, 920)
 
-        wing_w1 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 1080)
-        mel.connect_material_expressions(anim_wing_amp, "", wing_w1, "A")
-        mel.connect_material_expressions(wing_mask, "", wing_w1, "B")
-        wing_w2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 40, 1080)
-        mel.connect_material_expressions(wing_w1, "", wing_w2, "A")
-        mel.connect_material_expressions(h_weight, "", wing_w2, "B")
-        wing_s = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 180, 1080)
-        mel.connect_material_expressions(wing_w2, "", wing_s, "A")
-        mel.connect_material_expressions(wing_wave, "", wing_s, "B")
-
-        up_vec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, 180, 980)
+        # 2. Lateral Wing-Beat (SideCoord^2 selects outstretched wings without bending snout/tail)
+        side_sq = _bin(unreal.MaterialExpressionMultiply, side_coord, side_coord, -460, 1660)
+        wing_mask = _unary(
+            unreal.MaterialExpressionSaturate,
+            _bin(unreal.MaterialExpressionMultiply, side_sq, _const(0.00024, -460, 1740), -300, 1680),
+            -140, 1680,
+        )
+        wing_wave = _unary(
+            unreal.MaterialExpressionSine,
+            _bin(unreal.MaterialExpressionMultiply, t_phase, _const(2.15, -660, 1140), -480, 1140),
+            -300, 1140,
+        )
+        wing_s = _bin(
+            unreal.MaterialExpressionMultiply,
+            _bin(
+                unreal.MaterialExpressionMultiply,
+                _bin(unreal.MaterialExpressionMultiply, anim_wing_amp, wing_mask, -120, 1180),
+                h_norm,
+                40, 1180,
+            ),
+            wing_wave,
+            180, 1160,
+        )
+        up_vec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, 180, 1040)
         up_vec.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
-        wing_vec = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 320, 1020)
-        mel.connect_material_expressions(up_vec, "", wing_vec, "A")
-        mel.connect_material_expressions(wing_s, "", wing_vec, "B")
+        wing_vec = _bin(unreal.MaterialExpressionMultiply, up_vec, wing_s, 340, 1100)
 
-        total_wpo = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, 460, 920)
-        mel.connect_material_expressions(breath_vec, "", total_wpo, "A")
-        mel.connect_material_expressions(wing_vec, "", total_wpo, "B")
+        # 3. Legged Stride + Counter-Swinging Shoulders/Arms (feet pinned at Z=0!)
+        # Exact Clamp(side_coord * 0.045, -1, 1) via 2 * Saturate(side_coord * 0.0225 + 0.5) - 1
+        side_unit = _unary(
+            unreal.MaterialExpressionSaturate,
+            _bin(
+                unreal.MaterialExpressionAdd,
+                _bin(unreal.MaterialExpressionMultiply, side_coord, _const(0.0225, -520, 1540), -380, 1540),
+                _const(0.5, -380, 1600),
+                -260, 1540,
+            ),
+            -160, 1540,
+        )
+        side_sign = _bin(
+            unreal.MaterialExpressionSubtract,
+            _bin(unreal.MaterialExpressionMultiply, side_unit, _const(2.0, -160, 1600), -60, 1540),
+            _const(1.0, -60, 1600),
+            40, 1540,
+        )
+        limb_wave = _bin(
+            unreal.MaterialExpressionSubtract,
+            _const(1.0, -480, 1280),
+            _bin(unreal.MaterialExpressionMultiply, h_norm, _const(1.55, -640, 1320), -480, 1340),
+            -300, 1300,
+        )
+        stride_sin = _unary(unreal.MaterialExpressionSine, anim_stride_phase, -480, 1200)
+        stride_scalar = _bin(
+            unreal.MaterialExpressionMultiply,
+            _bin(
+                unreal.MaterialExpressionMultiply,
+                _bin(unreal.MaterialExpressionMultiply, stride_sin, side_sign, -120, 1280),
+                _bin(unreal.MaterialExpressionMultiply, limb_wave, foot_pin, -120, 1360),
+                40, 1320,
+            ),
+            anim_stride_amp,
+            180, 1320,
+        )
+        stride_vec = _bin(unreal.MaterialExpressionMultiply, fwd_vec3, stride_scalar, 340, 1320)
+
+        # 4. Traveling Serpentine Slither / Tentacle / Ooze Lateral S-Wave
+        slither_phase = _bin(
+            unreal.MaterialExpressionAdd,
+            _bin(
+                unreal.MaterialExpressionAdd,
+                _bin(unreal.MaterialExpressionMultiply, t_phase, _const(1.15, -480, 1440), -300, 1440),
+                _bin(unreal.MaterialExpressionMultiply, fwd_coord, _const(0.0055, -480, 1500), -300, 1500),
+                -120, 1470,
+            ),
+            _bin(unreal.MaterialExpressionMultiply, h_norm, _const(0.65, -300, 1580), -120, 1580),
+            40, 1500,
+        )
+        slither_scalar = _bin(
+            unreal.MaterialExpressionMultiply,
+            _unary(unreal.MaterialExpressionSine, slither_phase, 180, 1500),
+            _bin(unreal.MaterialExpressionMultiply, h_norm, anim_slither_amp, 180, 1580),
+            340, 1540,
+        )
+        slither_vec = _bin(unreal.MaterialExpressionMultiply, right_vec3, slither_scalar, 480, 1540)
+
+        # 5. Upper-Body Attack Snap & Torso Twist (feet stay planted on flagstones!)
+        upper_mask = _unary(
+            unreal.MaterialExpressionSaturate,
+            _bin(
+                unreal.MaterialExpressionMultiply,
+                _bin(unreal.MaterialExpressionSubtract, h_norm, _const(0.35, -300, 1760), -120, 1760),
+                _const(1.55, -120, 1840),
+                40, 1780,
+            ),
+            180, 1780,
+        )
+        twist_factor = _bin(
+            unreal.MaterialExpressionAdd,
+            _const(1.0, 40, 1880),
+            _bin(unreal.MaterialExpressionMultiply, side_sign, _const(0.48, 40, 1940), 180, 1900),
+            320, 1880,
+        )
+        atk_scalar = _bin(
+            unreal.MaterialExpressionMultiply,
+            _bin(
+                unreal.MaterialExpressionMultiply,
+                _bin(unreal.MaterialExpressionMultiply, upper_mask, twist_factor, 440, 1820),
+                anim_attack_pulse,
+                560, 1820,
+            ),
+            _const(14.0, 560, 1900),
+            680, 1840,
+        )
+        atk_vec = _bin(unreal.MaterialExpressionMultiply, fwd_vec3, atk_scalar, 820, 1840)
+
+        # Combine all 5 orthogonal GPU motion channels
+        sum_12 = _bin(unreal.MaterialExpressionAdd, breath_vec, wing_vec, 520, 1020)
+        sum_34 = _bin(unreal.MaterialExpressionAdd, stride_vec, slither_vec, 640, 1420)
+        sum_1234 = _bin(unreal.MaterialExpressionAdd, sum_12, sum_34, 780, 1200)
+        total_wpo = _bin(unreal.MaterialExpressionAdd, sum_1234, atk_vec, 960, 1420)
         mel.connect_material_property(total_wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     except Exception as exc:
         unreal.log_warning(f"[ABFP] {tag} vertex motion WPO skipped: {exc}")
@@ -1552,7 +1685,7 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
             mel.set_material_instance_parent(mic, textured_master)
             mel.set_material_instance_texture_parameter_value(mic, "BaseTexture", tex)
             mel.set_material_instance_scalar_parameter_value(mic, "Roughness", roughness)
-            if idx == 0 or not entry.get("merge_kaykit_body"):
+            if idx == 0 or entry["id"] == "cc0_mimic":
                 mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", float(rect[0]))
                 mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", float(rect[1]))
                 mel.set_material_instance_scalar_parameter_value(mic, "TintUMax", float(rect[2]))
@@ -2496,6 +2629,7 @@ def main():
 
     glb_merger_mod = load_glb_merger_module(repo_root)
     merge_kaykit_fn = getattr(glb_merger_mod, "merge_kaykit_glb", None) if glb_merger_mod else None
+    merge_kaykit_rigged_fn = getattr(glb_merger_mod, "merge_kaykit_rigged_glb", None) if glb_merger_mod else None
     needs_multimesh_merge_fn = getattr(glb_merger_mod, "needs_static_multimesh_merge", None) if glb_merger_mod else None
     merge_multimesh_fn = getattr(glb_merger_mod, "merge_static_multimesh_gltf", None) if glb_merger_mod else None
 
@@ -2922,12 +3056,24 @@ def main():
         try:
             import_src = src
             is_skeletal = bool(entry.get("rigged", False))
-            if entry.get("merge_kaykit_body") and merge_kaykit_fn is not None:
-                merged_path = src.with_name(f"{src.stem}_unified.glb")
-                if merge_kaykit_fn(src, merged_path):
-                    import_src = merged_path
-                    is_skeletal = False
-                    unreal.log(f"[ABFP] Merged KayKit body parts -> {merged_path.name}")
+            if entry.get("merge_kaykit_body"):
+                if is_skeletal and merge_kaykit_rigged_fn is not None:
+                    rigged_path = src.with_name(f"{src.stem}_rigged.glb")
+                    if merge_kaykit_rigged_fn(src, rigged_path):
+                        import_src = rigged_path
+                        is_skeletal = True
+                        unreal.log(f"[ABFP] Merged rigged KayKit skeleton + 5 clips -> {rigged_path.name}")
+                    elif merge_kaykit_fn is not None:
+                        merged_path = src.with_name(f"{src.stem}_unified.glb")
+                        if merge_kaykit_fn(src, merged_path):
+                            import_src = merged_path
+                            is_skeletal = False
+                elif merge_kaykit_fn is not None:
+                    merged_path = src.with_name(f"{src.stem}_unified.glb")
+                    if merge_kaykit_fn(src, merged_path):
+                        import_src = merged_path
+                        is_skeletal = False
+                        unreal.log(f"[ABFP] Merged KayKit body parts -> {merged_path.name}")
             elif (
                 not is_skeletal
                 and needs_multimesh_merge_fn is not None
@@ -2938,15 +3084,20 @@ def main():
                 if merge_multimesh_fn(src, merged_path):
                     import_src = merged_path
                     unreal.log(f"[ABFP] Merged multi-mesh static creature -> {merged_path.name}")
-            unreal.log(f"[ABFP] Importing creature {entry['id']} from {import_src.name}...")
-            paths = import_asset(import_src, entry["unreal_dest"], is_skeletal=is_skeletal)
+            import_dest = entry["unreal_dest"]
+            if is_skeletal and entry["id"].startswith(("abfp_", "kaykit_")):
+                # Dedicated Rigged subfolder prevents UE 5.8 Interchange StaticMesh -> SkeletalMesh
+                # same-name class collision when upgrading an existing project cleanly.
+                import_dest = f"{entry['unreal_dest']}/Rigged"
+            unreal.log(f"[ABFP] Importing creature {entry['id']} from {import_src.name} -> {import_dest}...")
+            paths = import_asset(import_src, import_dest, is_skeletal=is_skeletal)
 
             if is_skeletal:
-                skel_mesh = find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.SkeletalMesh, import_src.stem)
-                static_mesh = None if skel_mesh else find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.StaticMesh, import_src.stem)
+                skel_mesh = find_asset_in_paths_or_folder(paths, import_dest, unreal.SkeletalMesh, import_src.stem)
+                static_mesh = None if skel_mesh else find_asset_in_paths_or_folder(paths, import_dest, unreal.StaticMesh, import_src.stem)
             else:
-                static_mesh = find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.StaticMesh, import_src.stem)
-                skel_mesh = None if static_mesh else find_asset_in_paths_or_folder(paths, entry["unreal_dest"], unreal.SkeletalMesh, import_src.stem)
+                static_mesh = find_asset_in_paths_or_folder(paths, import_dest, unreal.StaticMesh, import_src.stem)
+                skel_mesh = None if static_mesh else find_asset_in_paths_or_folder(paths, import_dest, unreal.SkeletalMesh, import_src.stem)
             if not skel_mesh and not static_mesh:
                 unreal.log_warning(f"[ABFP] No mesh found after importing {entry['id']} (paths={paths})")
                 failed_species.append(f"{entry['id']}(no-mesh)")
@@ -2957,27 +3108,27 @@ def main():
             idle_anim = walk_anim = attack_anim = hit_anim = death_anim = None
             if skel_mesh:
                 idle_anim = find_creature_anim_sequence(
-                    paths, entry["unreal_dest"],
+                    paths, import_dest,
                     include_terms=("idle", "idle1", "stand", "flying", "fly", "default"),
                     exclude_terms=("jump_idle", "lie_idle", "sit_", "sleep", "inactive", "pose"),
                 )
                 walk_anim = find_creature_anim_sequence(
-                    paths, entry["unreal_dest"],
+                    paths, import_dest,
                     include_terms=("walk", "walking", "walk1", "roam", "flying", "fly", "run", "running"),
                     exclude_terms=("backwards", "strafe", "pose"),
                 )
                 attack_anim = find_creature_anim_sequence(
-                    paths, entry["unreal_dest"],
+                    paths, import_dest,
                     include_terms=("attack", "bite", "punch", "slash", "chop", "slice", "stab", "weapon"),
                     exclude_terms=("begin", "end", "hold", "block", "ranged"),
                 )
                 hit_anim = find_creature_anim_sequence(
-                    paths, entry["unreal_dest"],
+                    paths, import_dest,
                     include_terms=("hitreact", "hit_a", "hit_b", "damage", "hit"),
                     exclude_terms=("block",),
                 )
                 death_anim = find_creature_anim_sequence(
-                    paths, entry["unreal_dest"],
+                    paths, import_dest,
                     include_terms=("death_a", "death", "dying", "die"),
                     exclude_terms=("pose", "resurrect", "awaken"),
                 )

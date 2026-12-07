@@ -45,7 +45,8 @@ KAYKIT_HAND_R = (-0.883, 1.049, 0.0)
 #   r_pose=(drop_deg, fwd_deg), l_pose=(drop_deg, fwd_deg),
 #   r_gear=(companion_glb_or_None, node_name, grip_rot_xyz, offset_xyz),
 #   l_gear=(companion_glb_or_None, node_name, grip_rot_xyz, offset_xyz),
-#   skip_body_extra=(...)
+#   skip_body_extra=(...),
+#   anim_map=[(candidate_tuple, out_name), ...],
 # )
 KAYKIT_PRESETS = {
     "mage": dict(
@@ -53,54 +54,117 @@ KAYKIT_PRESETS = {
         r_gear=(None, "2H_Staff", (-82.0, 0.0, -34.0), (0.0, 0.08, 0.16)),
         l_gear=(None, "Spellbook_open", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
         skip_body_extra=("mage_cape",),
+        anim_map=[
+            (("Idle", "2H_Melee_Idle"), "Idle"),
+            (("Walking_A", "Walking_B"), "Walk"),
+            (("Spellcast_Shoot", "Spellcast_Raise", "2H_Melee_Attack_Chop"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "knight": dict(
         r_pose=(38.0, 26.0), l_pose=(38.0, 34.0),
         r_gear=(None, "2H_Sword", (-58.0, 0.0, -32.0), (0.0, 0.02, 0.08)),
         l_gear=(None, "Spike_Shield", (74.0, 0.0, 0.0), (0.0, -0.04, 0.08)),
         skip_body_extra=(),
+        anim_map=[
+            (("Idle", "2H_Melee_Idle"), "Idle"),
+            (("Walking_A", "Walking_B"), "Walk"),
+            (("1H_Melee_Attack_Slice_Diagonal", "2H_Melee_Attack_Chop"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "rogue": dict(
         r_pose=(40.0, 28.0), l_pose=(40.0, 28.0),
         r_gear=(None, "Knife", (-46.0, 0.0, -28.0), (0.0, 0.0, 0.04)),
         l_gear=(None, "Knife_Offhand", (-46.0, 0.0, 28.0), (0.0, 0.0, 0.04)),
         skip_body_extra=(),
+        anim_map=[
+            (("Idle", "Unarmed_Idle"), "Idle"),
+            (("Walking_A", "Running_A"), "Walk"),
+            (("Dualwield_Melee_Attack_Slice", "1H_Melee_Attack_Stab"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "rogue_hooded": dict(
         r_pose=(40.0, 30.0), l_pose=(40.0, 28.0),
         r_gear=(None, "Knife", (-48.0, 0.0, -28.0), (0.0, 0.0, 0.04)),
         l_gear=(None, "Knife_Offhand", (-48.0, 0.0, 28.0), (0.0, 0.0, 0.04)),
         skip_body_extra=(),
+        anim_map=[
+            (("Idle", "Unarmed_Idle"), "Idle"),
+            (("Walking_A", "Running_A"), "Walk"),
+            (("Dualwield_Melee_Attack_Chop", "1H_Melee_Attack_Stab"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "barbarian": dict(
         r_pose=(38.0, 26.0), l_pose=(40.0, 32.0),
         r_gear=(None, "2H_Axe", (-56.0, 0.0, -32.0), (0.0, 0.02, 0.08)),
         l_gear=(None, "Barbarian_Round_Shield", (74.0, 0.0, 0.0), (0.0, -0.04, 0.08)),
         skip_body_extra=(),
+        anim_map=[
+            (("Idle", "2H_Melee_Idle"), "Idle"),
+            (("Walking_A", "Running_A"), "Walk"),
+            (("2H_Melee_Attack_Chop", "1H_Melee_Attack_Chop"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "skeleton_mage": dict(
         r_pose=(38.0, 24.0), l_pose=(42.0, 24.0),
         r_gear=("Mage.glb", "2H_Staff", (-82.0, 0.0, -34.0), (0.0, 0.08, 0.16)),
         l_gear=None,
         skip_body_extra=(),
+        anim_map=[
+            (("Idle", "Idle_Combat"), "Idle"),
+            (("Walking_D_Skeletons", "Walking_A"), "Walk"),
+            (("Spellcast_Shoot", "Spellcast_Raise"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "skeleton_warrior": dict(
         r_pose=(38.0, 26.0), l_pose=(38.0, 34.0),
         r_gear=("Knight.glb", "1H_Sword", (-56.0, 0.0, -32.0), (0.0, 0.02, 0.06)),
         l_gear=("Knight.glb", "Round_Shield", (74.0, 0.0, 0.0), (0.0, -0.04, 0.08)),
         skip_body_extra=(),
+        anim_map=[
+            (("Idle_Combat", "Idle"), "Idle"),
+            (("Walking_D_Skeletons", "Walking_A"), "Walk"),
+            (("1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Chop"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "skeleton_rogue": dict(
         r_pose=(40.0, 28.0), l_pose=(40.0, 28.0),
         r_gear=("Rogue.glb", "Knife", (-48.0, 0.0, -28.0), (0.0, 0.0, 0.04)),
         l_gear=("Rogue.glb", "Knife_Offhand", (-48.0, 0.0, 28.0), (0.0, 0.0, 0.04)),
         skip_body_extra=(),
+        anim_map=[
+            (("Idle_Combat", "Idle"), "Idle"),
+            (("Walking_D_Skeletons", "Walking_A"), "Walk"),
+            (("Dualwield_Melee_Attack_Slice", "1H_Melee_Attack_Stab"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
     "skeleton_minion": dict(
         r_pose=(40.0, 28.0), l_pose=(46.0, 18.0),
         r_gear=("Barbarian.glb", "1H_Axe", (-54.0, 0.0, -32.0), (0.0, 0.02, 0.06)),
         l_gear=None,
         skip_body_extra=(),
+        anim_map=[
+            (("Idle_Combat", "Idle"), "Idle"),
+            (("Walking_D_Skeletons", "Walking_A"), "Walk"),
+            (("1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Horizontal"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ],
     ),
 }
 
@@ -723,6 +787,459 @@ def merge_static_multimesh_gltf(src_path: Path, dst_path: Path) -> bool:
     dst_path.parent.mkdir(parents=True, exist_ok=True)
     dst_path.write_bytes(header + jchunk + bchunk)
     return True
+
+
+def _normalize_weights4(w):
+    w0, w1, w2, w3 = max(0.0, float(w[0])), max(0.0, float(w[1])), max(0.0, float(w[2])), max(0.0, float(w[3]))
+    s = w0 + w1 + w2 + w3
+    if s <= 1e-8:
+        return (1.0, 0.0, 0.0, 0.0)
+    inv = 1.0 / s
+    return (w0 * inv, w1 * inv, w2 * inv, w3 * inv)
+
+
+def _read_accessor_raw_bytes(gltf, buffers, acc_idx):
+    """Read tightly packed raw bytes for an accessor (de-interleaving byteStride if needed)."""
+    acc = gltf["accessors"][acc_idx]
+    bv = gltf["bufferViews"][acc["bufferView"]]
+    buf = buffers[bv.get("buffer", 0)]
+    size_map = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+    num_map = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+    elem_size = size_map[acc["componentType"]] * num_map[acc["type"]]
+    count = acc["count"]
+    stride = bv.get("byteStride", elem_size)
+    offset = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    if stride == elem_size:
+        return buf[offset : offset + count * elem_size]
+    out = bytearray(count * elem_size)
+    for i in range(count):
+        src_o = offset + i * stride
+        out[i * elem_size : (i + 1) * elem_size] = buf[src_o : src_o + elem_size]
+    return bytes(out)
+
+
+def write_skinned_glb(
+    dst_path: Path,
+    skeleton_gltf: dict,
+    skeleton_bufs: list,
+    buckets: list,
+    anim_rename_map: list,
+    generator: str = "ABFP Skinned Unified Rig Builder",
+) -> bool:
+    """Write a single-mesh, multi-primitive skinned GLB preserving the source skeleton
+    hierarchy, inverseBindMatrices, and ONLY the selected pruned/renamed animation clips.
+
+    buckets: list of dicts with keys:
+      pos, nor, uv, joints (list of 4-int tuples), weights (list of 4-float tuples),
+      idx, img_bytes, img_mime, name, bcf (opt), roughness (opt), metallic (opt)
+    anim_rename_map: list of (candidate_names_tuple, target_name)
+    """
+    buckets = [b for b in buckets if b.get("pos") and b.get("idx")]
+    skins = skeleton_gltf.get("skins", [])
+    if not buckets or not skins:
+        return False
+
+    src_nodes = skeleton_gltf.get("nodes", [])
+    src_skin = skins[0]
+    src_joints = list(src_skin["joints"])
+
+    # Build parent lookup and keep every joint + all ancestors of joints (excluding old mesh nodes)
+    parent_of = {}
+    for ni, n in enumerate(src_nodes):
+        for ch in n.get("children", []):
+            parent_of[ch] = ni
+
+    keep_node_set = set()
+    for j in src_joints:
+        cur = j
+        while cur is not None and cur not in keep_node_set:
+            keep_node_set.add(cur)
+            cur = parent_of.get(cur)
+    if "skeleton" in src_skin:
+        cur = src_skin["skeleton"]
+        while cur is not None and cur not in keep_node_set:
+            keep_node_set.add(cur)
+            cur = parent_of.get(cur)
+
+    # Preserve deterministic topological order of kept skeleton nodes
+    kept_old_indices = sorted(keep_node_set)
+    old_to_new = {old_i: new_i for new_i, old_i in enumerate(kept_old_indices)}
+
+    out_nodes = []
+    skel_root_new_indices = []
+    for old_i in kept_old_indices:
+        src_n = src_nodes[old_i]
+        new_n = {}
+        if "name" in src_n:
+            new_n["name"] = src_n["name"]
+        for k in ("translation", "rotation", "scale", "matrix"):
+            if k in src_n:
+                new_n[k] = copy.deepcopy(src_n[k])
+        new_children = [old_to_new[ch] for ch in src_n.get("children", []) if ch in old_to_new]
+        if new_children:
+            new_n["children"] = new_children
+        out_nodes.append(new_n)
+        if old_i not in parent_of or parent_of[old_i] not in old_to_new:
+            skel_root_new_indices.append(old_to_new[old_i])
+
+    # Add ONE unified skinned mesh node at scene root (glTF 2.0 canonical skinning layout)
+    mesh_node_idx = len(out_nodes)
+    out_nodes.append({"name": dst_path.stem, "mesh": 0, "skin": 0})
+    scene_roots = skel_root_new_indices + [mesh_node_idx]
+
+    out_buf = bytearray()
+
+    def add_chunk(raw_bytes):
+        while len(out_buf) % 4 != 0:
+            out_buf.append(0)
+        off = len(out_buf)
+        out_buf.extend(raw_bytes)
+        return off, len(raw_bytes)
+
+    buffer_views = []
+    accessors = []
+    primitives = []
+    materials = []
+    images = []
+    textures = []
+
+    # 1. Pack skinned mesh geometry & materials
+    for mi, b in enumerate(buckets):
+        pos, nor, uv = b["pos"], b["nor"], b["uv"]
+        jnts, wgts, idx_arr = b["joints"], b["weights"], b["idx"]
+        n_verts = len(pos)
+        pmin = [min(p[k] for p in pos) for k in range(3)]
+        pmax = [max(p[k] for p in pos) for k in range(3)]
+
+        pos_off, pos_len = add_chunk(struct.pack(f"<{n_verts * 3}f", *[v for p in pos for v in p]))
+        nor_off, nor_len = add_chunk(struct.pack(f"<{n_verts * 3}f", *[v for n in nor for v in n]))
+        uv_off, uv_len = add_chunk(struct.pack(f"<{n_verts * 2}f", *[v for t in uv for v in t]))
+        jnt_off, jnt_len = add_chunk(
+            struct.pack(f"<{n_verts * 4}B", *[max(0, min(255, int(c))) for jt in jnts for c in jt])
+        )
+        wgt_off, wgt_len = add_chunk(
+            struct.pack(f"<{n_verts * 4}f", *[v for wt in wgts for v in _normalize_weights4(wt)])
+        )
+        use_u16 = n_verts < 65535
+        idx_ct = 5123 if use_u16 else 5125
+        idx_off, idx_len = add_chunk(struct.pack(f"<{len(idx_arr)}{'H' if use_u16 else 'I'}", *idx_arr))
+
+        bv0 = len(buffer_views)
+        buffer_views.extend([
+            {"buffer": 0, "byteOffset": pos_off, "byteLength": pos_len, "target": 34962},
+            {"buffer": 0, "byteOffset": nor_off, "byteLength": nor_len, "target": 34962},
+            {"buffer": 0, "byteOffset": uv_off, "byteLength": uv_len, "target": 34962},
+            {"buffer": 0, "byteOffset": jnt_off, "byteLength": jnt_len, "target": 34962},
+            {"buffer": 0, "byteOffset": wgt_off, "byteLength": wgt_len, "target": 34962},
+            {"buffer": 0, "byteOffset": idx_off, "byteLength": idx_len, "target": 34963},
+        ])
+        acc0 = len(accessors)
+        accessors.extend([
+            {"bufferView": bv0 + 0, "componentType": 5126, "count": n_verts, "type": "VEC3", "min": pmin, "max": pmax},
+            {"bufferView": bv0 + 1, "componentType": 5126, "count": n_verts, "type": "VEC3"},
+            {"bufferView": bv0 + 2, "componentType": 5126, "count": n_verts, "type": "VEC2"},
+            {"bufferView": bv0 + 3, "componentType": 5121, "count": n_verts, "type": "VEC4"},
+            {"bufferView": bv0 + 4, "componentType": 5126, "count": n_verts, "type": "VEC4"},
+            {"bufferView": bv0 + 5, "componentType": idx_ct, "count": len(idx_arr), "type": "SCALAR", "min": [0], "max": [max(idx_arr)]},
+        ])
+
+        pbr = {
+            "baseColorFactor": [float(c) for c in b.get("bcf", [1.0, 1.0, 1.0, 1.0])],
+            "metallicFactor": float(b.get("metallic", 0.0)),
+            "roughnessFactor": float(b.get("roughness", 0.80)),
+        }
+        if b.get("img_bytes"):
+            ioff, ilen = add_chunk(b["img_bytes"])
+            ibv = len(buffer_views)
+            buffer_views.append({"buffer": 0, "byteOffset": ioff, "byteLength": ilen})
+            ii = len(images)
+            images.append({"bufferView": ibv, "mimeType": b.get("img_mime", "image/png"), "name": f"{dst_path.stem}_Tex{mi}"})
+            ti = len(textures)
+            textures.append({"source": ii})
+            pbr["baseColorTexture"] = {"index": ti, "texCoord": 0}
+            pbr["baseColorFactor"] = [1.0, 1.0, 1.0, 1.0]
+
+        materials.append({"name": b.get("name", f"{dst_path.stem}_Mat{mi}"), "pbrMetallicRoughness": pbr})
+        primitives.append({
+            "attributes": {
+                "POSITION": acc0 + 0,
+                "NORMAL": acc0 + 1,
+                "TEXCOORD_0": acc0 + 2,
+                "JOINTS_0": acc0 + 3,
+                "WEIGHTS_0": acc0 + 4,
+            },
+            "indices": acc0 + 5,
+            "material": mi,
+        })
+
+    # 2. Copy skin inverseBindMatrices verbatim
+    new_skin = {"joints": [old_to_new[j] for j in src_joints]}
+    if "name" in src_skin:
+        new_skin["name"] = src_skin["name"]
+    if "skeleton" in src_skin and src_skin["skeleton"] in old_to_new:
+        new_skin["skeleton"] = old_to_new[src_skin["skeleton"]]
+    if "inverseBindMatrices" in src_skin:
+        ibm_raw = _read_accessor_raw_bytes(skeleton_gltf, skeleton_bufs, src_skin["inverseBindMatrices"])
+        ibm_off, ibm_len = add_chunk(ibm_raw)
+        ibm_bv = len(buffer_views)
+        buffer_views.append({"buffer": 0, "byteOffset": ibm_off, "byteLength": ibm_len})
+        ibm_acc = len(accessors)
+        accessors.append({
+            "bufferView": ibm_bv,
+            "componentType": 5126,
+            "count": len(src_joints),
+            "type": "MAT4",
+        })
+        new_skin["inverseBindMatrices"] = ibm_acc
+
+    # 3. Copy ONLY the pruned, renamed animation clips
+    src_anims_by_name = {a.get("name", ""): a for a in skeleton_gltf.get("animations", [])}
+    copied_anim_accs = {}
+
+    def copy_anim_accessor(src_acc_idx: int, need_minmax: bool) -> int:
+        key = (src_acc_idx, need_minmax)
+        if key in copied_anim_accs:
+            return copied_anim_accs[key]
+        src_acc = skeleton_gltf["accessors"][src_acc_idx]
+        raw_bytes = _read_accessor_raw_bytes(skeleton_gltf, skeleton_bufs, src_acc_idx)
+        a_off, a_len = add_chunk(raw_bytes)
+        bv_idx = len(buffer_views)
+        buffer_views.append({"buffer": 0, "byteOffset": a_off, "byteLength": a_len})
+        new_acc = {
+            "bufferView": bv_idx,
+            "componentType": src_acc["componentType"],
+            "count": src_acc["count"],
+            "type": src_acc["type"],
+        }
+        if need_minmax and src_acc["type"] == "SCALAR" and src_acc["componentType"] == 5126:
+            vals = struct.unpack(f"<{src_acc['count']}f", raw_bytes)
+            new_acc["min"] = [float(min(vals))]
+            new_acc["max"] = [float(max(vals))]
+        elif "min" in src_acc and "max" in src_acc:
+            new_acc["min"] = list(src_acc["min"])
+            new_acc["max"] = list(src_acc["max"])
+        out_idx = len(accessors)
+        accessors.append(new_acc)
+        copied_anim_accs[key] = out_idx
+        return out_idx
+
+    out_animations = []
+    for candidates, target_name in anim_rename_map:
+        chosen = None
+        for cand in candidates:
+            if cand in src_anims_by_name:
+                chosen = src_anims_by_name[cand]
+                break
+        if chosen is None:
+            continue
+        new_samplers = []
+        new_channels = []
+        sampler_remap = {}
+        for ch in chosen.get("channels", []):
+            tgt = ch.get("target", {})
+            old_node = tgt.get("node")
+            if old_node is None or old_node not in old_to_new:
+                continue
+            s_idx = ch["sampler"]
+            if s_idx not in sampler_remap:
+                src_s = chosen["samplers"][s_idx]
+                in_acc = copy_anim_accessor(src_s["input"], need_minmax=True)
+                out_acc = copy_anim_accessor(src_s["output"], need_minmax=False)
+                sampler_remap[s_idx] = len(new_samplers)
+                new_samplers.append({
+                    "input": in_acc,
+                    "output": out_acc,
+                    "interpolation": src_s.get("interpolation", "LINEAR"),
+                })
+            new_channels.append({
+                "sampler": sampler_remap[s_idx],
+                "target": {"node": old_to_new[old_node], "path": tgt["path"]},
+            })
+        if new_channels:
+            out_animations.append({
+                "name": target_name,
+                "samplers": new_samplers,
+                "channels": new_channels,
+            })
+
+    while len(out_buf) % 4 != 0:
+        out_buf.append(0)
+
+    out_gltf = {
+        "asset": {"version": "2.0", "generator": generator},
+        "scene": 0,
+        "scenes": [{"name": "Scene", "nodes": scene_roots}],
+        "nodes": out_nodes,
+        "meshes": [{"name": dst_path.stem, "primitives": primitives}],
+        "skins": [new_skin],
+        "materials": materials,
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+        "buffers": [{"byteLength": len(out_buf)}],
+    }
+    if images:
+        out_gltf["images"] = images
+    if textures:
+        out_gltf["textures"] = textures
+    if out_animations:
+        out_gltf["animations"] = out_animations
+
+    jbytes = json.dumps(out_gltf, separators=(",", ":")).encode("utf-8")
+    while len(jbytes) % 4 != 0:
+        jbytes += b" "
+
+    total_len = 12 + 8 + len(jbytes) + 8 + len(out_buf)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    jchunk = struct.pack("<II", len(jbytes), 0x4E4F534A) + jbytes
+    bchunk = struct.pack("<II", len(out_buf), 0x004E4942) + bytes(out_buf)
+
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    dst_path.write_bytes(header + jchunk + bchunk)
+    return True
+
+
+def _append_skinned_node(gltf, buffers, world_mats, node_idx, node, bucket, rigid_joint_idx=None, extra_m=None):
+    """Append a skinned OR rigid bone-parented mesh node into a skinned bucket."""
+    mesh = gltf["meshes"][node["mesh"]]
+    is_skinned = ("skin" in node) and (rigid_joint_idx is None)
+    m = None
+    if not is_skinned:
+        base_m = world_mats.get(node_idx, mat4_identity())
+        m = mat4_mul(extra_m, base_m) if extra_m is not None else base_m
+    elif extra_m is not None:
+        m = extra_m
+
+    for prim in mesh.get("primitives", []):
+        attrs = prim.get("attributes", {})
+        if "POSITION" not in attrs:
+            continue
+        pos = _read_accessor_bufs(gltf, buffers, attrs["POSITION"])
+        nor = _read_accessor_bufs(gltf, buffers, attrs["NORMAL"]) if "NORMAL" in attrs else [(0.0, 1.0, 0.0)] * len(pos)
+        uv = _read_accessor_bufs(gltf, buffers, attrs["TEXCOORD_0"]) if "TEXCOORD_0" in attrs else [(0.0, 0.0)] * len(pos)
+        indices = _read_accessor_bufs(gltf, buffers, prim["indices"]) if "indices" in prim else list(range(len(pos)))
+
+        if is_skinned and "JOINTS_0" in attrs and "WEIGHTS_0" in attrs:
+            jnts = _read_accessor_bufs(gltf, buffers, attrs["JOINTS_0"])
+            wgts = _read_accessor_bufs(gltf, buffers, attrs["WEIGHTS_0"])
+        else:
+            j_id = int(rigid_joint_idx if rigid_joint_idx is not None else 0)
+            jnts = [(j_id, 0, 0, 0)] * len(pos)
+            wgts = [(1.0, 0.0, 0.0, 0.0)] * len(pos)
+
+        base_v = len(bucket["pos"])
+        for p, n, t, j, w in zip(pos, nor, uv, jnts, wgts):
+            if m is not None:
+                bucket["pos"].append(transform_point(m, p[0], p[1], p[2]))
+                bucket["nor"].append(transform_normal(m, n[0], n[1], n[2]))
+            else:
+                bucket["pos"].append((float(p[0]), float(p[1]), float(p[2])))
+                bucket["nor"].append((float(n[0]), float(n[1]), float(n[2])))
+            bucket["uv"].append((float(t[0]), float(t[1])))
+            bucket["joints"].append((int(j[0]), int(j[1]), int(j[2]), int(j[3])))
+            bucket["weights"].append(_normalize_weights4(w))
+        for k in indices:
+            bucket["idx"].append(base_v + int(k))
+
+
+def merge_kaykit_rigged_glb(src_path: Path, dst_path: Path) -> bool:
+    """Merge a multi-part KayKit character GLB into ONE unified, rigged, 5-clip animated
+    SkeletalMesh GLB (Idle, Walk, Attack, Hit, Death) preserving the 41-bone skeleton and
+    binding signature weapons/shields/helmets rigidly to their hand/head/chest bones."""
+    gltf, buffers, world_mats = _load_gltf_or_glb(src_path)
+    if gltf is None or not gltf.get("skins"):
+        return False
+
+    stem_l = src_path.stem.lower()
+    preset = KAYKIT_PRESETS.get(stem_l)
+    skip_extra = preset["skip_body_extra"] if preset else ()
+    anim_map = preset["anim_map"] if (preset and "anim_map" in preset) else [
+        (("Idle", "Idle_Combat"), "Idle"),
+        (("Walking_A", "Walking_B"), "Walk"),
+        (("1H_Melee_Attack_Chop", "2H_Melee_Attack_Chop", "Spellcast_Shoot"), "Attack"),
+        (("Hit_A", "Hit_B"), "Hit"),
+        (("Death_A", "Death_B"), "Death"),
+    ]
+
+    nodes = gltf.get("nodes", [])
+    joints = gltf["skins"][0]["joints"]
+    node_to_joint = {j_node: j_idx for j_idx, j_node in enumerate(joints)}
+    name_to_joint = {(nodes[j_node].get("name") or "").lower(): j_idx for j_idx, j_node in enumerate(joints)}
+    parent_of = {}
+    for ni, n in enumerate(nodes):
+        for ch in n.get("children", []):
+            parent_of[ch] = ni
+
+    img_bytes, img_mime = _extract_img(gltf, buffers[0])
+    primary = {
+        "pos": [], "nor": [], "uv": [], "joints": [], "weights": [], "idx": [],
+        "img_bytes": img_bytes, "img_mime": img_mime, "name": f"{dst_path.stem}_Mat",
+    }
+    buckets = [primary]
+
+    # 1. Merge all kept body parts (both skinned limbs/torso/head AND rigid hats/helmets/capes)
+    for ni, node in enumerate(nodes):
+        if "mesh" not in node:
+            continue
+        name_l = (node.get("name") or "").lower()
+        if any(bad in name_l for bad in SKIP_NODE_KEYWORDS):
+            continue
+        if any(ex == name_l for ex in skip_extra):
+            continue
+        if "skin" in node:
+            _append_skinned_node(gltf, buffers, world_mats, ni, node, primary, rigid_joint_idx=None)
+        else:
+            par = parent_of.get(ni)
+            j_idx = node_to_joint.get(par, name_to_joint.get("head", 0))
+            _append_skinned_node(gltf, buffers, world_mats, ni, node, primary, rigid_joint_idx=j_idx)
+
+    # 2. Attach signature combat gear rigidly skinned to handslot.r / handslot.l in exact KayKit bind space
+    if preset:
+        for side, gear_spec, default_slot in (
+            ("r", preset.get("r_gear"), "handslot.r"),
+            ("l", preset.get("l_gear"), "handslot.l"),
+        ):
+            if not gear_spec:
+                continue
+            comp_name, target_node, _grip_xyz, _off_xyz = gear_spec
+            if comp_name is None:
+                g_gltf, g_bufs, g_world, dst_bucket = gltf, buffers, world_mats, primary
+            else:
+                comp_path = src_path.parent / comp_name
+                if not comp_path.is_file():
+                    continue
+                g_gltf, g_bufs, g_world = _load_gltf_or_glb(comp_path)
+                if g_gltf is None:
+                    continue
+                g_img, g_mime = _extract_img(g_gltf, g_bufs[0])
+                dst_bucket = {
+                    "pos": [], "nor": [], "uv": [], "joints": [], "weights": [], "idx": [],
+                    "img_bytes": g_img, "img_mime": g_mime, "name": f"{dst_path.stem}_Gear_{side}_Mat",
+                }
+                buckets.append(dst_bucket)
+
+            g_nodes = g_gltf.get("nodes", [])
+            g_parent = {}
+            for gni, gn in enumerate(g_nodes):
+                for ch in gn.get("children", []):
+                    g_parent[ch] = gni
+
+            tn_l = target_node.lower()
+            for gni, gnode in enumerate(g_nodes):
+                if "mesh" in gnode and (gnode.get("name") or "").lower() == tn_l:
+                    par = g_parent.get(gni)
+                    par_name = (g_nodes[par].get("name") or "").lower() if par is not None else default_slot
+                    j_idx = name_to_joint.get(par_name, name_to_joint.get(default_slot, 0))
+                    _append_skinned_node(g_gltf, g_bufs, g_world, gni, gnode, dst_bucket, rigid_joint_idx=j_idx)
+                    break
+
+    return write_skinned_glb(
+        dst_path,
+        gltf,
+        buffers,
+        buckets,
+        anim_map,
+        generator="ABFP KayKit Rigged Unified Merger",
+    )
 
 
 if __name__ == "__main__":

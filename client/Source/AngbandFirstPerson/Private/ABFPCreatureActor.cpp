@@ -303,15 +303,21 @@ float AABFPCreatureActor::ComputeFloorSafeLiftZ(
     return FMath::Max(0.0f, MinClearanceZ - MinCornerZ);
 }
 
-void AABFPCreatureActor::PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds)
+void AABFPCreatureActor::PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds, float MaxOneShotSeconds)
 {
     if (!bUsingSkeletalVisual || bUsingAnimBlueprint || !SkeletalMeshComp || !Clip) return;
+    const float ClipLen = Clip->GetPlayLength();
+    float RateScale = 1.0f;
+    if (ClipLen > MaxOneShotSeconds && MaxOneShotSeconds > 0.1f)
+    {
+        RateScale = FMath::Clamp(ClipLen / MaxOneShotSeconds, 1.0f, 2.25f);
+    }
     SkeletalMeshComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-    SkeletalMeshComp->GlobalAnimRateScale = 1.0f;
+    SkeletalMeshComp->GlobalAnimRateScale = RateScale;
     SkeletalMeshComp->PlayAnimation(Clip, false);
     ActiveSkelAnimState = NewState;
-    const float ClipLen = Clip->GetPlayLength();
-    OneShotAnimRemaining = FMath::Max(MinHoldSeconds, (ClipLen > 0.08f) ? ClipLen : MinHoldSeconds);
+    const float EffectiveLen = (ClipLen > 0.08f) ? (ClipLen / RateScale) : MinHoldSeconds;
+    OneShotAnimRemaining = FMath::Max(MinHoldSeconds, EffectiveLen);
 }
 
 void AABFPCreatureActor::UpdateSkeletalAnimationState(float DeltaSeconds)
@@ -560,7 +566,8 @@ void AABFPCreatureActor::RefreshTickState()
         (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss ||
          bHasStatusVisual || AccessoryKind != 0);
     const bool bHasMotionSettle = (MoveStrideBlend > 0.005f) || (FMath::Abs(SmoothedTurnBank) > 0.05f) ||
-        (WalkGraceSeconds > 0.0f) || (OneShotAnimRemaining > 0.0f);
+        (WalkGraceSeconds > 0.0f) || (OneShotAnimRemaining > 0.0f) ||
+        (!bUsingSkeletalVisual && (LastAnimStrideAmpSent > 0.05f || FMath::Abs(LastAnimAttackSent) > 0.005f));
     const bool bNeedTick = !bUsingCustomVisual || bNeedIdleCustom || bInterpolating || bTurning || bDying ||
         bHasMotionSettle || DamageFlashSeconds > 0.0f || AttackLungeSeconds > 0.0f || bHealthBarVisible;
     SetActorTickEnabled(bNeedTick);
@@ -582,6 +589,13 @@ void AABFPCreatureActor::ApplyVisualEntry(const FABFPCreatureVisualEntry* Entry)
     OneShotAnimRemaining = 0.0f;
     WalkGraceSeconds = 0.0f;
     VariantDynamicMaterials.Reset();
+    bHasSentAnimFacing = false;
+    LastAnimFacingSent = FVector::ZeroVector;
+    LastAnimStridePhaseSent = -1000.0f;
+    LastAnimStrideAmpSent = -1.0f;
+    LastAnimSlitherAmpSent = -1.0f;
+    LastAnimWingAmpSent = -1.0f;
+    LastAnimAttackSent = -1.0f;
     AppliedVariantId = INDEX_NONE;
     AppliedVariantName.Reset();
 
@@ -821,6 +835,7 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
         {
             const FVector BaseScale = bUsingSkeletalVisual ? BaseSkeletalScale : BaseCustomScale;
             ActiveMesh->SetRelativeScale3D(BaseScale * VariantScaleMul);
+            RefreshContactShadowSize();
 
             if (VariantDynamicMaterials.Num() == 0)
             {
@@ -835,14 +850,24 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
             }
 
             const float TintAmt = bVariantHasTint ? (bAttrClear ? 0.52f : 0.82f) : 0.0f;
-            const bool bStationaryFlora = Lower.Contains(TEXT("mold")) || Lower.Contains(TEXT("mushroom")) ||
-                Lower.Contains(TEXT("shrieker")) || Lower.Contains(TEXT("statue")) || Lower.Contains(TEXT("golem"));
+            const bool bRootedFlora = bStationaryFloraSpecies || Lower.Contains(TEXT("mold")) ||
+                Lower.Contains(TEXT("mushroom")) || Lower.Contains(TEXT("shrieker")) || Lower.Contains(TEXT("statue"));
             const float VertexAnimAmp = bStatusHeld ? 0.0f
-                : (bStatusAsleep ? 0.70f : (bUsingSkeletalVisual ? 0.85f : (bStationaryFlora ? 1.05f : 2.65f)));
-            const float VertexWingAmp = (bWingedSpecies && !bStatusAsleep && !bStatusHeld) ? 6.2f : 0.0f;
+                : (bStatusAsleep
+                    ? (bUsingSkeletalVisual ? 0.35f : 0.65f)
+                    : (bUsingSkeletalVisual ? 0.60f : (bRootedFlora ? 1.15f : 2.65f)));
+            const float VertexWingAmp = (!bUsingSkeletalVisual && bWingedSpecies && !bStatusAsleep && !bStatusHeld)
+                ? 9.5f : 0.0f;
+            const float VertexSlitherAmp = (!bUsingSkeletalVisual && !bStatusAsleep && !bStatusHeld)
+                ? (bSlitherSpecies ? 8.5f : (bRootedFlora ? 2.4f : 0.0f)) : 0.0f;
             const float VertexAnimSpeed = bStatusAsleep ? 0.18f
-                : (bWingedSpecies ? 0.72f : (bFloatingSpecies ? 0.48f : 0.36f));
+                : (bWingedSpecies ? 0.72f : (bSlitherSpecies ? 0.54f : (bFloatingSpecies ? 0.48f : 0.36f)));
             const float VertexAnimPhase = AnimPhaseOffset / 6.283185f;
+            FVector InitFwd = GetActorForwardVector().GetSafeNormal2D();
+            if (InitFwd.IsNearlyZero()) InitFwd = FVector(1.0f, 0.0f, 0.0f);
+            const float MeshHeightCm = FMath::Max(CachedMeshTopZ, 50.0f);
+            const FLinearColor InitFacing(InitFwd.X, InitFwd.Y, MeshHeightCm, 0.0f);
+
             for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
             {
                 if (!DMI) continue;
@@ -850,13 +875,28 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
                 DMI->SetScalarParameterValue(TEXT("TintStrength"), TintAmt);
                 DMI->SetVectorParameterValue(TEXT("RimColor"), BaseRimColor);
                 DMI->SetScalarParameterValue(TEXT("RimStrength"), BaseRimStrength);
+                DMI->SetVectorParameterValue(TEXT("AnimFacing"), InitFacing);
                 DMI->SetScalarParameterValue(TEXT("AnimAmp"), VertexAnimAmp);
                 DMI->SetScalarParameterValue(TEXT("AnimWingAmp"), VertexWingAmp);
                 DMI->SetScalarParameterValue(TEXT("AnimSpeed"), VertexAnimSpeed);
                 DMI->SetScalarParameterValue(TEXT("AnimPhase"), VertexAnimPhase);
+                DMI->SetScalarParameterValue(TEXT("AnimStridePhase"), 0.0f);
+                DMI->SetScalarParameterValue(TEXT("AnimStrideAmp"), 0.0f);
+                DMI->SetScalarParameterValue(TEXT("AnimSlitherAmp"), VertexSlitherAmp);
+                DMI->SetScalarParameterValue(TEXT("AnimAttackPulse"), 0.0f);
             }
+            bHasSentAnimFacing = true;
+            LastAnimFacingSent = FVector(InitFwd.X, InitFwd.Y, MeshHeightCm);
+            LastAnimStridePhaseSent = 0.0f;
+            LastAnimStrideAmpSent = 0.0f;
+            LastAnimSlitherAmpSent = VertexSlitherAmp;
+            LastAnimWingAmpSent = VertexWingAmp;
+            LastAnimAttackSent = 0.0f;
         }
-        RefreshContactShadowSize();
+        else
+        {
+            RefreshContactShadowSize();
+        }
         ConfigureCreatureAccessory(Lower);
     }
     else if (bVariantHasTint && CreatureMaterial)
@@ -992,6 +1032,21 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         Lower.Contains(TEXT("angel")) || Lower.Contains(TEXT("seraph")) ||
         Lower.Contains(TEXT("gargoyle")) || Lower.Contains(TEXT("fairy")) ||
         Lower.Contains(TEXT("pixie"));
+    bSlitherSpecies = Lower.Contains(TEXT("snake")) || Lower.Contains(TEXT("cobra")) ||
+        Lower.Contains(TEXT("viper")) || ContainsWholeWord(Lower, TEXT("worm")) ||
+        Lower.Contains(TEXT("worms")) || Lower.Contains(TEXT("eel")) ||
+        Lower.Contains(TEXT("hydra")) || Lower.Contains(TEXT("kraken")) ||
+        Lower.Contains(TEXT("naga")) || Lower.Contains(TEXT("ooze")) ||
+        Lower.Contains(TEXT("jelly")) || Lower.Contains(TEXT("slime")) ||
+        Lower.Contains(TEXT("pudding")) || Lower.Contains(TEXT("cube")) ||
+        Lower.Contains(TEXT("blob")) || Lower.Contains(TEXT("amoeba")) ||
+        Lower.Contains(TEXT("shoggoth")) || Lower.Contains(TEXT("leech")) ||
+        Lower.Contains(TEXT("centipede")) || Lower.Contains(TEXT("vortex")) ||
+        Lower.Contains(TEXT("eye")) || Lower.Contains(TEXT("beholder")) ||
+        Lower.Contains(TEXT("tentacle"));
+    bStationaryFloraSpecies = Lower.Contains(TEXT("mold")) || Lower.Contains(TEXT("mushroom")) ||
+        Lower.Contains(TEXT("shrieker")) || Lower.Contains(TEXT("spore")) ||
+        Lower.Contains(TEXT("statue"));
     const bool bFlipBellyUp = Lower.Contains(TEXT("spider")) || Lower.Contains(TEXT("beetle")) ||
         Lower.Contains(TEXT("scorpion")) || Lower.Contains(TEXT("ant")) ||
         Lower.Contains(TEXT("centipede")) || Lower.Contains(TEXT("louse")) ||
@@ -1105,7 +1160,7 @@ void AABFPCreatureActor::PlayHitReaction(int32 Damage)
         }
         else if (ActiveHitAnim)
         {
-            PlaySkeletalOneShot(ActiveHitAnim, 4, 0.28f);
+            PlaySkeletalOneShot(ActiveHitAnim, 4, 0.28f, 0.44f);
         }
     }
     if (ActiveHitSound)
@@ -1122,7 +1177,7 @@ void AABFPCreatureActor::PlayAttackReaction()
     AttackLungeSeconds = AttackDuration;
     if (bUsingSkeletalVisual && SkeletalMeshComp && ActiveAttackAnim)
     {
-        PlaySkeletalOneShot(ActiveAttackAnim, 3, 0.36f);
+        PlaySkeletalOneShot(ActiveAttackAnim, 3, 0.36f, 0.62f);
     }
     RefreshTickState();
 }
@@ -1149,13 +1204,20 @@ void AABFPCreatureActor::PlayDeathReaction()
     MoveStrideBlend = 0.0f;
     SetActorEnableCollision(false);
 
-    /* Freeze living GPU vertex breathing so the fallen corpse lies completely still. */
+    /* Freeze all living GPU vertex motion channels so the fallen corpse lies completely still. */
     for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
     {
         if (!DMI) continue;
         DMI->SetScalarParameterValue(TEXT("AnimAmp"), 0.0f);
         DMI->SetScalarParameterValue(TEXT("AnimWingAmp"), 0.0f);
+        DMI->SetScalarParameterValue(TEXT("AnimStrideAmp"), 0.0f);
+        DMI->SetScalarParameterValue(TEXT("AnimSlitherAmp"), 0.0f);
+        DMI->SetScalarParameterValue(TEXT("AnimAttackPulse"), 0.0f);
     }
+    LastAnimStrideAmpSent = 0.0f;
+    LastAnimSlitherAmpSent = 0.0f;
+    LastAnimWingAmpSent = 0.0f;
+    LastAnimAttackSent = 0.0f;
 
     if (bUsingSkeletalVisual && SkeletalMeshComp)
     {
@@ -1456,13 +1518,15 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
         FVector ScaleMul = FVector::OneVector;
 
         /* 3-phase weighted strike animation: Telegraph Coil -> Explosive Strike Lunge -> Guard Recovery. */
+        float VertexAttackPulse = 0.0f;
         if (AttackLungeSeconds > 0.0f)
         {
             const float AtkT = FMath::Clamp(1.0f - (AttackLungeSeconds / FMath::Max(0.05f, AttackDuration)), 0.0f, 1.0f);
-            const float SkelAttackScale = (bUsingSkeletalVisual && ActiveAttackAnim) ? 0.55f : 1.0f;
+            const float SkelAttackScale = (bUsingSkeletalVisual && ActiveAttackAnim) ? 0.38f : 1.0f;
             if (AtkT < 0.28f)
             {
                 const float Coil = FMath::Sin((AtkT / 0.28f) * (PI * 0.5f));
+                VertexAttackPulse = -0.35f * Coil;
                 Offset.X -= Coil * 16.0f * SkelAttackScale;
                 Offset.Z += Coil * 11.0f * SkelAttackScale;
                 RotDelta.Pitch += Coil * 14.5f * SkelAttackScale;
@@ -1474,6 +1538,7 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             {
                 const float StrikeT = (AtkT - 0.28f) / 0.30f;
                 const float Snap = FMath::Sin(StrikeT * PI * 0.5f);
+                VertexAttackPulse = FMath::Lerp(-0.35f, 1.0f, Snap);
                 const float ForwardX = FMath::Lerp(-16.0f, 56.0f, Snap);
                 const float LiftZ = FMath::Lerp(11.0f, 5.0f, Snap);
                 const float PitchDeg = FMath::Lerp(14.5f, -17.0f, Snap);
@@ -1489,6 +1554,7 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             {
                 const float RecT = (AtkT - 0.58f) / 0.42f;
                 const float SmoothRec = 1.0f - (RecT * RecT * (3.0f - 2.0f * RecT));
+                VertexAttackPulse = SmoothRec;
                 Offset.X += 56.0f * SmoothRec * SkelAttackScale;
                 Offset.Z += 5.0f * SmoothRec * SkelAttackScale;
                 RotDelta.Pitch -= 17.0f * SmoothRec * SkelAttackScale;
@@ -1515,7 +1581,7 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
            subtle weight reinforcement on skeletal creatures). */
         if (MoveStrideBlend > 0.002f || FMath::Abs(SmoothedTurnBank) > 0.05f)
         {
-            const float GaitGain = (bUsingSkeletalVisual && ActiveWalkAnim) ? 0.34f : 1.0f;
+            const float GaitGain = (bUsingSkeletalVisual && ActiveWalkAnim) ? 0.18f : 1.0f;
             RotDelta.Roll += SmoothedTurnBank * (bFloatingSpecies ? 1.15f : 0.65f);
             RotDelta.Yaw += SmoothedTurnBank * 0.35f;
 
@@ -1627,6 +1693,63 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             CustomStaticMeshComp->SetRelativeScale3D(AppliedScale);
         }
 
+        /* Tier 2 GPU vertex-shader articulation for static meshes (zero-bone, dirty-gated DMI updates). */
+        if (!bUsingSkeletalVisual && VariantDynamicMaterials.Num() > 0)
+        {
+            FVector CurFwd = GetActorForwardVector().GetSafeNormal2D();
+            if (CurFwd.IsNearlyZero()) CurFwd = FVector(1.0f, 0.0f, 0.0f);
+            const float CurMeshH = FMath::Max(CachedMeshTopZ, 50.0f);
+            const FVector CurFacingVec(CurFwd.X, CurFwd.Y, CurMeshH);
+
+            const bool bActiveMotion = !bStatusAsleep && !bStatusHeld;
+            const float TargetGpuStrideAmp = (bActiveMotion && !bFloatingSpecies && !bSlitherSpecies && !bStationaryFloraSpecies)
+                ? (15.0f * MoveStrideBlend)
+                : 0.0f;
+            const float TargetGpuStridePhase = FMath::Fmod(StridePhase / 6.283185f, 1.0f);
+            const float TargetGpuAttack = bActiveMotion ? VertexAttackPulse : 0.0f;
+            const float TargetGpuSlitherAmp = bActiveMotion
+                ? (bSlitherSpecies
+                    ? (8.5f + 7.5f * MoveStrideBlend + 5.0f * FMath::Max(0.0f, TargetGpuAttack))
+                    : (bStationaryFloraSpecies ? 2.4f : 0.0f))
+                : 0.0f;
+            const float TargetGpuWingAmp = (bActiveMotion && bWingedSpecies)
+                ? (9.5f + 7.5f * MoveStrideBlend + 6.5f * FMath::Max(0.0f, TargetGpuAttack))
+                : 0.0f;
+
+            const bool bFacingDirty = !bHasSentAnimFacing || !CurFacingVec.Equals(LastAnimFacingSent, 0.008f);
+            const bool bStrideAmpDirty = FMath::Abs(TargetGpuStrideAmp - LastAnimStrideAmpSent) > 0.05f;
+            const bool bStridePhaseDirty = (TargetGpuStrideAmp > 0.05f) &&
+                (FMath::Abs(TargetGpuStridePhase - LastAnimStridePhaseSent) > 0.002f);
+            const bool bSlitherDirty = FMath::Abs(TargetGpuSlitherAmp - LastAnimSlitherAmpSent) > 0.05f;
+            const bool bWingDirty = FMath::Abs(TargetGpuWingAmp - LastAnimWingAmpSent) > 0.05f;
+            const bool bAttackDirty = FMath::Abs(TargetGpuAttack - LastAnimAttackSent) > 0.005f;
+
+            if (bFacingDirty || bStrideAmpDirty || bStridePhaseDirty || bSlitherDirty || bWingDirty || bAttackDirty)
+            {
+                const FLinearColor FacingVal(CurFacingVec.X, CurFacingVec.Y, CurFacingVec.Z, 0.0f);
+                for (UMaterialInstanceDynamic* DMI : VariantDynamicMaterials)
+                {
+                    if (!DMI) continue;
+                    if (bFacingDirty) DMI->SetVectorParameterValue(TEXT("AnimFacing"), FacingVal);
+                    if (bStrideAmpDirty) DMI->SetScalarParameterValue(TEXT("AnimStrideAmp"), TargetGpuStrideAmp);
+                    if (bStridePhaseDirty) DMI->SetScalarParameterValue(TEXT("AnimStridePhase"), TargetGpuStridePhase);
+                    if (bSlitherDirty) DMI->SetScalarParameterValue(TEXT("AnimSlitherAmp"), TargetGpuSlitherAmp);
+                    if (bWingDirty) DMI->SetScalarParameterValue(TEXT("AnimWingAmp"), TargetGpuWingAmp);
+                    if (bAttackDirty) DMI->SetScalarParameterValue(TEXT("AnimAttackPulse"), TargetGpuAttack);
+                }
+                if (bFacingDirty)
+                {
+                    bHasSentAnimFacing = true;
+                    LastAnimFacingSent = CurFacingVec;
+                }
+                if (bStrideAmpDirty) LastAnimStrideAmpSent = TargetGpuStrideAmp;
+                if (bStridePhaseDirty) LastAnimStridePhaseSent = TargetGpuStridePhase;
+                if (bSlitherDirty) LastAnimSlitherAmpSent = TargetGpuSlitherAmp;
+                if (bWingDirty) LastAnimWingAmpSent = TargetGpuWingAmp;
+                if (bAttackDirty) LastAnimAttackSent = TargetGpuAttack;
+            }
+        }
+
         const bool bHasStatusVisual = bStatusAsleep || bStatusAfraid || bStatusConfused || bStatusStunned || bStatusHeld;
         if (VariantDynamicMaterials.Num() > 0 &&
             (bAttrMulti || bAttrFlicker || bIsUniqueBoss || bHasStatusVisual || HitAlpha > 0.001f || bCustomRimDirty))
@@ -1713,7 +1836,8 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
             (!bUsingSkeletalVisual || bFloatingSpecies || bAttrMulti || bAttrFlicker || bIsUniqueBoss ||
              bHasStatusVisual || AccessoryKind != 0);
         const bool bHasMotionSettle = (MoveStrideBlend > 0.005f) || (FMath::Abs(SmoothedTurnBank) > 0.05f) ||
-            (WalkGraceSeconds > 0.0f) || (OneShotAnimRemaining > 0.0f);
+            (WalkGraceSeconds > 0.0f) || (OneShotAnimRemaining > 0.0f) ||
+            (!bUsingSkeletalVisual && (LastAnimStrideAmpSent > 0.05f || FMath::Abs(LastAnimAttackSent) > 0.005f));
         if (!bNeedIdleCustom && !bHasMotionSettle && DamageFlashSeconds <= 0.0f && AttackLungeSeconds <= 0.0f &&
             !bCustomRimDirty && !bInterpolating && !bTurning && !(HealthBarBg && HealthBarBg->IsVisible()))
         {

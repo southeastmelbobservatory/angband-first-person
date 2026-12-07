@@ -91,7 +91,7 @@ private:
     void RefreshTickState();
     void UpdateHealthBar();
     void UpdateSkeletalAnimationState(float DeltaSeconds);
-    void PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds);
+    void PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds, float MaxOneShotSeconds = 0.65f);
     float ComputeFloorSafeLiftZ(const FRotator& ComposedRot, const FVector& AppliedScale,
         const FVector& BaseLocOffset, float MinClearanceZ) const;
     void ApplyVariantMetadata(const FString& Name, int32 VariantId, int32 CategoryId);
@@ -166,7 +166,16 @@ private:
     bool bIdleAnimActive = false;
     bool bFloatingSpecies = false;
     bool bWingedSpecies = false;
+    bool bSlitherSpecies = false;
+    bool bStationaryFloraSpecies = false;
     bool bHasContactShadowMat = false;
+    bool bHasSentAnimFacing = false;
+    FVector LastAnimFacingSent = FVector::ZeroVector;
+    float LastAnimStridePhaseSent = -1000.0f;
+    float LastAnimStrideAmpSent = -1.0f;
+    float LastAnimSlitherAmpSent = -1.0f;
+    float LastAnimWingAmpSent = -1.0f;
+    float LastAnimAttackSent = -1.0f;
     uint8 AccessoryKind = 0; /* 0=None, 1=BossCrownHalo, 2=ArcaneSpellOrb, 3=EliteShieldCrest */
     uint8 ActiveSkelAnimState = 0; /* 0=None, 1=Idle, 2=Walk, 3=Attack, 4=Hit, 5=Death */
     uint8 DeathFallStyle = 0; /* 0=BackTopple, 1=SideTopple, 2=BellyUpFlip */

@@ -622,7 +622,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_skeleton_archer.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_skeleton_archer",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 176,
       "rotation_offset": [
         0,
@@ -705,7 +705,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_lich.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_lich",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 192,
       "rotation_offset": [
         0,
@@ -733,7 +733,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Warrior.glb",
       "dest": "creatures/Skeleton_Warrior.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonWarrior",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "skeleton",
         "skeletal"
@@ -811,7 +811,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Mage.glb",
       "dest": "creatures/Skeleton_Mage.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonMage",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "revenant",
         "wight",
@@ -846,7 +846,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Minion.glb",
       "dest": "creatures/Skeleton_Minion.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonMinion",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "ghoul",
         "wight",
@@ -880,7 +880,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Rogue.glb",
       "dest": "creatures/Skeleton_Rogue.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonRogue",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "vampire",
         "poltergeist",
@@ -2010,7 +2010,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_kobold_shaman.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_kobold_shaman",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 152,
       "rotation_offset": [
         0,
@@ -2039,7 +2039,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_kobold_archer.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_kobold_archer",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 146,
       "rotation_offset": [
         0,
@@ -2067,7 +2067,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_uruk_captain.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_uruk_captain",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 194,
       "rotation_offset": [
         0,
@@ -2104,7 +2104,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_kobold.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_kobold",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 122,
       "rotation_offset": [
         0,
@@ -2130,7 +2130,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_yeek.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_yeek",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 112,
       "rotation_offset": [
         0,
@@ -2266,7 +2266,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_greater_demon.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_greater_demon",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 252,
       "rotation_offset": [
         0,
@@ -2380,7 +2380,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_troll.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_troll",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 224,
       "rotation_offset": [
         0,
@@ -2408,7 +2408,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_giant.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_giant",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 268,
       "rotation_offset": [
         0,
@@ -3226,7 +3226,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_apprentice.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_apprentice",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 162,
       "rotation_offset": [
         0,
@@ -3255,7 +3255,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_priest.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_priest",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 174,
       "rotation_offset": [
         0,
@@ -3287,7 +3287,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_sorcerer.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_sorcerer",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 186,
       "rotation_offset": [
         0,
@@ -3319,7 +3319,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Mage.glb",
       "dest": "creatures/Mage.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/Mage",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "mage",
         "witch",
@@ -3356,7 +3356,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_townsfolk.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_townsfolk",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 168,
       "rotation_offset": [
         0,
@@ -3400,7 +3400,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_archer.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_archer",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 174,
       "rotation_offset": [
         0,
@@ -3434,7 +3434,7 @@
       "license": "CC0",
       "dest": "creatures/abfp_soldier.glb",
       "unreal_dest": "/Game/Assets/Creatures/abfp_soldier",
-      "rigged": false,
+      "rigged": true,
       "target_height_cm": 176,
       "rotation_offset": [
         0,
@@ -3473,7 +3473,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
       "dest": "creatures/Knight.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/Knight",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "knight",
         "paladin",
@@ -3522,7 +3522,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb",
       "dest": "creatures/Barbarian.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/Barbarian",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "barbarian",
         "viking",
@@ -3561,7 +3561,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue_Hooded.glb",
       "dest": "creatures/Rogue_Hooded.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/RogueHooded",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "wormtongue",
         "harowen",
@@ -3605,7 +3605,7 @@
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb",
       "dest": "creatures/Rogue.glb",
       "unreal_dest": "/Game/Assets/Creatures/Unified/Rogue",
-      "rigged": false,
+      "rigged": true,
       "keywords": [
         "cutthroat",
         "footpad",

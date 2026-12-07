@@ -33,10 +33,19 @@ Generated GLBs (written to assets/raw/creatures/):
 """
 
 import base64
+import importlib.util
 import json
 import math
 import struct
 from pathlib import Path
+
+
+def _load_rig_merger():
+    p = Path(__file__).resolve().with_name("merge-kaykit-glb.py")
+    spec = importlib.util.spec_from_file_location("abfp_rig_merger_mod", str(p))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 # ---------------------------------------------------------------------------
@@ -464,103 +473,169 @@ def build_kaykit_variant(
     head_gear=None,
     extra_parts=None,
     body_scale=(1.0, 1.0, 1.0),
+    anim_map=None,
 ):
-    """Build a posed, equipped KayKit humanoid variant.
+    """Build a unified, rigged, 5-clip animated KayKit humanoid variant GLB preserving
+    the 41-bone KayKit skeleton and binding rigid weapons/hats/shields/crowns to their
+    exact hand/head/chest bones (zero T-pose hacks, zero extra animation bloat).
 
     right_gear / left_gear: tuple (src_glb, node_name, grip_rot_xyz_deg, extra_offset_xyz, same_mat: bool)
-    head_gear: list of (src_glb, node_name, xform_mat, same_mat: bool)
+    head_gear: list of (src_glb, node_name, xform_mat, same_mat: bool, is_local: bool)
     """
-    m_arm_r = kaykit_arm_matrix("r", right_arm_pose[0], right_arm_pose[1])
-    m_arm_l = kaykit_arm_matrix("l", left_arm_pose[0], left_arm_pose[1])
-    s_mat = mat4_scale(*body_scale)
+    rmod = _load_rig_merger()
+    base_gltf, base_bufs, base_world = rmod._load_gltf_or_glb(body_glb)
+    if base_gltf is None or not base_gltf.get("skins"):
+        raise RuntimeError(f"Expected rigged KayKit GLB at {body_glb}")
 
-    base_gltf, base_bufs, _ = load_gltf_doc(body_glb)
+    if anim_map is None:
+        anim_map = [
+            (("Idle", "Idle_Combat"), "Idle"),
+            (("Walking_A", "Walking_B"), "Walk"),
+            (("1H_Melee_Attack_Slice_Diagonal", "Spellcast_Shoot", "2H_Melee_Attack_Chop"), "Attack"),
+            (("Hit_A", "Hit_B"), "Hit"),
+            (("Death_A", "Death_B"), "Death"),
+        ]
+
+    base_nodes = base_gltf.get("nodes", [])
+    base_joints = base_gltf["skins"][0]["joints"]
+    base_node_to_joint = {jn: ji for ji, jn in enumerate(base_joints)}
+    base_name_to_joint = {(base_nodes[jn].get("name") or "").lower(): ji for ji, jn in enumerate(base_joints)}
+    base_parent = {}
+    for ni, n in enumerate(base_nodes):
+        for ch in n.get("children", []):
+            base_parent[ch] = ni
+
     base_img, base_mime = extract_primary_image(base_gltf, base_bufs, body_glb)
     primary = {
         "name": f"{dst_path.stem}_BodyMat",
-        "pos": [], "nor": [], "uv": [], "idx": [],
+        "pos": [], "nor": [], "uv": [], "joints": [], "weights": [], "idx": [],
         "img_bytes": base_img, "img_mime": base_mime,
         "bcf": [1.0, 1.0, 1.0, 1.0], "roughness": 0.80, "metallic": 0.0,
     }
     buckets = [primary]
 
-    def add_to_buckets(part, same_mat: bool, mat_name: str, metallic=0.12, roughness=0.68):
-        if same_mat:
-            merge_part_into(primary, part)
-        else:
-            buckets.append({
-                "name": mat_name,
-                "pos": part["pos"], "nor": part["nor"], "uv": part["uv"], "idx": part["idx"],
-                "img_bytes": part["img_bytes"], "img_mime": part["img_mime"],
-                "bcf": part["bcf"], "roughness": roughness, "metallic": metallic,
-            })
+    def _new_bucket(mat_name, img_bytes, img_mime, bcf=None, metallic=0.12, roughness=0.68):
+        b = {
+            "name": mat_name,
+            "pos": [], "nor": [], "uv": [], "joints": [], "weights": [], "idx": [],
+            "img_bytes": img_bytes, "img_mime": img_mime,
+            "bcf": list(bcf) if bcf else [1.0, 1.0, 1.0, 1.0],
+            "roughness": roughness, "metallic": metallic,
+        }
+        buckets.append(b)
+        return b
 
-    # Core torso, legs, head, cape, hat (excluding arms which get posed)
-    core_center_pts = []
-    for node_name in keep_body_parts:
-        nl = node_name.lower()
-        is_arm = ("armleft" in nl or "armright" in nl)
-        if "armleft" in nl:
-            xf = mat4_mul(s_mat, m_arm_l)
-        elif "armright" in nl:
-            xf = mat4_mul(s_mat, m_arm_r)
+    # 1. Core body parts from base_glb (skinned parts keep exact JOINTS_0/WEIGHTS_0;
+    #    bone-parented hats/capes get rigidly bound to their parent joint in bind space)
+    keep_set = {nm.lower() for nm in keep_body_parts}
+    for ni, node in enumerate(base_nodes):
+        if "mesh" not in node:
+            continue
+        nl = (node.get("name") or "").lower()
+        if nl not in keep_set:
+            continue
+        if "skin" in node:
+            rmod._append_skinned_node(base_gltf, base_bufs, base_world, ni, node, primary, rigid_joint_idx=None)
         else:
-            xf = s_mat
-        part = extract_nodes_geometry(body_glb, lambda nm, _i, target=nl: nm.lower() == target, extra_xform=xf)
-        if part["pos"]:
-            merge_part_into(primary, part)
-            if not is_arm:
-                core_center_pts.extend(part["pos"])
+            par = base_parent.get(ni)
+            j_idx = base_node_to_joint.get(par, base_name_to_joint.get("head", 0))
+            rmod._append_skinned_node(base_gltf, base_bufs, base_world, ni, node, primary, rigid_joint_idx=j_idx)
 
+    # 2. Borrowed body parts from companion KayKit GLBs (identical 41-bone skeleton!)
     if extra_parts:
         for src_glb, node_name, same_mat in extra_parts:
-            nl = node_name.lower()
-            xf = s_mat
-            part = extract_nodes_geometry(src_glb, lambda nm, _i, target=nl: nm.lower() == target, extra_xform=xf)
-            if part["pos"]:
-                add_to_buckets(part, same_mat, f"{dst_path.stem}_{node_name}_Mat")
+            sg, sb, sw = rmod._load_gltf_or_glb(src_glb)
+            if sg is None:
+                continue
+            snodes = sg.get("nodes", [])
+            sparent = {}
+            for sni, sn in enumerate(snodes):
+                for ch in sn.get("children", []):
+                    sparent[ch] = sni
+            s_img, s_mime = extract_primary_image(sg, sb, src_glb)
+            dst_b = primary if same_mat else _new_bucket(f"{dst_path.stem}_{node_name}_Mat", s_img, s_mime)
+            tn = node_name.lower()
+            for sni, snode in enumerate(snodes):
+                if "mesh" in snode and (snode.get("name") or "").lower() == tn:
+                    if "skin" in snode:
+                        rmod._append_skinned_node(sg, sb, sw, sni, snode, dst_b, rigid_joint_idx=None)
+                    else:
+                        par = sparent.get(sni)
+                        par_name = (snodes[par].get("name") or "").lower() if par is not None else "chest"
+                        j_idx = base_name_to_joint.get(par_name, base_name_to_joint.get("chest", 0))
+                        rmod._append_skinned_node(sg, sb, sw, sni, snode, dst_b, rigid_joint_idx=j_idx)
+                    break
 
-    # Held gear (posed cleanly with its arm!)
-    for side, gear, arm_m, hand_pt in (
-        ("r", right_gear, m_arm_r, KAYKIT_HAND_R),
-        ("l", left_gear, m_arm_l, KAYKIT_HAND_L),
+    # 3. Held gear rigidly bound to handslot.r / handslot.l in exact KayKit bind pose
+    for side, gear, default_slot in (
+        ("r", right_gear, "handslot.r"),
+        ("l", left_gear, "handslot.l"),
     ):
         if not gear:
             continue
-        src_glb, node_name, grip_xyz, offset_xyz, same_mat = gear
-        gx, gy, gz = grip_xyz
-        grip_rot = mat4_mul(mat4_rot_z(gz), mat4_mul(mat4_rot_y(gy), mat4_rot_x(gx)))
-        grip_m = mat4_mul(mat4_translate(*offset_xyz), mat4_pivot(hand_pt, grip_rot))
-        xf = mat4_mul(s_mat, mat4_mul(arm_m, grip_m))
-        nl = node_name.lower()
-        part = extract_nodes_geometry(src_glb, lambda nm, _i, target=nl: nm.lower() == target, extra_xform=xf)
-        if part["pos"]:
-            add_to_buckets(part, same_mat, f"{dst_path.stem}_Gear_{side}_Mat", metallic=0.22, roughness=0.58)
+        src_glb, node_name, _grip_xyz, _offset_xyz, same_mat = gear
+        gg, gb, gw = (base_gltf, base_bufs, base_world) if src_glb == body_glb else rmod._load_gltf_or_glb(src_glb)
+        if gg is None:
+            continue
+        gnodes = gg.get("nodes", [])
+        gparent = {}
+        for gni, gn in enumerate(gnodes):
+            for ch in gn.get("children", []):
+                gparent[ch] = gni
+        if same_mat:
+            dst_b = primary
+        else:
+            g_img, g_mime = extract_primary_image(gg, gb, src_glb)
+            dst_b = _new_bucket(f"{dst_path.stem}_Gear_{side}_Mat", g_img, g_mime, metallic=0.22, roughness=0.58)
+        tn = node_name.lower()
+        for gni, gnode in enumerate(gnodes):
+            if "mesh" in gnode and (gnode.get("name") or "").lower() == tn:
+                par = gparent.get(gni)
+                par_name = (gnodes[par].get("name") or "").lower() if par is not None else default_slot
+                j_idx = base_name_to_joint.get(par_name, base_name_to_joint.get(default_slot, 0))
+                rmod._append_skinned_node(gg, gb, gw, gni, gnode, dst_b, rigid_joint_idx=j_idx)
+                break
 
+    # 4. Headgear / crowns rigidly bound to head joint (joint 14)
+    head_joint_idx = base_name_to_joint.get("head", 14)
     if head_gear:
         for src_glb, node_name, local_xf, same_mat, is_local in head_gear:
-            xf = mat4_mul(s_mat, local_xf)
             if node_name == "*":
-                part = extract_nodes_geometry(src_glb, lambda _nm, _i: True, extra_xform=xf, local_space=is_local)
+                part = extract_nodes_geometry(src_glb, lambda _nm, _i: True, extra_xform=local_xf, local_space=is_local)
             else:
                 nl = node_name.lower()
-                part = extract_nodes_geometry(src_glb, lambda nm, _i, target=nl: nm.lower() == target, extra_xform=xf, local_space=is_local)
+                part = extract_nodes_geometry(src_glb, lambda nm, _i, t=nl: nm.lower() == t, extra_xform=local_xf, local_space=is_local)
             if part["pos"]:
-                add_to_buckets(part, same_mat, f"{dst_path.stem}_HeadGear_Mat", metallic=0.45, roughness=0.42)
+                dst_b = primary if same_mat else _new_bucket(
+                    f"{dst_path.stem}_HeadGear_Mat", part["img_bytes"], part["img_mime"],
+                    bcf=part["bcf"], metallic=0.45, roughness=0.42
+                )
+                base_v = len(dst_b["pos"])
+                n_v = len(part["pos"])
+                dst_b["pos"].extend(part["pos"])
+                dst_b["nor"].extend(part["nor"])
+                dst_b["uv"].extend(part["uv"])
+                dst_b["joints"].extend([(head_joint_idx, 0, 0, 0)] * n_v)
+                dst_b["weights"].extend([(1.0, 0.0, 0.0, 0.0)] * n_v)
+                dst_b["idx"].extend(base_v + k for k in part["idx"])
 
-    write_multi_material_glb(dst_path, buckets, center_pts=core_center_pts or None)
+    ok = rmod.write_skinned_glb(
+        dst_path,
+        base_gltf,
+        base_bufs,
+        buckets,
+        anim_map,
+        generator="ABFP Rigged KayKit Variant Builder",
+    )
+    if not ok:
+        raise RuntimeError(f"Failed writing rigged KayKit variant {dst_path}")
 
 
 # ---------------------------------------------------------------------------
-# Quaternius (Orc / Demon / BlueDemon) arm-lowering + deformation + gear
+# Quaternius (Orc / Demon / BlueDemon) bind-space sculpting + rigged gear
 # ---------------------------------------------------------------------------
 
-def make_quaternius_deformer(
-    drop_r_deg=42.0,
-    fwd_r_deg=24.0,
-    drop_l_deg=42.0,
-    fwd_l_deg=22.0,
-    scale_xyz=(1.0, 1.0, 1.0),
+def make_quaternius_bind_sculptor(
     shoulder_bulk=1.0,
     hunch_z=0.0,
     snout_pull=0.0,
@@ -569,42 +644,24 @@ def make_quaternius_deformer(
     big_head=1.0,
     horn_boost=1.0,
 ):
-    """Smoothly lowers T-pose arms around shoulder pivots and applies species anatomy."""
-    sh_l = (0.48, 1.66, -0.08)
-    sh_r = (-0.48, 1.66, -0.08)
-    m_l = mat4_pivot(sh_l, mat4_mul(mat4_rot_y(-fwd_l_deg), mat4_rot_z(-drop_l_deg)))
-    m_r = mat4_pivot(sh_r, mat4_mul(mat4_rot_y(fwd_r_deg), mat4_rot_z(drop_r_deg)))
-    sx, sy, sz = scale_xyz
+    """Apply species-specific anatomical sculpting directly in Quaternius bind-pose space
+    (preserving all 43 bone joint centers cleanly so Idle/Walk/Weapon/HitReact/Death skinning
+    has zero stretching or detachment)."""
 
     def deform(p, n):
         x, y, z = p
         nx, ny, nz = n
 
-        # 1. Smoothly lower arms out of T-pose (|x| > 0.50, upper body y > 1.15)
-        if y > 1.10 and abs(x) > 0.50:
-            t = min(1.0, max(0.0, (abs(x) - 0.50) / 0.34))
-            t = t * t * (3.0 - 2.0 * t)
-            arm_m = m_l if x > 0 else m_r
-            ap = xform_pt(arm_m, (x, y, z))
-            an = xform_nor(arm_m, (nx, ny, nz))
-            x = x + (ap[0] - x) * t
-            y = y + (ap[1] - y) * t
-            z = z + (ap[2] - z) * t
-            nx = nx + (an[0] - nx) * t
-            ny = ny + (an[1] - ny) * t
-            nz = nz + (an[2] - nz) * t
-
-        # 2. Species-specific head / snout / ears / horns deformations (head sits around y=1.85..3.15)
+        # 1. Head / snout / ears / horns sculpting around Head joint (0, 2.06, 0.04)
         if y > 1.80:
-            hy = y - 2.20
             if big_head != 1.0:
                 ht = min(1.0, (y - 1.80) / 0.35)
                 sc = 1.0 + (big_head - 1.0) * ht
                 x *= sc
-                y = 1.85 + (y - 1.85) * sc
-                z = 0.12 + (z - 0.12) * sc
-            if snout_pull > 0.0 and z > 0.18 and abs(x) < 0.45 and 1.85 < y < 2.55:
-                st = min(1.0, (z - 0.18) / 0.35) * (1.0 - min(1.0, abs(x) / 0.45))
+                y = 1.92 + (y - 1.92) * sc
+                z = 0.06 + (z - 0.06) * sc
+            if snout_pull > 0.0 and z > 0.16 and abs(x) < 0.45 and 1.85 < y < 2.55:
+                st = min(1.0, (z - 0.16) / 0.35) * (1.0 - min(1.0, abs(x) / 0.45))
                 z += snout_pull * st
                 x *= (1.0 - 0.28 * st)
                 y -= 0.08 * snout_pull * st
@@ -623,38 +680,26 @@ def make_quaternius_deformer(
                 x *= 1.0 + (horn_boost - 1.0) * 0.45 * ht
                 z += (horn_boost - 1.0) * 0.22 * ht
 
-        # 3. Shoulder bulk & feral hunch
-        if shoulder_bulk != 1.0 and 1.15 < y < 2.10:
-            bt = math.sin(min(1.0, max(0.0, (y - 1.15) / 0.95)) * math.pi)
+        # 2. Upper-torso bulk & feral hunch (confined to central torso so shoulder/arm joints stay exact)
+        if shoulder_bulk != 1.0 and 1.15 < y < 2.05 and abs(x) < 0.78:
+            bt = math.sin(min(1.0, max(0.0, (y - 1.15) / 0.90)) * math.pi)
+            bt *= max(0.0, 1.0 - (abs(x) / 0.78) ** 2)
             x *= 1.0 + (shoulder_bulk - 1.0) * bt
-            z *= 1.0 + (shoulder_bulk - 1.0) * 0.65 * bt
-        if hunch_z != 0.0 and y > 1.0:
-            z += hunch_z * min(1.0, (y - 1.0) / 1.4)
+            z *= 1.0 + (shoulder_bulk - 1.0) * 0.75 * bt
+        if hunch_z != 0.0 and y > 1.05 and abs(x) < 0.85:
+            wt = min(1.0, (y - 1.05) / 1.35) * max(0.0, 1.0 - (abs(x) / 0.85) ** 2)
+            z += hunch_z * wt
 
-        # 4. Overall proportions
-        x *= sx
-        y *= sy
-        z *= sz
         l = math.sqrt(nx * nx + ny * ny + nz * nz)
         if l > 1e-8:
             nx, ny, nz = nx / l, ny / l, nz / l
         return (x, y, z), (nx, ny, nz)
 
-    def hand_world(side: str):
-        # Raw Quaternius hand tip in T-pose sits around (±1.88, 1.80, -0.05)
-        raw_pt = (1.82, 1.78, -0.05) if side == "l" else (-1.82, 1.78, -0.05)
-        p, _ = deform(raw_pt, (0.0, 1.0, 0.0))
-        return p
-
-    def head_top():
-        p, _ = deform((0.0, 2.55, 0.16), (0.0, 1.0, 0.0))
-        return p
-
-    return deform, hand_world, head_top
+    return deform
 
 
 def place_local_mesh_at(src_path: Path, node_name: str, target_pos, rot_xyz_deg, scale_val):
-    """Extract a node in its local space, recenter its origin/pivot cleanly, rotate, scale, and translate."""
+    """Extract a node in its local space, rotate, scale, and translate into target bind position."""
     if node_name == "*":
         part = extract_nodes_geometry(src_path, lambda _nm, _i: True, local_space=True)
     else:
@@ -685,45 +730,113 @@ def build_quaternius_variant(
     body_node_name: str,
     deform_kwargs: dict,
     attachments: list,
+    anim_map=None,
 ):
-    """Build a deformed, combat-posed, geared Quaternius monster variant GLB.
+    """Build a sculpted, geared, fully rigged 5-clip animated Quaternius monster variant GLB
+    preserving all 43 skeleton joints and binding weapons/shields/helmets to Middle1.L /
+    Middle1.R / Head bones in exact bind-pose space.
 
     attachments: list of (src_path, node_name, anchor, offset_xyz, rot_xyz_deg, scale, mat_name)
-      anchor in ('hand_r', 'hand_l', 'head')
+      anchor in ('hand_l', 'hand_r', 'head')
     """
-    deform_fn, hand_world, head_top = make_quaternius_deformer(**deform_kwargs)
-    nl = body_node_name.lower()
-    body = extract_nodes_geometry(
-        base_gltf_path,
-        lambda nm, _i, t=nl: nm.lower() == t,
-        deform_fn=deform_fn,
-    )
-    buckets = [{
-        "name": f"{dst_path.stem}_BodyMat",
-        "pos": body["pos"], "nor": body["nor"], "uv": body["uv"], "idx": body["idx"],
-        "img_bytes": body["img_bytes"], "img_mime": body["img_mime"],
-        "bcf": [1.0, 1.0, 1.0, 1.0], "roughness": 0.78, "metallic": 0.0,
-    }]
+    rmod = _load_rig_merger()
+    base_gltf, base_bufs, _ = rmod._load_gltf_or_glb(base_gltf_path)
+    if base_gltf is None or not base_gltf.get("skins"):
+        raise RuntimeError(f"Expected rigged Quaternius glTF at {base_gltf_path}")
 
-    anchors = {
-        "hand_r": hand_world("r"),
-        "hand_l": hand_world("l"),
-        "head": head_top(),
+    if anim_map is None:
+        anim_map = [
+            (("Idle",), "Idle"),
+            (("Walk", "Run"), "Walk"),
+            (("Weapon", "Punch"), "Attack"),
+            (("HitReact",), "Hit"),
+            (("Death",), "Death"),
+        ]
+
+    # Filter deform_kwargs to bind-space anatomical keys only
+    sculpt_keys = ("shoulder_bulk", "hunch_z", "snout_pull", "ear_pointy", "ear_floppy", "big_head", "horn_boost")
+    sculpt_cfg = {k: deform_kwargs[k] for k in sculpt_keys if k in deform_kwargs}
+    deform_fn = make_quaternius_bind_sculptor(**sculpt_cfg)
+
+    base_nodes = base_gltf.get("nodes", [])
+    base_joints = base_gltf["skins"][0]["joints"]
+    jname_to_idx = {(base_nodes[jn].get("name") or ""): ji for ji, jn in enumerate(base_joints)}
+
+    # Extract skinned body mesh with exact JOINTS_0 / WEIGHTS_0 preserved
+    body_img, body_mime = extract_primary_image(base_gltf, base_bufs, base_gltf_path)
+    body_bucket = {
+        "name": f"{dst_path.stem}_BodyMat",
+        "pos": [], "nor": [], "uv": [], "joints": [], "weights": [], "idx": [],
+        "img_bytes": body_img, "img_mime": body_mime,
+        "bcf": [1.0, 1.0, 1.0, 1.0], "roughness": 0.78, "metallic": 0.0,
+    }
+
+    nl = body_node_name.lower()
+    for ni, node in enumerate(base_nodes):
+        if "mesh" not in node or (node.get("name") or "").lower() != nl:
+            continue
+        mesh = base_gltf["meshes"][node["mesh"]]
+        for prim in mesh.get("primitives", []):
+            attrs = prim.get("attributes", {})
+            if "POSITION" not in attrs:
+                continue
+            pos = rmod._read_accessor_bufs(base_gltf, base_bufs, attrs["POSITION"])
+            nor = rmod._read_accessor_bufs(base_gltf, base_bufs, attrs["NORMAL"]) if "NORMAL" in attrs else [(0.0, 1.0, 0.0)] * len(pos)
+            uv = rmod._read_accessor_bufs(base_gltf, base_bufs, attrs["TEXCOORD_0"]) if "TEXCOORD_0" in attrs else [(0.0, 0.0)] * len(pos)
+            jnts = rmod._read_accessor_bufs(base_gltf, base_bufs, attrs["JOINTS_0"])
+            wgts = rmod._read_accessor_bufs(base_gltf, base_bufs, attrs["WEIGHTS_0"])
+            inds = rmod._read_accessor_bufs(base_gltf, base_bufs, prim["indices"]) if "indices" in prim else list(range(len(pos)))
+
+            base_v = len(body_bucket["pos"])
+            for p, n, t, j, w in zip(pos, nor, uv, jnts, wgts):
+                dp, dn = deform_fn(p, n)
+                body_bucket["pos"].append(dp)
+                body_bucket["nor"].append(dn)
+                body_bucket["uv"].append((float(t[0]), float(t[1])))
+                body_bucket["joints"].append((int(j[0]), int(j[1]), int(j[2]), int(j[3])))
+                body_bucket["weights"].append(rmod._normalize_weights4(w))
+            for k in inds:
+                body_bucket["idx"].append(base_v + int(k))
+        break
+
+    buckets = [body_bucket]
+
+    # Exact Quaternius T-pose bind anchors (inv(IBM[joint]) positions verified across Orc/Demon/BlueDemon):
+    #   Middle1.L (14): (+1.737, 1.851, -0.154) — Quaternius primary Weapon swing hand (+Z points forward)
+    #   Middle1.R (28): (-1.737, 1.851, -0.154) — offhand mirror
+    #   Head      (7) : ( 0.000, 2.062,  0.044) — head center
+    anchor_info = {
+        "hand_l": ((1.737, 1.851, -0.154), jname_to_idx.get("Middle1.L", 14)),
+        "hand_r": ((-1.737, 1.851, -0.154), jname_to_idx.get("Middle1.R", 28)),
+        "head":   ((0.0, 2.062, 0.044), jname_to_idx.get("Head", 7)),
     }
 
     for src_path, node_name, anchor, offset_xyz, rot_xyz_deg, sc, mat_name in attachments:
-        ap = anchors[anchor]
+        ap, j_idx = anchor_info[anchor]
         target = (ap[0] + offset_xyz[0], ap[1] + offset_xyz[1], ap[2] + offset_xyz[2])
         part = place_local_mesh_at(src_path, node_name, target, rot_xyz_deg, sc)
         if part["pos"]:
+            n_v = len(part["pos"])
             buckets.append({
                 "name": mat_name,
-                "pos": part["pos"], "nor": part["nor"], "uv": part["uv"], "idx": part["idx"],
+                "pos": part["pos"], "nor": part["nor"], "uv": part["uv"],
+                "joints": [(j_idx, 0, 0, 0)] * n_v,
+                "weights": [(1.0, 0.0, 0.0, 0.0)] * n_v,
+                "idx": part["idx"],
                 "img_bytes": part["img_bytes"], "img_mime": part["img_mime"],
                 "bcf": part["bcf"], "roughness": 0.56, "metallic": 0.25,
             })
 
-    write_multi_material_glb(dst_path, buckets, center_pts=body["pos"] or None)
+    ok = rmod.write_skinned_glb(
+        dst_path,
+        base_gltf,
+        base_bufs,
+        buckets,
+        anim_map,
+        generator="ABFP Rigged Quaternius Variant Builder",
+    )
+    if not ok:
+        raise RuntimeError(f"Failed writing rigged Quaternius variant {dst_path}")
 
 
 # ---------------------------------------------------------------------------
@@ -870,16 +983,57 @@ def generate_all(raw_root: Path):
 
     generated = 0
 
+    anim_caster = [
+        (("Idle", "Idle_Combat"), "Idle"),
+        (("Walking_A", "Walking_B"), "Walk"),
+        (("Spellcast_Shoot", "Spellcast_Raise"), "Attack"),
+        (("Hit_A", "Hit_B"), "Hit"),
+        (("Death_A", "Death_B"), "Death"),
+    ]
+    anim_skel_caster = [
+        (("Idle", "Idle_Combat"), "Idle"),
+        (("Walking_D_Skeletons", "Walking_A"), "Walk"),
+        (("Spellcast_Shoot", "Spellcast_Raise"), "Attack"),
+        (("Hit_A", "Hit_B"), "Hit"),
+        (("Death_A", "Death_B"), "Death"),
+    ]
+    anim_soldier = [
+        (("Idle", "2H_Melee_Idle"), "Idle"),
+        (("Walking_A", "Walking_B"), "Walk"),
+        (("1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Chop"), "Attack"),
+        (("Hit_A", "Hit_B"), "Hit"),
+        (("Death_A", "Death_B"), "Death"),
+    ]
+    anim_townsfolk = [
+        (("Unarmed_Idle", "Idle"), "Idle"),
+        (("Walking_A", "Walking_B"), "Walk"),
+        (("Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Kick"), "Attack"),
+        (("Hit_A", "Hit_B"), "Hit"),
+        (("Death_A", "Death_B"), "Death"),
+    ]
+    anim_archer = [
+        (("Idle", "2H_Ranged_Aiming"), "Idle"),
+        (("Walking_A", "Walking_B"), "Walk"),
+        (("2H_Ranged_Shoot", "1H_Ranged_Shoot"), "Attack"),
+        (("Hit_A", "Hit_B"), "Hit"),
+        (("Death_A", "Death_B"), "Death"),
+    ]
+    anim_skel_archer = [
+        (("Idle", "2H_Ranged_Aiming"), "Idle"),
+        (("Walking_D_Skeletons", "Walking_A"), "Walk"),
+        (("2H_Ranged_Shoot", "1H_Ranged_Shoot"), "Attack"),
+        (("Hit_A", "Hit_B"), "Hit"),
+        (("Death_A", "Death_B"), "Death"),
+    ]
+
     # 1. Apprentice / Acolyte: hatless, capeless Mage holding 1H Wand
     if mage.is_file():
         build_kaykit_variant(
             cdir / "abfp_apprentice.glb",
             mage,
             ["Mage_Body", "Mage_Head", "Mage_ArmLeft", "Mage_ArmRight", "Mage_LegLeft", "Mage_LegRight"],
-            right_arm_pose=(34.0, 32.0),
-            left_arm_pose=(44.0, 18.0),
-            right_gear=(mage, "1H_Wand", (-54.0, 0.0, -30.0), (0.0, 0.04, 0.08), True),
-            body_scale=(0.94, 0.94, 0.94),
+            right_gear=(mage, "1H_Wand", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
+            anim_map=anim_caster,
         )
         generated += 1
 
@@ -889,11 +1043,10 @@ def generate_all(raw_root: Path):
             cdir / "abfp_priest.glb",
             mage,
             ["Mage_Body", "Mage_ArmLeft", "Mage_ArmRight", "Mage_LegLeft", "Mage_LegRight"],
-            right_arm_pose=(38.0, 24.0),
-            left_arm_pose=(38.0, 32.0),
-            right_gear=(mage, "2H_Staff", (-82.0, 0.0, -34.0), (0.0, 0.08, 0.16), True),
+            right_gear=(mage, "2H_Staff", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
             left_gear=(mage, "Spellbook", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
             extra_parts=[(rogue_h, "Rogue_Head_Hooded", True)],
+            anim_map=anim_caster,
         )
         generated += 1
 
@@ -906,12 +1059,10 @@ def generate_all(raw_root: Path):
             cdir / "abfp_sorcerer.glb",
             mage,
             ["Mage_Body", "Mage_Head", "Mage_Hat", "Mage_Cape", "Mage_ArmLeft", "Mage_ArmRight", "Mage_LegLeft", "Mage_LegRight"],
-            right_arm_pose=(38.0, 26.0),
-            left_arm_pose=(34.0, 34.0),
-            right_gear=(mage, "2H_Staff", (-82.0, 0.0, -34.0), (0.0, 0.08, 0.16), True),
+            right_gear=(mage, "2H_Staff", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
             left_gear=(mage, "Spellbook_open", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
             head_gear=hg,
-            body_scale=(1.04, 1.05, 1.04),
+            anim_map=anim_caster,
         )
         generated += 1
 
@@ -921,23 +1072,21 @@ def generate_all(raw_root: Path):
             cdir / "abfp_soldier.glb",
             knight,
             ["Knight_Body", "Knight_Head", "Knight_ArmLeft", "Knight_ArmRight", "Knight_LegLeft", "Knight_LegRight"],
-            right_arm_pose=(38.0, 26.0),
-            left_arm_pose=(38.0, 34.0),
-            right_gear=(knight, "1H_Sword", (-56.0, 0.0, -32.0), (0.0, 0.02, 0.06), True),
-            left_gear=(knight, "Round_Shield", (74.0, 0.0, 0.0), (0.0, -0.04, 0.08), True),
+            right_gear=(knight, "1H_Sword", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
+            left_gear=(knight, "Round_Shield", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
+            anim_map=anim_soldier,
         )
         generated += 1
 
     # 5. Townsfolk / Beggar / Drunk / Idiot: capeless bare-headed Rogue holding a tavern Mug
     if rogue.is_file():
-        r_gear = (barb, "Mug", (-28.0, 0.0, -24.0), (-0.12, 0.0, 0.04), False) if barb.is_file() else None
+        r_gear = (barb, "Mug", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False) if barb.is_file() else None
         build_kaykit_variant(
             cdir / "abfp_townsfolk.glb",
             rogue,
             ["Rogue_Body", "Rogue_Head", "Rogue_ArmLeft", "Rogue_ArmRight", "Rogue_LegLeft", "Rogue_LegRight"],
-            right_arm_pose=(42.0, 28.0),
-            left_arm_pose=(48.0, 14.0),
             right_gear=r_gear,
+            anim_map=anim_townsfolk,
         )
         generated += 1
 
@@ -947,9 +1096,8 @@ def generate_all(raw_root: Path):
             cdir / "abfp_archer.glb",
             rogue_h,
             ["Rogue_Body", "Rogue_Head_Hooded", "Rogue_Cape", "Rogue_ArmLeft", "Rogue_ArmRight", "Rogue_LegLeft", "Rogue_LegRight"],
-            right_arm_pose=(18.0, 62.0),
-            left_arm_pose=(30.0, 48.0),
-            right_gear=(rogue_h, "2H_Crossbow", (0.0, 32.0, -18.0), (0.0, 0.06, 0.08), True),
+            right_gear=(rogue_h, "2H_Crossbow", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True),
+            anim_map=anim_archer,
         )
         generated += 1
 
@@ -963,13 +1111,11 @@ def generate_all(raw_root: Path):
             sk_mage,
             ["Skeleton_Mage_Body", "Skeleton_Mage_Skull", "Skeleton_Mage_Jaw", "Skeleton_Mage_Eyes",
              "Skeleton_Mage_ArmLeft", "Skeleton_Mage_ArmRight", "Skeleton_Mage_LegLeft", "Skeleton_Mage_LegRight"],
-            right_arm_pose=(38.0, 24.0),
-            left_arm_pose=(34.0, 34.0),
-            right_gear=(mage, "2H_Staff", (-82.0, 0.0, -34.0), (0.0, 0.08, 0.16), False),
+            right_gear=(mage, "2H_Staff", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False),
             left_gear=(mage, "Spellbook_open", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False),
             extra_parts=[(sk_war, "Skeleton_Warrior_Cloak", True)],
             head_gear=hg,
-            body_scale=(1.04, 1.06, 1.04),
+            anim_map=anim_skel_caster,
         )
         generated += 1
 
@@ -981,73 +1127,60 @@ def generate_all(raw_root: Path):
             ["Skeleton_Rogue_Body", "Skeleton_Rogue_Head", "Skeleton_Rogue_Jaw", "Skeleton_Rogue_Eyes",
              "Skeleton_Rogue_Hood", "Skeleton_Rogue_Cape", "Skeleton_Rogue_ArmLeft", "Skeleton_Rogue_ArmRight",
              "Skeleton_Rogue_LegLeft", "Skeleton_Rogue_LegRight"],
-            right_arm_pose=(18.0, 62.0),
-            left_arm_pose=(30.0, 48.0),
-            right_gear=(rogue_h, "2H_Crossbow", (0.0, 32.0, -18.0), (0.0, 0.06, 0.08), False),
+            right_gear=(rogue_h, "2H_Crossbow", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False),
+            anim_map=anim_skel_archer,
         )
         generated += 1
 
-    # 9. Kobold: slender snouted, pointy-eared creature holding a Dagger
+    # 9. Kobold: slender snouted, pointy-eared creature holding a Dagger (Middle1.L Weapon swing)
     if orc.is_file() and rogue.is_file():
         build_quaternius_variant(
             cdir / "abfp_kobold.glb",
             orc,
             "Orc",
-            dict(
-                drop_r_deg=44.0, fwd_r_deg=-26.0, drop_l_deg=48.0, fwd_l_deg=-18.0,
-                scale_xyz=(0.82, 0.84, 0.86), hunch_z=0.14, snout_pull=0.34, ear_pointy=0.35,
-            ),
+            dict(hunch_z=0.14, snout_pull=0.34, ear_pointy=0.35),
             [
-                (rogue, "Knife", "hand_r", (0.0, 0.08, 0.16), (38.0, 0.0, -10.0), 1.35, "abfp_kobold_DaggerMat"),
+                (rogue, "Knife", "hand_l", (0.02, 0.0, 0.08), (90.0, 0.0, 0.0), 1.35, "abfp_kobold_DaggerMat"),
             ],
         )
         generated += 1
 
-    # 10. Kobold / Orc Archer: leaner build aiming 2H Crossbow
+    # 10. Kobold / Orc Archer: snouted archer with 2H Crossbow
     if orc.is_file() and rogue_h.is_file():
         build_quaternius_variant(
             cdir / "abfp_kobold_archer.glb",
             orc,
             "Orc",
-            dict(
-                drop_r_deg=26.0, fwd_r_deg=-52.0, drop_l_deg=34.0, fwd_l_deg=-42.0,
-                scale_xyz=(0.88, 0.92, 0.90), snout_pull=0.22, ear_pointy=0.28,
-            ),
+            dict(snout_pull=0.22, ear_pointy=0.28),
             [
-                (rogue_h, "2H_Crossbow", "hand_r", (0.16, 0.10, 0.34), (0.0, 0.0, 0.0), 1.38, "abfp_kobold_archer_BowMat"),
+                (rogue_h, "2H_Crossbow", "hand_l", (0.04, 0.04, 0.16), (0.0, 0.0, 0.0), 1.35, "abfp_kobold_archer_BowMat"),
             ],
         )
         generated += 1
 
-    # 11. Kobold / Orc Shaman: shaman witch-hat + upright 2H Staff
+    # 11. Kobold / Orc Shaman: shaman witch-hat + 2H Staff
     if orc.is_file() and mage.is_file() and sk_mage.is_file():
         build_quaternius_variant(
             cdir / "abfp_kobold_shaman.glb",
             orc,
             "Orc",
-            dict(
-                drop_r_deg=38.0, fwd_r_deg=-30.0, drop_l_deg=46.0, fwd_l_deg=-20.0,
-                scale_xyz=(0.90, 0.95, 0.92), snout_pull=0.24, ear_pointy=0.22,
-            ),
+            dict(snout_pull=0.24, ear_pointy=0.22),
             [
-                (mage, "2H_Staff", "hand_r", (0.02, 0.14, 0.18), (10.0, 0.0, -6.0), 1.40, "abfp_shaman_StaffMat"),
-                (sk_mage, "Skeleton_Mage_Hat", "head", (0.0, 0.44, -0.06), (-8.0, 0.0, 0.0), 1.08, "abfp_shaman_HatMat"),
+                (mage, "2H_Staff", "hand_l", (0.02, 0.0, 0.12), (90.0, 0.0, 0.0), 1.38, "abfp_shaman_StaffMat"),
+                (sk_mage, "Skeleton_Mage_Hat", "head", (0.0, 0.88, 0.06), (-8.0, 0.0, 0.0), 1.08, "abfp_shaman_HatMat"),
             ],
         )
         generated += 1
 
-    # 12. Yeek: squat, big-headed, wide floppy-eared goblinoid with Dagger
+    # 12. Yeek: big-headed, wide floppy-eared goblinoid with Dagger
     if orc.is_file() and rogue.is_file():
         build_quaternius_variant(
             cdir / "abfp_yeek.glb",
             orc,
             "Orc",
-            dict(
-                drop_r_deg=46.0, fwd_r_deg=-22.0, drop_l_deg=46.0, fwd_l_deg=-22.0,
-                scale_xyz=(0.88, 0.72, 0.88), big_head=1.15, ear_floppy=0.55,
-            ),
+            dict(big_head=1.18, ear_floppy=0.58),
             [
-                (rogue, "Knife", "hand_r", (0.0, 0.06, 0.14), (42.0, 0.0, -8.0), 1.25, "abfp_yeek_DaggerMat"),
+                (rogue, "Knife", "hand_l", (0.02, 0.0, 0.06), (90.0, 0.0, 0.0), 1.25, "abfp_yeek_DaggerMat"),
             ],
         )
         generated += 1
@@ -1058,14 +1191,11 @@ def generate_all(raw_root: Path):
             cdir / "abfp_uruk_captain.glb",
             orc,
             "Orc",
-            dict(
-                drop_r_deg=40.0, fwd_r_deg=-28.0, drop_l_deg=40.0, fwd_l_deg=-36.0,
-                scale_xyz=(1.08, 1.08, 1.06), shoulder_bulk=1.18,
-            ),
+            dict(shoulder_bulk=1.18),
             [
-                (knight, "Knight_Helmet", "head", (0.0, -0.28, 0.02), (0.0, 0.0, 0.0), 1.32, "abfp_uruk_HelmMat"),
-                (knight, "2H_Sword", "hand_r", (0.0, 0.18, 0.20), (26.0, 0.0, -8.0), 1.42, "abfp_uruk_SwordMat"),
-                (knight, "Spike_Shield", "hand_l", (0.04, 0.02, 0.26), (0.0, 14.0, 0.0), 1.52, "abfp_uruk_ShieldMat"),
+                (knight, "Knight_Helmet", "head", (0.0, 0.18, 0.12), (0.0, 0.0, 0.0), 1.32, "abfp_uruk_HelmMat"),
+                (knight, "2H_Sword", "hand_l", (0.02, 0.0, 0.12), (90.0, 0.0, 0.0), 1.42, "abfp_uruk_SwordMat"),
+                (knight, "Spike_Shield", "hand_r", (-0.06, -0.02, 0.18), (0.0, -35.0, 0.0), 1.48, "abfp_uruk_ShieldMat"),
             ],
         )
         generated += 1
@@ -1076,12 +1206,9 @@ def generate_all(raw_root: Path):
             cdir / "abfp_troll.glb",
             bdemon,
             "BlueDemon",
-            dict(
-                drop_r_deg=40.0, fwd_r_deg=-28.0, drop_l_deg=46.0, fwd_l_deg=-20.0,
-                scale_xyz=(1.16, 1.04, 1.15), shoulder_bulk=1.20, hunch_z=0.22,
-            ),
+            dict(shoulder_bulk=1.20, hunch_z=0.22),
             [
-                (barb, "2H_Axe", "hand_r", (0.0, 0.36, 0.22), (24.0, 0.0, -10.0), 1.65, "abfp_troll_AxeMat"),
+                (barb, "2H_Axe", "hand_l", (0.04, 0.0, 0.14), (90.0, 0.0, 0.0), 1.62, "abfp_troll_AxeMat"),
             ],
         )
         generated += 1
@@ -1092,13 +1219,10 @@ def generate_all(raw_root: Path):
             cdir / "abfp_giant.glb",
             bdemon,
             "BlueDemon",
-            dict(
-                drop_r_deg=38.0, fwd_r_deg=-26.0, drop_l_deg=44.0, fwd_l_deg=-22.0,
-                scale_xyz=(1.08, 1.22, 1.06), shoulder_bulk=1.14,
-            ),
+            dict(shoulder_bulk=1.14),
             [
-                (barb, "Barbarian_Hat", "head", (0.0, -0.44, -0.02), (0.0, 0.0, 0.0), (1.55, 1.28, 1.48), "abfp_giant_HelmMat"),
-                (knight, "2H_Sword", "hand_r", (0.0, 0.22, 0.20), (24.0, 0.0, -6.0), 1.62, "abfp_giant_SwordMat"),
+                (barb, "Barbarian_Hat", "head", (0.0, 0.06, 0.10), (0.0, 0.0, 0.0), (1.55, 1.28, 1.48), "abfp_giant_HelmMat"),
+                (knight, "2H_Sword", "hand_l", (0.04, 0.0, 0.14), (90.0, 0.0, 0.0), 1.62, "abfp_giant_SwordMat"),
             ],
         )
         generated += 1
@@ -1106,18 +1230,15 @@ def generate_all(raw_root: Path):
     # 16. Greater Demon / Balrog: hulking Demon + doubled curved horns + 2H Sword + Flaming Whip
     if demon.is_file() and knight.is_file():
         atts = [
-            (knight, "2H_Sword", "hand_r", (0.0, 0.22, 0.20), (26.0, 0.0, -8.0), 1.55, "abfp_balrog_SwordMat"),
+            (knight, "2H_Sword", "hand_l", (0.04, 0.0, 0.14), (90.0, 0.0, 0.0), 1.55, "abfp_balrog_SwordMat"),
         ]
         if whip.is_file():
-            atts.append((whip, "*", "hand_l", (0.10, -0.02, 0.34), (18.0, -18.0, 24.0), 3.60, "abfp_balrog_WhipMat"))
+            atts.append((whip, "*", "hand_r", (-0.04, -0.02, 0.18), (90.0, 0.0, 18.0), 3.40, "abfp_balrog_WhipMat"))
         build_quaternius_variant(
             cdir / "abfp_greater_demon.glb",
             demon,
             "Demon",
-            dict(
-                drop_r_deg=36.0, fwd_r_deg=-28.0, drop_l_deg=36.0, fwd_l_deg=-30.0,
-                scale_xyz=(1.12, 1.14, 1.10), shoulder_bulk=1.22, horn_boost=1.95,
-            ),
+            dict(shoulder_bulk=1.22, horn_boost=1.95),
             atts,
         )
         generated += 1
