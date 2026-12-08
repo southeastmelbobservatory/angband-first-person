@@ -31,6 +31,7 @@ AABFPCreatureActor::AABFPCreatureActor()
     SkeletalMeshComp->SetCastShadow(false);
     SkeletalMeshComp->bCastInsetShadow = false;
     SkeletalMeshComp->bComponentUseFixedSkelBounds = true;
+    SkeletalMeshComp->BoundsScale = 1.5f;
     SkeletalMeshComp->bEnableUpdateRateOptimizations = true;
     SkeletalMeshComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
     SkeletalMeshComp->SetVisibility(false);
@@ -41,6 +42,7 @@ AABFPCreatureActor::AABFPCreatureActor()
     CustomStaticMeshComp->SetGenerateOverlapEvents(false);
     CustomStaticMeshComp->SetCanEverAffectNavigation(false);
     CustomStaticMeshComp->SetCastShadow(false);
+    CustomStaticMeshComp->BoundsScale = 1.5f;
     CustomStaticMeshComp->SetVisibility(false);
 
     ContactShadowComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ContactShadow"));

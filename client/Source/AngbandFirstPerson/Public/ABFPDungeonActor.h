@@ -152,7 +152,8 @@ private:
     UMaterialInterface* WrapLightFieldMaterial(UMaterialInterface* BaseMat);
     void SyncLightFieldMaterialParams();
     void UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
-        const TMap<FIntPoint, const FABFPCell*>& CellMap);
+        const TMap<FIntPoint, const FABFPCell*>& CellMap,
+        const TSet<FIntPoint>& MonsterOccupiedCells);
     void UpdateDynamicRoomLights(const FABFPSnapshot& Snapshot,
         const TMap<FIntPoint, const FABFPCell*>& CellMap,
         TMap<UInstancedStaticMeshComponent*, TArray<FTransform>>& PendingBatches);
@@ -221,6 +222,7 @@ private:
     UPROPERTY() TObjectPtr<USkyAtmosphereComponent> TownSky;
     UPROPERTY() TObjectPtr<UDirectionalLightComponent> TownSunLight;
     UPROPERTY() TObjectPtr<UDirectionalLightComponent> TownSkyFillLight;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> TownGroundSkirt;
     UPROPERTY() TObjectPtr<UPostProcessComponent> AtmospherePostProcess;
     UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RoomLights;
     UPROPERTY(Transient) TArray<float> RoomLightPhases;
@@ -245,6 +247,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FallbackTrapMat;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FallbackTorchMat;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> DarknessShroudMat;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> TownGroundSkirtMat;
 
     UPROPERTY(Transient) TObjectPtr<UABFPVisualCatalog> VisualCatalog;
     UPROPERTY(Transient) TMap<int64, TObjectPtr<AActor>> SpawnedEntities;

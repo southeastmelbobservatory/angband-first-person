@@ -131,7 +131,20 @@ AABFPDungeonActor::AABFPDungeonActor()
 
     TownSky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("TownSky"));
     TownSky->SetupAttachment(SceneRoot);
+    TownSky->GroundAlbedo = FColor(44, 40, 35, 255);
     TownSky->SetVisibility(false);
+
+    /* Wide recessed ground apron beneath sunlit Town so distant streets past ABFP_SNAPSHOT_RADIUS
+       never expose a glaring white lower-hemisphere sky void. */
+    TownGroundSkirt = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TownGroundSkirt"));
+    TownGroundSkirt->SetupAttachment(SceneRoot);
+    TownGroundSkirt->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    TownGroundSkirt->SetGenerateOverlapEvents(false);
+    TownGroundSkirt->SetCanEverAffectNavigation(false);
+    TownGroundSkirt->SetCastShadow(false);
+    TownGroundSkirt->SetRelativeLocation(FVector(0.0f, 0.0f, -9.0f));
+    TownGroundSkirt->SetRelativeScale3D(FVector(800.0f, 800.0f, 0.10f));
+    TownGroundSkirt->SetVisibility(false);
 
     TownSunLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("TownSunLight"));
     TownSunLight->SetupAttachment(SceneRoot);
@@ -209,6 +222,7 @@ AABFPDungeonActor::AABFPDungeonActor()
         DarknessShroud->SetStaticMesh(FallbackCubeMesh);
         DarknessBridgeFloors->SetStaticMesh(FallbackCubeMesh);
         DarknessBridgeCeilings->SetStaticMesh(FallbackCubeMesh);
+        if (TownGroundSkirt) TownGroundSkirt->SetStaticMesh(FallbackCubeMesh);
     }
 
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMaterial(
@@ -240,6 +254,7 @@ AABFPDungeonActor::AABFPDungeonActor()
         FallbackTorchMat = MakeColorMat(FLinearColor(0.85f, 0.48f, 0.12f));
         FallbackFlameMat = MakeColorMat(FLinearColor(1.0f, 0.72f, 0.18f));
         DarknessShroudMat = MakeColorMat(FLinearColor(0.002f, 0.0025f, 0.004f));
+        TownGroundSkirtMat = MakeColorMat(FLinearColor(0.20f, 0.18f, 0.15f));
 
         Floors->SetMaterial(0, FallbackFloorMat);
         RememberedFloors->SetMaterial(0, FallbackMemoryFloorMat);
@@ -263,6 +278,7 @@ AABFPDungeonActor::AABFPDungeonActor()
         DarknessShroud->SetMaterial(0, DarknessShroudMat);
         DarknessBridgeFloors->SetMaterial(0, FallbackMemoryFloorMat);
         DarknessBridgeCeilings->SetMaterial(0, DarknessShroudMat);
+        if (TownGroundSkirt) TownGroundSkirt->SetMaterial(0, TownGroundSkirtMat);
     }
 }
 
@@ -543,7 +559,8 @@ void AABFPDungeonActor::SyncLightFieldMaterialParams()
 }
 
 void AABFPDungeonActor::UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
-    const TMap<FIntPoint, const FABFPCell*>& CellMap)
+    const TMap<FIntPoint, const FABFPCell*>& CellMap,
+    const TSet<FIntPoint>& MonsterOccupiedCells)
 {
     EnsureLightFieldTexture();
     if (!LightFieldTexture) return;
@@ -584,11 +601,13 @@ void AABFPDungeonActor::UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
         }
     }
 
-    auto HasKnownWalkableAlong = [&CellMap](int32 StartX, int32 StartY, int32 StepX, int32 StepY) -> bool
+    auto HasKnownWalkableAlong = [&CellMap, &MonsterOccupiedCells](int32 StartX, int32 StartY, int32 StepX, int32 StepY) -> bool
     {
         for (int32 Dist = 1; Dist <= 6; ++Dist)
         {
-            const FABFPCell* const* Found = CellMap.Find(FIntPoint(StartX + StepX * Dist, StartY + StepY * Dist));
+            const FIntPoint ProbePt(StartX + StepX * Dist, StartY + StepY * Dist);
+            if (MonsterOccupiedCells.Contains(ProbePt)) return true;
+            const FABFPCell* const* Found = CellMap.Find(ProbePt);
             if (Found && *Found)
             {
                 const EABFPTerrain T = (*Found)->Terrain;
@@ -623,15 +642,16 @@ void AABFPDungeonActor::UpdateLightFieldTexture(const FABFPSnapshot& Snapshot,
                         break;
                     }
                 }
-                if (!bAdjOpenSight) continue;
-
                 const int32 WX = LightFieldOriginX + GX;
                 const int32 WY = LightFieldOriginY + GY;
+                const bool bHasVisibleMonster = MonsterOccupiedCells.Contains(FIntPoint(WX, WY));
+                if (!bAdjOpenSight && !bHasVisibleMonster) continue;
+
                 const bool bBridgeNS = HasKnownWalkableAlong(WX, WY, 0, -1) &&
                     HasKnownWalkableAlong(WX, WY, 0, 1);
                 const bool bBridgeEW = HasKnownWalkableAlong(WX, WY, -1, 0) &&
                     HasKnownWalkableAlong(WX, WY, 1, 0);
-                GridRole[I] = (bBridgeNS || bBridgeEW) ? 1 : 2;
+                GridRole[I] = (bHasVisibleMonster || bBridgeNS || bBridgeEW) ? 1 : 2;
             }
         }
 
@@ -922,6 +942,10 @@ void AABFPDungeonActor::ApplyTerrainVisualsForDepth(int32 DungeonDepth)
     if (TownSkyFillLight)
     {
         TownSkyFillLight->SetVisibility(DepthCategory == 0);
+    }
+    if (TownGroundSkirt)
+    {
+        TownGroundSkirt->SetVisibility(DepthCategory == 0);
     }
     if (AmbientSky)
     {
@@ -2188,19 +2212,38 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
 
     ApplyTerrainVisualsForDepth(Snapshot.DungeonDepth);
 
+    if (TownGroundSkirt && Snapshot.DungeonDepth == 0)
+    {
+        const FVector PlayerTile = GridToWorld(Snapshot.PlayerX, Snapshot.PlayerY);
+        TownGroundSkirt->SetRelativeLocation(FVector(PlayerTile.X, PlayerTile.Y, -9.0f));
+    }
+
+    TSet<FIntPoint> MonsterOccupiedCells;
+    for (const FABFPEntity& EntCheck : Snapshot.Entities)
+    {
+        if (EntCheck.Type == EABFPEntityType::Monster)
+        {
+            MonsterOccupiedCells.Add(FIntPoint(EntCheck.X, EntCheck.Y));
+        }
+    }
+
     /* Hash terrain layout (depth + all cell coordinates/types/visibility/lighting).
-       When only monsters/items move (e.g. a pack of creatures moving while the player fights or waits),
-       the terrain signature is identical — skip tearing down and rebuilding 1,500+ ISM instances! */
+       When only monsters/items move on known floor tiles, the terrain signature is identical —
+       skip tearing down and rebuilding 1,500+ ISM instances! Only include monster occupancy on
+       Unknown tiles so DarknessShroud immediately opens/closes around fleeing monsters. */
     uint64 TerrainSignature = static_cast<uint64>(Snapshot.DungeonDepth) * 0x9E3779B97F4A7C15ULL ^
         static_cast<uint64>(Snapshot.Cells.Num()) ^
         (static_cast<uint64>(static_cast<uint32>(Snapshot.PlayerX)) << 24) ^
         (static_cast<uint64>(static_cast<uint32>(Snapshot.PlayerY)) << 8);
     for (const FABFPCell& Cell : Snapshot.Cells)
     {
+        const bool bUnknownHasMonster = (Cell.Terrain == EABFPTerrain::Unknown) &&
+            (Cell.bOccupiedByMonster || MonsterOccupiedCells.Contains(FIntPoint(Cell.X, Cell.Y)));
         const uint64 Packed =
             (static_cast<uint64>(static_cast<uint32>(Cell.X)) << 32) ^
             (static_cast<uint64>(static_cast<uint32>(Cell.Y)) << 16) ^
             (static_cast<uint64>(Cell.Terrain) << 4) ^
+            (bUnknownHasMonster ? 4ULL : 0ULL) ^
             (Cell.bVisible ? 2ULL : 0ULL) ^
             (Cell.bLit ? 1ULL : 0ULL);
         TerrainSignature ^= Packed + 0x9E3779B97F4A7C15ULL + (TerrainSignature << 6) + (TerrainSignature >> 2);
@@ -2233,7 +2276,7 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
 
     if (bLightFieldShaderActive)
     {
-        UpdateLightFieldTexture(Snapshot, CellMap);
+        UpdateLightFieldTexture(Snapshot, CellMap, MonsterOccupiedCells);
     }
 
     auto IsWallAt = [&CellMap](int32 X, int32 Y) -> bool
@@ -2482,7 +2525,18 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
 
     for (const FABFPCell& Cell : Snapshot.Cells)
     {
-        if (Cell.Terrain == EABFPTerrain::Unknown) continue;
+        if (Cell.Terrain == EABFPTerrain::Unknown)
+        {
+            if (Snapshot.DungeonDepth == 0)
+            {
+                /* In outdoor Town (especially at night or unexplored courtyards), keep continuous
+                   shaded cobblestone ground beneath Unknown cells so white sky void never shows
+                   through the floor in front of distant Town walls. */
+                EmitFloorAndCeiling(Cell, GridToWorld(Cell.X, Cell.Y),
+                    DeterministicCellHash(Cell.X, Cell.Y, 0), false);
+            }
+            continue;
+        }
 
         const FVector Tile = GridToWorld(Cell.X, Cell.Y);
         const uint32 CellHash = DeterministicCellHash(Cell.X, Cell.Y, Snapshot.DungeonDepth);
@@ -2804,13 +2858,13 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
 
     if (Snapshot.DungeonDepth > 0 && DarknessShroud && DarknessBridgeFloors && DarknessBridgeCeilings)
     {
-        auto HasKnownWalkableAlong = [&CellMap](int32 StartX, int32 StartY, int32 StepX, int32 StepY) -> bool
+        auto HasKnownWalkableAlong = [&CellMap, &MonsterOccupiedCells](int32 StartX, int32 StartY, int32 StepX, int32 StepY) -> bool
         {
             for (int32 Dist = 1; Dist <= 6; ++Dist)
             {
-                const int32 CX = StartX + StepX * Dist;
-                const int32 CY = StartY + StepY * Dist;
-                const FABFPCell* const* Found = CellMap.Find(FIntPoint(CX, CY));
+                const FIntPoint ProbePt(StartX + StepX * Dist, StartY + StepY * Dist);
+                if (MonsterOccupiedCells.Contains(ProbePt)) return true;
+                const FABFPCell* const* Found = CellMap.Find(ProbePt);
                 if (Found && *Found)
                 {
                     const EABFPTerrain T = (*Found)->Terrain;
@@ -2842,12 +2896,13 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
                     VisitedUnknown.Add(NeighborPt);
 
                     const FVector NeighborTile = GridToWorld(NeighborPt.X, NeighborPt.Y);
+                    const bool bMonsterOnUnknown = MonsterOccupiedCells.Contains(NeighborPt);
                     const bool bCorridorBridgeNS = HasKnownWalkableAlong(NeighborPt.X, NeighborPt.Y, 0, -1) &&
                         HasKnownWalkableAlong(NeighborPt.X, NeighborPt.Y, 0, 1);
                     const bool bCorridorBridgeEW = HasKnownWalkableAlong(NeighborPt.X, NeighborPt.Y, -1, 0) &&
                         HasKnownWalkableAlong(NeighborPt.X, NeighborPt.Y, 1, 0);
 
-                    if (bCorridorBridgeNS || bCorridorBridgeEW)
+                    if (bMonsterOnUnknown || bCorridorBridgeNS || bCorridorBridgeEW)
                     {
                         QueueInstance(DarknessBridgeFloors, FTransform(FRotator::ZeroRotator,
                             NeighborTile - FVector(0.0f, 0.0f, 6.0f),
@@ -2864,6 +2919,22 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
                     }
                 }
             }
+        }
+        /* Ensure any visible monster standing deeper in unexplored dark corridors still has
+           dark floor + ceiling directly beneath/above it rather than floating in a void. */
+        for (const FIntPoint& MonPt : MonsterOccupiedCells)
+        {
+            if (VisitedUnknown.Contains(MonPt)) continue;
+            const FABFPCell* const* Found = CellMap.Find(MonPt);
+            if (Found && *Found && (*Found)->Terrain != EABFPTerrain::Unknown) continue;
+            VisitedUnknown.Add(MonPt);
+            const FVector MonTile = GridToWorld(MonPt.X, MonPt.Y);
+            QueueInstance(DarknessBridgeFloors, FTransform(FRotator::ZeroRotator,
+                MonTile - FVector(0.0f, 0.0f, 6.0f),
+                FVector(CellScaleXY, CellScaleXY, 0.12f)));
+            QueueInstance(DarknessBridgeCeilings, FTransform(FRotator::ZeroRotator,
+                MonTile + FVector(0.0f, 0.0f, WallHeight + 6.0f),
+                FVector(CellScaleXY, CellScaleXY, 0.12f)));
         }
     }
 

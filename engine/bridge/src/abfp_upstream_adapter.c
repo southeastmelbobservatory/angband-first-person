@@ -9,6 +9,7 @@
 #include "game-event.h"
 #include "game-world.h"
 #include "init.h"
+#include "mon-predicate.h"
 #include "mon-timed.h"
 #include "monster.h"
 #include "obj-desc.h"
@@ -1075,17 +1076,46 @@ bool abfp_upstream_refresh_snapshot(void)
             cell->occupied_by_monster = 0;
             cell->occupied_by_object = 0;
 
-            if (cell->visible) {
+            if (in_bounds) {
                 struct monster *mon = square_monster(cave, grid);
                 struct object *obj = square_object(cave, grid);
+                bool mon_seen = false;
 
                 /* HP zero is Angband's lethal state, even if cleanup
                  * has not yet removed the monster from its cave square. */
-                cell->occupied_by_monster = mon != NULL && mon->hp > 0;
-                cell->occupied_by_object = obj != NULL;
-                if (mon && mon->hp > 0)
+                if (mon && mon->hp > 0) {
+                    bool mon_invis = mon->race && rf_has(mon->race->flags, RF_INVISIBLE);
+                    bool can_see_invis = of_has(player->state.flags, OF_SEE_INVIS) ||
+                        (player->timed[TMD_SINVIS] > 0);
+                    bool player_blind = (player->timed[TMD_BLIND] > 0);
+                    int adx = dx < 0 ? -dx : dx;
+                    int ady = dy < 0 ? -dy : dy;
+
+                    if (monster_is_visible(mon)) {
+                        /* Authoritative Angband visibility (lit tiles, infravision, telepathy,
+                         * RF_HAS_LIGHT, and detected monsters). */
+                        mon_seen = true;
+                    } else if (!player_blind && player->state.cur_light > 0 &&
+                               (!mon_invis || can_see_invis) &&
+                               square_isview(cave, grid) &&
+                               adx <= 6 && ady <= 6) {
+                        /* Direct unobstructed LOS within the 3D lantern's glow radius so
+                         * monsters fleeing 2-6 tiles down a corridor or out of a lit room
+                         * into an unlit doorway never turn invisible right in front of you. */
+                        mon_seen = true;
+                    } else if (cell->visible && (!mon_invis || can_see_invis)) {
+                        mon_seen = true;
+                    }
+                }
+
+                cell->occupied_by_monster = mon_seen ? 1 : 0;
+                if (mon_seen)
                     abfp_append_monster(mon, grid.x, grid.y, &entity_count);
-                abfp_append_objects(obj, grid.x, grid.y, &entity_count);
+
+                if (cell->visible) {
+                    cell->occupied_by_object = obj != NULL;
+                    abfp_append_objects(obj, grid.x, grid.y, &entity_count);
+                }
             }
         }
     }
