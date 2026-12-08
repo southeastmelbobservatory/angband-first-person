@@ -18,6 +18,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UTextRenderComponent;
 class UTexture2D;
 class UABFPVisualCatalog;
 struct FABFPMeshVariant;
@@ -227,6 +228,8 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RoomLights;
     UPROPERTY(Transient) TArray<float> RoomLightPhases;
     TArray<float> RoomLightBaseIntensities;
+    UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> ShopSignPool;
+    TMap<FIntPoint, FString> KnownShopNames;
     FLinearColor ActiveBiomeTorchColor = FLinearColor(1.0f, 0.62f, 0.28f);
 
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> FallbackCubeMesh;

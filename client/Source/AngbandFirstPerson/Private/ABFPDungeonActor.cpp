@@ -13,6 +13,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -2186,6 +2187,11 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             Fx.bActive = false;
             if (Fx.Root) Fx.Root->SetVisibility(false, true);
         }
+        for (UTextRenderComponent* SignComp : ShopSignPool)
+        {
+            if (SignComp) SignComp->SetVisibility(false);
+        }
+        KnownShopNames.Empty();
         LastDepth = INDEX_NONE;
         bHasBuiltTerrainOnce = false;
         return;
@@ -2202,11 +2208,46 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         LastMonsterGrids.Empty();
         LastMonsterFacings.Empty();
         MonsterMovingAway.Empty();
+        KnownShopNames.Empty();
+        for (UTextRenderComponent* SignComp : ShopSignPool)
+        {
+            if (SignComp) SignComp->SetVisibility(false);
+        }
         LastDepth = Snapshot.DungeonDepth;
         bHasBuiltTerrainOnce = false;
         if (bChangedLevels && VisualCatalog && VisualCatalog->StairsSound)
         {
             UGameplayStatics::PlaySound2D(this, VisualCatalog->StairsSound);
+        }
+    }
+
+    bool bShopNamesChanged = false;
+    for (const FABFPShopSign& SignInfo : Snapshot.ShopSigns)
+    {
+        if (SignInfo.Name.IsEmpty()) continue;
+        const FIntPoint ShopPt(SignInfo.X, SignInfo.Y);
+        if (const FString* ExistingName = KnownShopNames.Find(ShopPt))
+        {
+            if (*ExistingName != SignInfo.Name)
+            {
+                KnownShopNames.Add(ShopPt, SignInfo.Name);
+                bShopNamesChanged = true;
+            }
+        }
+        else
+        {
+            KnownShopNames.Add(ShopPt, SignInfo.Name);
+            bShopNamesChanged = true;
+        }
+    }
+    if (Snapshot.Shop.bActive && !Snapshot.Shop.Name.IsEmpty())
+    {
+        const FIntPoint PlayerShopPt(Snapshot.PlayerX, Snapshot.PlayerY);
+        const FString* ExistingName = KnownShopNames.Find(PlayerShopPt);
+        if (!ExistingName || *ExistingName != Snapshot.Shop.Name)
+        {
+            KnownShopNames.Add(PlayerShopPt, Snapshot.Shop.Name);
+            bShopNamesChanged = true;
         }
     }
 
@@ -2249,7 +2290,7 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         TerrainSignature ^= Packed + 0x9E3779B97F4A7C15ULL + (TerrainSignature << 6) + (TerrainSignature >> 2);
     }
 
-    const bool bTerrainChanged = !bHasBuiltTerrainOnce || (TerrainSignature != LastTerrainSignature);
+    const bool bTerrainChanged = !bHasBuiltTerrainOnce || (TerrainSignature != LastTerrainSignature) || bShopNamesChanged;
     if (bTerrainChanged)
     {
         LastTerrainSignature = TerrainSignature;
@@ -2337,6 +2378,62 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         }
         return 90.0f;
     };
+
+    /* Compute outward street-facing yaw for Town shop entrances (local +X points into the street).
+       Works in both daytime and night-time Town even when the street tile in front is Unknown. */
+    auto ComputeShopFacingYaw = [&CellMap, &IsWallAt](int32 X, int32 Y) -> float
+    {
+        static const FIntPoint Dirs[4] = {
+            FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(-1, 0), FIntPoint(0, -1)
+        };
+        static const float Yaws[4] = { 0.0f, 90.0f, 180.0f, -90.0f };
+
+        auto IsStreetPassable = [&CellMap](int32 NX, int32 NY) -> bool
+        {
+            const FABFPCell* const* Found = CellMap.Find(FIntPoint(NX, NY));
+            if (!Found || !*Found) return false;
+            const EABFPTerrain T = (*Found)->Terrain;
+            return T == EABFPTerrain::Floor || T == EABFPTerrain::StairsUp ||
+                T == EABFPTerrain::StairsDown || T == EABFPTerrain::Trap ||
+                T == EABFPTerrain::Rubble;
+        };
+
+        /* Pass 1: Known open street in front AND solid building wall directly behind. */
+        for (int32 i = 0; i < 4; ++i)
+        {
+            if (IsStreetPassable(X + Dirs[i].X, Y + Dirs[i].Y) &&
+                IsWallAt(X - Dirs[i].X, Y - Dirs[i].Y))
+            {
+                return Yaws[i];
+            }
+        }
+        /* Pass 2: Night-time Town where the street in front is Unknown, but building wall is behind. */
+        for (int32 i = 0; i < 4; ++i)
+        {
+            if (!IsWallAt(X + Dirs[i].X, Y + Dirs[i].Y) &&
+                IsWallAt(X - Dirs[i].X, Y - Dirs[i].Y))
+            {
+                return Yaws[i];
+            }
+        }
+        /* Pass 3: Any known street neighbor. */
+        for (int32 i = 0; i < 4; ++i)
+        {
+            if (IsStreetPassable(X + Dirs[i].X, Y + Dirs[i].Y))
+            {
+                return Yaws[i];
+            }
+        }
+        return 90.0f;
+    };
+
+    struct FPendingShopSign
+    {
+        FVector Location;
+        FRotator Rotation;
+        FString Label;
+    };
+    TArray<FPendingShopSign> PendingShopSigns;
 
     const FABFPTerrainVisualSet* TerrainSet = VisualCatalog ?
         &VisualCatalog->GetTerrainSetForDepth(Snapshot.DungeonDepth) : nullptr;
@@ -2758,7 +2855,7 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
         }
         else if (Cell.Terrain == EABFPTerrain::Shop)
         {
-            const float ShopYaw = ComputePortalYaw(Cell.X, Cell.Y);
+            const float ShopYaw = ComputeShopFacingYaw(Cell.X, Cell.Y);
             const FRotator ShopRot(0.0f, ShopYaw, 0.0f);
 
             if (TerrainSet && TerrainSet->ShopFacade.IsValid())
@@ -2767,16 +2864,49 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
             }
             else
             {
+                /* Fallback full-depth masonry piers + continuous roof slab flush with adjacent building roofs. */
                 QueueInstance(Shops, FTransform(ShopRot,
-                    Tile + ShopRot.RotateVector(FVector(-CellSize * 0.43f, 0.0f, WallHeight * 0.50f)),
-                    FVector(0.54f, 0.72f, WallScaleZ)));
+                    Tile + ShopRot.RotateVector(FVector(0.0f, -CellSize * 0.405f, WallHeight * 0.50f)),
+                    FVector(CellScaleXY, CellScaleXY * 0.19f, WallScaleZ)));
                 QueueInstance(Shops, FTransform(ShopRot,
-                    Tile + ShopRot.RotateVector(FVector(CellSize * 0.43f, 0.0f, WallHeight * 0.50f)),
-                    FVector(0.54f, 0.72f, WallScaleZ)));
+                    Tile + ShopRot.RotateVector(FVector(0.0f, CellSize * 0.405f, WallHeight * 0.50f)),
+                    FVector(CellScaleXY, CellScaleXY * 0.19f, WallScaleZ)));
                 QueueInstance(Shops, FTransform(ShopRot,
-                    Tile + FVector(0.0f, 0.0f, WallHeight * 0.90f),
-                    FVector(CellScaleXY, 0.84f, 0.64f)));
+                    Tile + FVector(0.0f, 0.0f, WallHeight * 0.909f),
+                    FVector(CellScaleXY, CellScaleXY, (WallHeight * 0.182f) / 100.0f)));
             }
+
+            FString ShopLabel = TEXT("SHOP");
+            if (const FString* FoundName = KnownShopNames.Find(FIntPoint(Cell.X, Cell.Y)))
+            {
+                if (!FoundName->IsEmpty())
+                {
+                    ShopLabel = *FoundName;
+                }
+            }
+            if (ShopLabel.StartsWith(TEXT("the "), ESearchCase::IgnoreCase))
+            {
+                ShopLabel.RightChopInline(4);
+            }
+            else if (ShopLabel.StartsWith(TEXT("a "), ESearchCase::IgnoreCase))
+            {
+                ShopLabel.RightChopInline(2);
+            }
+            else if (ShopLabel.StartsWith(TEXT("an "), ESearchCase::IgnoreCase))
+            {
+                ShopLabel.RightChopInline(3);
+            }
+            ShopLabel = ShopLabel.TrimStartAndEnd().ToUpper();
+
+            FPendingShopSign SignRec;
+            const float PlaqueOutX = (TerrainSet && TerrainSet->ShopFacade.IsValid())
+                ? (CellSize * 0.5f + 12.5f)
+                : (CellSize * 0.5f + 2.5f);
+            const float PlaqueZ = WallHeight * (288.5f / 320.0f);
+            SignRec.Location = Tile + ShopRot.RotateVector(FVector(PlaqueOutX, 0.0f, PlaqueZ));
+            SignRec.Rotation = ShopRot;
+            SignRec.Label = MoveTemp(ShopLabel);
+            PendingShopSigns.Add(MoveTemp(SignRec));
         }
         else if (Cell.Terrain == EABFPTerrain::Trap)
         {
@@ -2991,6 +3121,46 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
     CommitPool(CustomRememberedVeinPools);
     CommitPool(CustomPillarPools);
     CommitPool(CustomWallDecorPools);
+
+    /* Update pooled 3D gilded shop plaques mounted on top of every Town shop arch. */
+    if (GetWorld())
+    {
+        while (ShopSignPool.Num() < PendingShopSigns.Num())
+        {
+            UTextRenderComponent* SignComp = NewObject<UTextRenderComponent>(this);
+            SignComp->SetupAttachment(SceneRoot);
+            SignComp->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+            SignComp->SetVerticalAlignment(EVerticalTextAligment::EVRTA_TextCenter);
+            SignComp->SetTextRenderColor(FColor(248, 214, 118, 255));
+            SignComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            SignComp->SetCanEverAffectNavigation(false);
+            SignComp->SetCastShadow(false);
+            SignComp->SetVisibility(false);
+            SignComp->RegisterComponent();
+            ShopSignPool.Add(SignComp);
+        }
+    }
+    for (int32 SignIdx = 0; SignIdx < ShopSignPool.Num(); ++SignIdx)
+    {
+        UTextRenderComponent* SignComp = ShopSignPool[SignIdx];
+        if (!SignComp) continue;
+        if (SignIdx < PendingShopSigns.Num())
+        {
+            const FPendingShopSign& Spec = PendingShopSigns[SignIdx];
+            const float FittedSize = FMath::Clamp(
+                220.0f / FMath::Max(6.5f, static_cast<float>(Spec.Label.Len()) * 0.72f),
+                15.0f, 25.0f);
+            SignComp->SetRelativeLocation(Spec.Location);
+            SignComp->SetRelativeRotation(Spec.Rotation);
+            SignComp->SetWorldSize(FittedSize);
+            SignComp->SetText(FText::FromString(Spec.Label));
+            SignComp->SetVisibility(true);
+        }
+        else
+        {
+            SignComp->SetVisibility(false);
+        }
+    }
     } /* end if (bTerrainChanged) */
 
     TSet<int64> AttackingMonsters;

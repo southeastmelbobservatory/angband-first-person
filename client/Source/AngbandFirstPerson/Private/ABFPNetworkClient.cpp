@@ -641,6 +641,28 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
         }
     }
 
+    const TArray<TSharedPtr<FJsonValue>>* ShopSignsArr = nullptr;
+    if (Root->TryGetArrayField(TEXT("shop_signs"), ShopSignsArr) && ShopSignsArr)
+    {
+        Snapshot.ShopSigns.Reserve(ShopSignsArr->Num());
+        for (const TSharedPtr<FJsonValue>& Value : *ShopSignsArr)
+        {
+            TArray<TSharedPtr<FJsonValue>> Row;
+            if (!ReadRow(Value, Row) || Row.Num() < 3) continue;
+            FABFPShopSign Sign;
+            Sign.X = ReadInt(Row[0]);
+            Sign.Y = ReadInt(Row[1]);
+            if (Row[2].IsValid() && Row[2]->Type == EJson::String)
+            {
+                Sign.Name = Row[2]->AsString();
+            }
+            if (!Sign.Name.IsEmpty())
+            {
+                Snapshot.ShopSigns.Add(MoveTemp(Sign));
+            }
+        }
+    }
+
     const TSharedPtr<FJsonObject>* LoreObj = nullptr;
     if (Root->TryGetObjectField(TEXT("monster_lore"), LoreObj) && LoreObj && LoreObj->IsValid())
     {

@@ -817,54 +817,185 @@ def _shop_atlas_rgb(u: float, v: float):
 
 
 def generate_shop_facade(out_path: Path):
-    """Medieval stone-and-timber shop portal with pitched awning, signboard & warm archway.
-    Sized for a 4.0m x 3.2m (400x320cm) tile, aligned along local X with open threshold along Z."""
-    mb = ArchMeshBuilder()
-    uv_stone = (0.02, 0.02, 0.48, 0.48)
-    uv_wood = (0.52, 0.02, 0.98, 0.48)
-    uv_awning = (0.02, 0.52, 0.48, 0.98)
-    uv_gold = (0.52, 0.52, 0.98, 0.98)
+    """Refactored medieval stone-and-timber shop entrance arch seamlessly joined to the
+    surrounding 400x320cm Town building walls & roof, with a prominently framed signboard
+    plaque mounted on top of the archway (glTF +Z = street front, -Z = back wall,
+    X in [-2.0, +2.0], Y in [0.0, 3.20] flush with building roofline).
+    Emits 4 PBR material slots:
+      0 = WallMasonry   (mapped to M_DungeonWall_Ashlar — matches adjacent Town walls)
+      1 = ArchTrimStone (mapped to M_DungeonWall_Brick  — dressed stone arch & pilasters)
+      2 = TimberVestibule (mapped to M_DungeonDoor_Wood — oak roof rafters, rear door & plaque backing)
+      3 = ForgedIronTrim  (mapped to M_DungeonDoor_Steel — riveted plaque border & brackets)"""
+    wall_mb = ArchMeshBuilder()
+    trim_mb = ArchMeshBuilder()
+    wood_mb = ArchMeshBuilder()
+    iron_mb = ArchMeshBuilder()
 
-    # Left & right dressed stone pilasters
-    mb.add_box(-2.00, 0.00, -0.42, -1.22, 3.20, 0.42, uv_stone)
-    mb.add_box(1.22, 0.00, -0.42, 2.00, 3.20, 0.42, uv_stone)
-    # Stone plinth bases & carved capitals
-    mb.add_box(-2.04, 0.00, -0.50, -1.16, 0.32, 0.50, uv_stone)
-    mb.add_box(1.16, 0.00, -0.50, 2.04, 0.32, 0.50, uv_stone)
-    mb.add_box(-2.04, 2.38, -0.48, -1.14, 2.62, 0.48, uv_stone)
-    mb.add_box(1.14, 2.38, -0.48, 2.04, 2.62, 0.48, uv_stone)
+    wall = _LeafTransform(wall_mb, 0.0, 0.0, False, 0.0)
+    trim = _LeafTransform(trim_mb, 0.0, 0.0, False, 0.0)
+    wood = _LeafTransform(wood_mb, 0.0, 0.0, False, 0.0)
+    iron = _LeafTransform(iron_mb, 0.0, 0.0, False, 0.0)
 
-    # Heavy oak header beam & upper stone facade lintel
-    mb.add_box(-2.00, 2.52, -0.46, 2.00, 3.20, 0.46, uv_stone)
-    mb.add_box(-1.32, 2.28, -0.50, 1.32, 2.56, 0.50, uv_wood)
-    # Timber jamb casings inside doorway
-    mb.add_box(-1.24, 0.00, -0.46, -1.08, 2.32, 0.46, uv_wood)
-    mb.add_box(1.08, 0.00, -0.46, 1.24, 2.32, 0.46, uv_wood)
-    # Stone threshold step
-    mb.add_box(-1.12, 0.00, -0.44, 1.12, 0.08, 0.44, uv_stone)
+    def add_extruded_quad_z(lt: _LeafTransform, p0, p1, p2, p3, z0: float, z1: float, uv_scale: float = 0.45):
+        """Extrude a CCW 2D (x, y) quad along Z in [z0, z1] with world-scaled UVs and outward normals."""
+        x0, y0 = p0
+        x1, y1 = p1
+        x2, y2 = p2
+        x3, y3 = p3
+        # Front face (+z1)
+        lt.add_quad(
+            (x0, y0, z1), (x1, y1, z1), (x2, y2, z1), (x3, y3, z1),
+            (x0 * uv_scale, y0 * uv_scale), (x1 * uv_scale, y1 * uv_scale),
+            (x2 * uv_scale, y2 * uv_scale), (x3 * uv_scale, y3 * uv_scale),
+        )
+        # Back face (-z0)
+        lt.add_quad(
+            (x1, y1, z0), (x0, y0, z0), (x3, y3, z0), (x2, y2, z0),
+            (x1 * uv_scale, y1 * uv_scale), (x0 * uv_scale, y0 * uv_scale),
+            (x3 * uv_scale, y3 * uv_scale), (x2 * uv_scale, y2 * uv_scale),
+        )
+        # 4 perimeter edge faces
+        pts = [(x0, y0), (x1, y1), (x2, y2), (x3, y3)]
+        dz = (z1 - z0) * uv_scale
+        for idx in range(4):
+            ax, ay = pts[idx]
+            bx, by = pts[(idx + 1) % 4]
+            elen = math.hypot(bx - ax, by - ay) * uv_scale
+            lt.add_quad(
+                (ax, ay, z0), (bx, by, z0), (bx, by, z1), (ax, ay, z1),
+                (0.0, 0.0), (elen, 0.0), (elen, dz), (0.0, dz),
+            )
 
-    # Sloped terracotta shop awnings on both +Z and -Z street faces
-    for side in (-1.0, 1.0):
-        z_in = side * 0.44
-        z_out = side * 1.18
-        for i in range(4):
-            t0, t1 = i / 4.0, (i + 1) / 4.0
-            za = z_in + (z_out - z_in) * t0
-            zb = z_in + (z_out - z_in) * t1
-            ya = 2.74 - t0 * 0.38
-            yb = 2.74 - t1 * 0.38
-            z_lo, z_hi = min(za, zb), max(za, zb)
-            y_lo, y_hi = min(ya, yb) - 0.06, max(ya, yb)
-            mb.add_box(-1.58, y_lo, z_lo, 1.58, y_hi, z_hi, uv_awning)
-        # Timber support corbels under awning
-        for cx in (-1.35, 1.35):
-            mb.add_box(cx - 0.09, 2.18, min(z_in, side * 0.92), cx + 0.09, 2.42, max(z_in, side * 0.92), uv_wood)
-        # Hanging gilded shop signboard centered above entrance
-        mb.add_box(-0.78, 2.72, min(side * 0.48, side * 0.62), 0.78, 3.10, max(side * 0.48, side * 0.62), uv_wood)
-        mb.add_box(-0.70, 2.78, min(side * 0.46, side * 0.65), 0.70, 3.04, max(side * 0.46, side * 0.65), uv_gold)
+    # Archway ellipse parameters (generous 228cm wide x 248cm crown clearance above 162cm camera)
+    y_spring = 1.98
+    rx_in, ry_in = 1.14, 0.50
+    rx_out, ry_out = 1.32, 0.65
+    roof_join_y = 2.62
 
-    png_bytes = make_png(256, 256, _shop_atlas_rgb)
-    mb.write_glb(out_path, png_bytes, roughness=0.78, metallic=0.14)
+    # 1. FULL-DEPTH BUILDING MASONRY JOINED FLUSH WITH ADJACENT WALLS & ROOF (Y = 0..3.20, Z = -2.0..+2.0)
+    # Left & right full-depth wall piers touching adjacent building walls at X = +/-2.00
+    wall.add_box(-2.00, 0.00, -2.00, -1.24, 3.20, 2.00, uv_scale=0.38)
+    wall.add_box(1.24, 0.00, -2.00, 2.00, 3.20, 2.00, uv_scale=0.38)
+    # Continuous full-depth roof deck & upper spandrel joining arch to the rest of the building roof at Y=3.20
+    wall.add_box(-2.00, roof_join_y, -2.00, 2.00, 3.20, 2.00, uv_scale=0.38)
+    # Arch corner spandrel fills between the curved arch extrados and roof_join_y (zero sky/corner gaps!)
+    n_arch = 11
+    for i in range(n_arch):
+        a0 = math.pi * (1.0 - i / float(n_arch))
+        a1 = math.pi * (1.0 - (i + 1) / float(n_arch))
+        ox0, oy0 = rx_out * math.cos(a0), y_spring + ry_out * math.sin(a0)
+        ox1, oy1 = rx_out * math.cos(a1), y_spring + ry_out * math.sin(a1)
+        ix0, iy0 = rx_in * math.cos(a0), y_spring + ry_in * math.sin(a0)
+        ix1, iy1 = rx_in * math.cos(a1), y_spring + ry_in * math.sin(a1)
+        # Clamp extrados X inside [-1.26, +1.26] for spandrel join up to roof_join_y
+        sx0, sx1 = max(-1.26, min(1.26, ox0)), max(-1.26, min(1.26, ox1))
+        sy0, sy1 = min(roof_join_y - 0.005, oy0), min(roof_join_y - 0.005, oy1)
+        if max(roof_join_y - sy0, roof_join_y - sy1) > 0.015 and abs(sx1 - sx0) > 0.005:
+            add_extruded_quad_z(
+                wall,
+                (sx0, sy0), (sx1, sy1), (sx1, roof_join_y), (sx0, roof_join_y),
+                1.68, 2.00, uv_scale=0.38,
+            )
+        # Inner upper arch soffit backing so looking up under the arch is 100% enclosed masonry
+        add_extruded_quad_z(
+            wall,
+            (ix0, iy0), (ix1, iy1), (ix1, roof_join_y), (ix0, roof_join_y),
+            1.66, 1.78, uv_scale=0.38,
+        )
+
+    # 2. SCULPTED DRESSED-STONE ARCHWAY, PILASTERS & ROOFLINE CORNICE (Slot 1: M_DungeonWall_Brick)
+    # Flanking dressed-stone front pilasters & bases/capitals
+    for sx0, sx1 in ((-2.00, -1.16), (1.16, 2.00)):
+        trim.add_box(sx0, 0.00, 1.98, sx1, 3.20, 2.07, uv_scale=0.45)
+    for sx0, sx1 in ((-2.00, -1.13), (1.13, 2.00)):
+        trim.add_box(sx0, 0.00, 1.96, sx1, 0.34, 2.13, uv_scale=0.45)
+    for sx0, sx1 in ((-1.64, -1.10), (1.10, 1.64)):
+        trim.add_box(sx0, 1.86, 1.90, sx1, 2.02, 2.14, uv_scale=0.45)
+
+    # 11 sculpted radial stone arch voussoirs + raised trapezoidal central keystone
+    mid_idx = n_arch // 2
+    for i in range(n_arch):
+        a0 = math.pi * (1.0 - i / float(n_arch))
+        a1 = math.pi * (1.0 - (i + 1) / float(n_arch))
+        ix0, iy0 = rx_in * math.cos(a0), y_spring + ry_in * math.sin(a0)
+        ix1, iy1 = rx_in * math.cos(a1), y_spring + ry_in * math.sin(a1)
+        ox0, oy0 = rx_out * math.cos(a0), y_spring + ry_out * math.sin(a0)
+        ox1, oy1 = rx_out * math.cos(a1), y_spring + ry_out * math.sin(a1)
+        z_front = 2.135 if (i % 2 == 0) else 2.105
+        if i == mid_idx:
+            # Keystone rises slightly proud to cradle the bottom of the shop signboard plaque
+            ox0 *= 1.06
+            ox1 *= 1.06
+            oy0 = min(2.65, oy0 + 0.03)
+            oy1 = min(2.65, oy1 + 0.03)
+            z_front = 2.165
+        add_extruded_quad_z(
+            trim,
+            (ix0, iy0), (ix1, iy1), (ox1, oy1), (ox0, oy0),
+            1.74, z_front, uv_scale=0.48,
+        )
+
+    # Continuous roofline parapet cornice flush at Y = 3.20 joining seamlessly with adjacent building roofs
+    trim.add_box(-2.00, 3.135, 1.98, 2.00, 3.20, 2.115, uv_scale=0.45)
+    # Worn stone entrance threshold step
+    trim.add_box(-1.24, 0.00, 1.64, 1.24, 0.055, 2.10, uv_scale=0.45)
+
+    # 3. OAK TIMBER VESTIBULE CEILING, REAR SHOP DOORS & SIGNBOARD PLAQUE BACKING (Slot 2: M_DungeonDoor_Wood)
+    # Prominently centered dark-walnut signboard plaque ON TOP OF THE ARCH (Y = 2.68..3.09, Z_front = +2.10)
+    wood.add_box(-1.36, 2.68, 2.01, 1.36, 3.09, 2.10, vertical_grain=False, uv_scale=0.50)
+
+    # Solid oak ceiling deck + 4 heavy exposed beams inside the covered shop vestibule
+    wood.add_box(-1.24, 2.52, -1.96, 1.24, 2.62, 1.76, vertical_grain=False, uv_scale=0.45)
+    for bz in (-1.45, -0.55, 0.35, 1.25):
+        wood.add_box(-1.24, 2.40, bz - 0.10, 1.24, 2.52, bz + 0.10, vertical_grain=False, uv_scale=0.48)
+    # Timber vestibule jamb posts & side wall trim
+    for sx0, sx1 in ((-1.24, -1.16), (1.16, 1.24)):
+        wood.add_box(sx0, 0.00, -1.96, sx1, 2.52, 1.74, vertical_grain=True, uv_scale=0.48)
+        wood.add_box(sx0, 1.92, -1.96, sx1, 2.04, 1.74, vertical_grain=False, uv_scale=0.48)
+    # Recessed double-leaf oak shop door at the back of the vestibule (Z = -1.98..-1.78, safely behind camera)
+    wood.add_box(-1.18, 0.00, -1.98, 1.18, 2.50, -1.84, vertical_grain=True, uv_scale=0.48)
+    # Door frame stiles, rails & center astragal mullion
+    wood.add_box(-1.18, 0.00, -1.84, -1.04, 2.50, -1.78, vertical_grain=True, uv_scale=0.50)
+    wood.add_box(1.04, 0.00, -1.84, 1.18, 2.50, -1.78, vertical_grain=True, uv_scale=0.50)
+    wood.add_box(-0.055, 0.00, -1.84, 0.055, 2.50, -1.77, vertical_grain=True, uv_scale=0.50)
+    for ry0, ry1 in ((0.00, 0.20), (1.14, 1.32), (2.32, 2.50)):
+        wood.add_box(-1.18, ry0, -1.84, 1.18, ry1, -1.78, vertical_grain=False, uv_scale=0.50)
+
+    # 4. FORGED-IRON SIGNBOARD PLAQUE FRAME, ROOF MOUNTS & SHOP HARDWARE (Slot 3: M_DungeonDoor_Steel)
+    # Riveted iron border frame cleanly framing the signboard plaque on top of the arch
+    iron.add_box(-1.43, 3.08, 2.01, 1.43, 3.14, 2.145, uv_scale=0.60)
+    iron.add_box(-1.43, 2.63, 2.01, 1.43, 2.69, 2.145, uv_scale=0.60)
+    iron.add_box(-1.43, 2.63, 2.01, -1.35, 3.14, 2.145, uv_scale=0.60)
+    iron.add_box(1.35, 2.63, 2.01, 1.43, 3.14, 2.145, uv_scale=0.60)
+    # Corner rosette studs & hanging iron tie-straps joining plaque frame into roofline cornice
+    for rx in (-1.39, 1.39):
+        for ry in (2.66, 3.11):
+            iron.add_box(rx - 0.028, ry - 0.028, 2.12, rx + 0.028, ry + 0.028, 2.162, uv_scale=0.80)
+    for mx in (-0.95, 0.95):
+        iron.add_box(mx - 0.045, 3.12, 2.06, mx + 0.045, 3.20, 2.13, uv_scale=0.65)
+    # Flanking wrought-iron entryway lantern brackets on the front pilasters
+    for lx in (-1.56, 1.56):
+        iron.add_box(lx - 0.055, 1.62, 2.07, lx + 0.055, 2.04, 2.13, uv_scale=0.65)
+        iron.add_box(lx - 0.032, 1.94, 2.07, lx + 0.032, 2.00, 2.28, uv_scale=0.65)
+        iron.add_box(lx - 0.085, 1.72, 2.16, lx + 0.085, 1.94, 2.30, uv_scale=0.70)
+    # Rear shop door iron strap hinges & pull rings
+    for hy in (0.42, 1.88):
+        iron.add_box(-1.16, hy - 0.055, -1.79, -0.34, hy + 0.055, -1.755, uv_scale=0.65)
+        iron.add_box(0.34, hy - 0.055, -1.79, 1.16, hy + 0.055, -1.755, uv_scale=0.65)
+    iron.add_drop_ring(-0.18, 1.06, -1.745, major_r=0.075, tube_r=0.015, segs=10)
+    iron.add_drop_ring(0.18, 1.06, -1.745, major_r=0.075, tube_r=0.015, segs=10)
+
+    stone_png = make_png(128, 128, lambda u, v: (158 + (_fbm(u * 8, v * 8) - 0.5) * 26, 146 + (_fbm(u * 8, v * 8) - 0.5) * 22, 118 + (_fbm(u * 8, v * 8) - 0.5) * 18))
+    trim_png = make_png(128, 128, lambda u, v: (132 + (_fbm(u * 10, v * 10) - 0.5) * 22, 124 + (_fbm(u * 10, v * 10) - 0.5) * 20, 108 + (_fbm(u * 10, v * 10) - 0.5) * 18))
+    wood_png = make_png(128, 128, _door_wood_rgb)
+    iron_png = make_png(128, 128, _door_steel_rgb)
+
+    write_glb_multi_mat(out_path, [
+        ("WallMasonry", wall_mb, stone_png, 0.88, 0.02),
+        ("ArchTrimStone", trim_mb, trim_png, 0.84, 0.04),
+        ("TimberVestibule", wood_mb, wood_png, 0.78, 0.05),
+        ("ForgedIronTrim", iron_mb, iron_png, 0.42, 0.86),
+    ])
 
 
 def write_glb_multi_mat(out_path: Path, sections: list):

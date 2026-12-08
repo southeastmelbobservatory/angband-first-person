@@ -23,6 +23,7 @@ typedef enum abfp_terrain_type {
 #define ABFP_MAX_MESSAGE_LENGTH 160
 #define ABFP_MAX_INVENTORY_ITEMS 64
 #define ABFP_MAX_SHOP_ITEMS 24
+#define ABFP_MAX_SHOP_SIGNS 16
 #define ABFP_MAX_SPELLS 64
 #define ABFP_MAX_RACES 16
 #define ABFP_MAX_CLASSES 16
@@ -185,6 +186,11 @@ typedef struct abfp_shop_item {
     char name[96];
 } abfp_shop_item;
 
+typedef struct abfp_shop_sign {
+    int32_t x, y;
+    char name[48];
+} abfp_shop_sign;
+
 typedef struct abfp_shop_state {
     uint8_t active;
     uint8_t is_home;
@@ -260,6 +266,8 @@ typedef struct abfp_snapshot {
     const abfp_inventory_item* inventory;
     uint32_t inventory_count;
     const abfp_shop_state* shop;
+    const abfp_shop_sign* shop_signs;
+    uint32_t shop_sign_count;
     const abfp_spell_entry* spells;
     uint32_t spell_count;
     const abfp_birth_state* birth;

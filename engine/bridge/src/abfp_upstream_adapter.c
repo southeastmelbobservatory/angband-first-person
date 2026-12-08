@@ -59,6 +59,7 @@ static struct object *snapshot_inventory_ptrs[ABFP_MAX_INVENTORY_ITEMS];
 static uint32_t snapshot_inventory_count;
 static abfp_shop_state snapshot_shop;
 static struct object *snapshot_shop_ptrs[ABFP_MAX_SHOP_ITEMS];
+static abfp_shop_sign snapshot_shop_signs[ABFP_MAX_SHOP_SIGNS];
 static abfp_spell_entry snapshot_spells[ABFP_MAX_SPELLS];
 static uint32_t snapshot_spell_count;
 static uint8_t snapshot_level_map_tiles[ABFP_MAX_LEVEL_MAP_WIDTH * ABFP_MAX_LEVEL_MAP_HEIGHT];
@@ -1059,6 +1060,7 @@ bool abfp_upstream_refresh_snapshot(void)
     abfp_snapshot next = {0};
     int dx, dy, index = 0;
     uint32_t entity_count = 0;
+    uint32_t shop_sign_count = 0;
 
     if (!player || !cave) return false;
 
@@ -1075,6 +1077,22 @@ bool abfp_upstream_refresh_snapshot(void)
             cell->lit = in_bounds && square_islit(cave, grid);
             cell->occupied_by_monster = 0;
             cell->occupied_by_object = 0;
+
+            if (in_bounds && cell->terrain == ABFP_TERRAIN_SHOP &&
+                shop_sign_count < ABFP_MAX_SHOP_SIGNS) {
+                struct store *st = store_at(cave, grid);
+                if (st) {
+                    abfp_shop_sign *ss = &snapshot_shop_signs[shop_sign_count++];
+                    memset(ss, 0, sizeof(*ss));
+                    ss->x = grid.x;
+                    ss->y = grid.y;
+                    if (f_info[st->feat].name) {
+                        strncpy(ss->name, f_info[st->feat].name, sizeof(ss->name) - 1);
+                    } else {
+                        strncpy(ss->name, "Shop", sizeof(ss->name) - 1);
+                    }
+                }
+            }
 
             if (in_bounds) {
                 struct monster *mon = square_monster(cave, grid);
@@ -1205,6 +1223,8 @@ bool abfp_upstream_refresh_snapshot(void)
     next.inventory = snapshot_inventory;
     next.inventory_count = snapshot_inventory_count;
     next.shop = snapshot_shop.active ? &snapshot_shop : NULL;
+    next.shop_signs = shop_sign_count > 0 ? snapshot_shop_signs : NULL;
+    next.shop_sign_count = shop_sign_count;
     next.spells = snapshot_spells;
     next.spell_count = snapshot_spell_count;
     next.birth = NULL;

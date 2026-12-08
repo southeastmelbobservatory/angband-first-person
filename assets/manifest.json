@@ -492,7 +492,12 @@
       "dest": "terrain/abfp_shop_facade.glb",
       "unreal_dest": "/Game/Assets/Terrain",
       "catalog_slot": "dungeon.shop",
-      "use_own_material": true,
+      "material_slots": [
+        "M_DungeonWall_Ashlar",
+        "M_DungeonWall_Brick",
+        "M_DungeonDoor_Wood",
+        "M_DungeonDoor_Steel"
+      ],
       "scale": [
         1.0,
         1.0,
@@ -505,7 +510,7 @@
       ],
       "rotation_offset": [
         0.0,
-        0.0,
+        -90.0,
         0.0
       ],
       "license": "CC0-1.0"

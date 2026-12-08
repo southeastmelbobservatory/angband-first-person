@@ -284,6 +284,16 @@ struct FABFPSaveEntry
 };
 
 USTRUCT(BlueprintType)
+struct FABFPShopSign
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 X = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Y = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+};
+
+USTRUCT(BlueprintType)
 struct FABFPLevelMap
 {
     GENERATED_BODY()
@@ -353,6 +363,7 @@ struct FABFPSnapshot
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPMessage> Messages;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPInventoryItem> Inventory;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FABFPShopState Shop;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPShopSign> ShopSigns;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPSpellEntry> Spells;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FABFPBirthState Birth;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FABFPSaveEntry> Saves;

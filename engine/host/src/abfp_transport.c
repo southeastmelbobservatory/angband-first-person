@@ -641,6 +641,17 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
         if (!append_json(&cursor, &remaining, "],\"level_map\":null")) goto done;
     }
 
+    if (snapshot->shop_signs && snapshot->shop_sign_count > 0) {
+        if (!append_json(&cursor, &remaining, ",\"shop_signs\":[")) goto done;
+        for (i = 0; i < snapshot->shop_sign_count; ++i) {
+            const abfp_shop_sign *ss = &snapshot->shop_signs[i];
+            if (!append_json(&cursor, &remaining, "%s[%d,%d,", i ? "," : "", ss->x, ss->y) ||
+                !append_json_string(&cursor, &remaining, ss->name, sizeof(ss->name)) ||
+                !append_json(&cursor, &remaining, "]")) goto done;
+        }
+        if (!append_json(&cursor, &remaining, "]")) goto done;
+    }
+
     if (snapshot->monster_lore && snapshot->monster_lore->active) {
         const abfp_monster_lore *ml = snapshot->monster_lore;
         if (!append_json(&cursor, &remaining,
