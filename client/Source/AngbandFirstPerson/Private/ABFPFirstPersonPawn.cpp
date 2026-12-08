@@ -7,11 +7,21 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
 #include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -526,9 +536,281 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
     }
 }
 
+bool AABFPFirstPersonPawn::IsFullscreenWindowMode() const
+{
+    if (const UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+    {
+        return UserSettings->GetFullscreenMode() != EWindowMode::Windowed;
+    }
+    return false;
+}
+
+void AABFPFirstPersonPawn::ApplyStandaloneDisplayDefaults()
+{
+    if (GIsEditor) return;
+    if (FParse::Param(FCommandLine::Get(), TEXT("windowed"))) return;
+
+    if (UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+    {
+        if (UserSettings->GetFullscreenMode() == EWindowMode::WindowedFullscreen)
+        {
+            const FIntPoint DesktopRes = UserSettings->GetDesktopResolution();
+            if (DesktopRes.X >= 640 && DesktopRes.Y >= 480 &&
+                UserSettings->GetScreenResolution() != DesktopRes)
+            {
+                UserSettings->SetScreenResolution(DesktopRes);
+                UserSettings->ApplyResolutionSettings(false);
+            }
+        }
+    }
+}
+
+void AABFPFirstPersonPawn::ToggleFullscreenMode()
+{
+    if (UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+    {
+        const bool bCurrentlyFullscreen = (UserSettings->GetFullscreenMode() != EWindowMode::Windowed);
+        if (bCurrentlyFullscreen)
+        {
+            UserSettings->SetFullscreenMode(EWindowMode::Windowed);
+            UserSettings->SetScreenResolution(FIntPoint(1280, 720));
+        }
+        else
+        {
+            const FIntPoint DesktopRes = UserSettings->GetDesktopResolution();
+            UserSettings->SetFullscreenMode(EWindowMode::WindowedFullscreen);
+            if (DesktopRes.X >= 640 && DesktopRes.Y >= 480)
+            {
+                UserSettings->SetScreenResolution(DesktopRes);
+            }
+        }
+        UserSettings->ApplySettings(false);
+        UserSettings->SaveSettings();
+    }
+}
+
+void AABFPFirstPersonPawn::SaveAndQuitGame()
+{
+    StopRunning();
+    if (bLiveMode && bHaveAuthoritativeState && !CurrentSnapshot.bPlayerDead &&
+        !CurrentSnapshot.Birth.bActive && NetworkClient.IsConnected())
+    {
+        NetworkClient.SendCommand(TEXT("SAVE"));
+        if (ManagedHostProcess.IsValid())
+        {
+            FPlatformProcess::Sleep(0.18f);
+        }
+    }
+    NetworkClient.Disconnect();
+    ShutdownManagedHost();
+
+    APlayerController* TargetPC = Cast<APlayerController>(GetController());
+    UKismetSystemLibrary::QuitGame(this, TargetPC, EQuitPreference::Quit, false);
+}
+
+bool AABFPFirstPersonPawn::FindBundledHostExecutable(FString& OutExePath, FString& OutWorkingDir) const
+{
+    OutExePath.Reset();
+    OutWorkingDir.Reset();
+
+#if PLATFORM_WINDOWS
+    const FString ExeName = TEXT("angband-host.exe");
+#else
+    const FString ExeName = TEXT("angband-host");
+#endif
+
+    TArray<FString> Candidates;
+    Candidates.Add(FPaths::Combine(FPaths::RootDir(), TEXT("AngbandHost"), ExeName));
+    Candidates.Add(FPaths::Combine(FPaths::ProjectDir(), TEXT("AngbandHost"), ExeName));
+    Candidates.Add(FPaths::Combine(FPlatformProcess::BaseDir(), TEXT("AngbandHost"), ExeName));
+    Candidates.Add(FPaths::Combine(FPlatformProcess::BaseDir(), TEXT(".."), TEXT(".."), TEXT(".."), TEXT("AngbandHost"), ExeName));
+    Candidates.Add(FPaths::Combine(FPaths::ProjectDir(), TEXT(".."), TEXT("build-angband-win64"), TEXT("dist"), ExeName));
+
+    IFileManager& FileMgr = IFileManager::Get();
+    for (const FString& RawCandidate : Candidates)
+    {
+        const FString FullExe = FPaths::ConvertRelativePathToFull(RawCandidate);
+        if (!FileMgr.FileExists(*FullExe)) continue;
+
+        const FString HostDir = FPaths::GetPath(FullExe);
+        const FString GamedataProbe = FPaths::Combine(HostDir, TEXT("lib"), TEXT("gamedata"), TEXT("monster.txt"));
+        if (!FileMgr.FileExists(*GamedataProbe)) continue;
+
+        OutExePath = FullExe;
+        OutWorkingDir = HostDir;
+        return true;
+    }
+    return false;
+}
+
+FString AABFPFirstPersonPawn::ResolveBundledPlayerName(const FString& UserDir, const FString& SaveDir) const
+{
+    auto SanitizeName = [](const FString& Raw) -> FString
+    {
+        FString Clean;
+        const FString Trimmed = Raw.TrimStartAndEnd();
+        for (int32 Idx = 0; Idx < Trimmed.Len() && Clean.Len() < 31; ++Idx)
+        {
+            const TCHAR Ch = Trimmed[Idx];
+            if (FChar::IsAlnum(Ch) || Ch == TEXT(' ') || Ch == TEXT('-') || Ch == TEXT('_') || Ch == TEXT('\''))
+            {
+                Clean.AppendChar(Ch);
+            }
+        }
+        return Clean.TrimStartAndEnd();
+    };
+
+    IFileManager& FileMgr = IFileManager::Get();
+    const FString MarkerPath = FPaths::Combine(UserDir, TEXT("abfp_last_save.txt"));
+    FString MarkerContent;
+    if (FileMgr.FileExists(*MarkerPath) && FFileHelper::LoadFileToString(MarkerContent, *MarkerPath))
+    {
+        TArray<FString> MarkerLines;
+        MarkerContent.ParseIntoArrayLines(MarkerLines, true);
+        if (MarkerLines.Num() > 0)
+        {
+            const FString CandidateName = SanitizeName(MarkerLines[0]);
+            if (!CandidateName.IsEmpty() && FileMgr.FileExists(*FPaths::Combine(SaveDir, CandidateName)))
+            {
+                return CandidateName;
+            }
+        }
+    }
+
+    TArray<FString> SaveFiles;
+    FileMgr.FindFiles(SaveFiles, *FPaths::Combine(SaveDir, TEXT("*")), true, false);
+    FDateTime LatestTime = FDateTime::MinValue();
+    FString LatestName;
+    for (const FString& FileName : SaveFiles)
+    {
+        if (FileName.StartsWith(TEXT(".")) ||
+            FileName.EndsWith(TEXT(".new"), ESearchCase::IgnoreCase) ||
+            FileName.EndsWith(TEXT(".old"), ESearchCase::IgnoreCase) ||
+            FileName.EndsWith(TEXT(".panic"), ESearchCase::IgnoreCase))
+        {
+            continue;
+        }
+        const FString CleanFile = SanitizeName(FileName);
+        if (CleanFile.IsEmpty()) continue;
+        const FDateTime Stamp = FileMgr.GetTimeStamp(*FPaths::Combine(SaveDir, FileName));
+        if (LatestName.IsEmpty() || Stamp > LatestTime)
+        {
+            LatestTime = Stamp;
+            LatestName = CleanFile;
+        }
+    }
+    if (!LatestName.IsEmpty())
+    {
+        return LatestName;
+    }
+
+    return TEXT("ABFPPlayer");
+}
+
+bool AABFPFirstPersonPawn::TryLaunchBundledHost()
+{
+    bAttemptedAutoLaunchHost = true;
+
+    if (!bAutoLaunchLocalHost) return false;
+    if (FParse::Param(FCommandLine::Get(), TEXT("NoAutoHost"))) return false;
+    if (!HostAddress.Equals(TEXT("127.0.0.1")) &&
+        !HostAddress.Equals(TEXT("localhost"), ESearchCase::IgnoreCase))
+    {
+        return false;
+    }
+    if (ManagedHostProcess.IsValid() && FPlatformProcess::IsProcRunning(ManagedHostProcess))
+    {
+        return true;
+    }
+
+    FString ExePath;
+    FString WorkingDir;
+    if (!FindBundledHostExecutable(ExePath, WorkingDir))
+    {
+        UE_LOG(LogTemp, Log, TEXT("ABFP: No bundled AngbandHost executable found; skipping auto-launch."));
+        return false;
+    }
+
+    FString UserDataRoot = FPaths::Combine(FPlatformProcess::UserSettingsDir(), TEXT("AngbandFirstPerson"));
+    if (UserDataRoot.IsEmpty() || FPlatformProcess::UserSettingsDir() == nullptr || FPlatformProcess::UserSettingsDir()[0] == 0)
+    {
+        UserDataRoot = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("AngbandData"));
+    }
+    UserDataRoot = FPaths::ConvertRelativePathToFull(UserDataRoot);
+
+    auto PrepareNativeDir = [](const FString& DirPath) -> FString
+    {
+        IFileManager::Get().MakeDirectory(*DirPath, true);
+        FString NativeDir = FPaths::ConvertRelativePathToFull(DirPath);
+        FPaths::MakePlatformFilename(NativeDir);
+        while (NativeDir.EndsWith(TEXT("\\")) || NativeDir.EndsWith(TEXT("/")))
+        {
+            NativeDir.LeftChopInline(1);
+        }
+        return NativeDir;
+    };
+
+    const FString UserDir = PrepareNativeDir(FPaths::Combine(UserDataRoot, TEXT("user")));
+    const FString SaveDir = PrepareNativeDir(FPaths::Combine(UserDataRoot, TEXT("save")));
+    const FString ScoresDir = PrepareNativeDir(FPaths::Combine(UserDataRoot, TEXT("scores")));
+    const FString PanicDir = PrepareNativeDir(FPaths::Combine(UserDataRoot, TEXT("panic")));
+    const FString ArchiveDir = PrepareNativeDir(FPaths::Combine(UserDataRoot, TEXT("archive")));
+
+    const FString ResolvedName = ResolveBundledPlayerName(UserDir, SaveDir);
+
+    FPlatformMisc::SetEnvironmentVar(TEXT("ABFP_HEADLESS"), TEXT("1"));
+    FPlatformMisc::SetEnvironmentVar(TEXT("ABFP_CLIENT_BIRTH"), TEXT("1"));
+    FPlatformMisc::SetEnvironmentVar(TEXT("ABFP_BIND_ADDRESS"), *HostAddress);
+
+    FString NativeExe = ExePath;
+    FPaths::MakePlatformFilename(NativeExe);
+    FString NativeWorkDir = WorkingDir;
+    FPaths::MakePlatformFilename(NativeWorkDir);
+
+    const FString HostArgs = FString::Printf(
+        TEXT("-mtest \"-duser=%s\" \"-dsave=%s\" \"-dscores=%s\" \"-dpanic=%s\" \"-darchive=%s\" \"-u%s\""),
+        *UserDir, *SaveDir, *ScoresDir, *PanicDir, *ArchiveDir, *ResolvedName);
+
+    uint32 HostPid = 0;
+    ManagedHostProcess = FPlatformProcess::CreateProc(
+        *NativeExe,
+        *HostArgs,
+        false,  /* bLaunchDetached */
+        true,   /* bLaunchHidden */
+        true,   /* bLaunchReallyHidden */
+        &HostPid,
+        0,
+        *NativeWorkDir,
+        nullptr,
+        nullptr);
+
+    if (!ManagedHostProcess.IsValid())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ABFP: Failed to launch bundled Angband host: %s"), *NativeExe);
+        return false;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("ABFP: Launched bundled Angband host (PID %u): %s %s"),
+        HostPid, *NativeExe, *HostArgs);
+    return true;
+}
+
+void AABFPFirstPersonPawn::ShutdownManagedHost()
+{
+    if (!ManagedHostProcess.IsValid()) return;
+    if (FPlatformProcess::IsProcRunning(ManagedHostProcess))
+    {
+        FPlatformProcess::TerminateProc(ManagedHostProcess, true);
+    }
+    FPlatformProcess::CloseProc(ManagedHostProcess);
+    ManagedHostProcess.Reset();
+    bWaitingForManagedHost = false;
+}
+
 void AABFPFirstPersonPawn::BeginPlay()
 {
     Super::BeginPlay();
+    ApplyStandaloneDisplayDefaults();
 
     TargetControlYaw = -90.0f;
     CurrentControlYaw = -90.0f;
@@ -565,9 +847,12 @@ void AABFPFirstPersonPawn::BeginPlay()
     }
 
     bLiveMode = false;
+    bAttemptedAutoLaunchHost = false;
+    bWaitingForManagedHost = false;
+    bPauseReturnToBirth = false;
     bOfflineDemoInitialized = false;
     ReconnectRetrySeconds = 3.0f;
-    InitialConnectGraceSeconds = 0.45f;
+    InitialConnectGraceSeconds = 0.35f;
 
     if (NetworkClient.BeginConnect(HostAddress, HostPort))
     {
@@ -578,6 +863,13 @@ void AABFPFirstPersonPawn::BeginPlay()
             AddStatusMessage(FString::Printf(TEXT("Connected to Angband host %s:%d. Waiting for state..."),
                 *HostAddress, HostPort));
         }
+    }
+    else if (TryLaunchBundledHost())
+    {
+        bWaitingForManagedHost = true;
+        InitialConnectGraceSeconds = 5.0f;
+        ReconnectRetrySeconds = 0.15f;
+        AddStatusMessage(TEXT("Starting bundled Angband 4.2.6 engine..."));
     }
     else
     {
@@ -692,6 +984,7 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         ConnState == EABFPConnectionState::Connected)
     {
         bLiveMode = true;
+        bWaitingForManagedHost = false;
         bHaveAuthoritativeState = false;
         bAwaitingServerTurn = false;
         AwaitingTurnSeconds = 0.0f;
@@ -704,7 +997,21 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
     else if (PrevConnState == EABFPConnectionState::Connecting &&
         ConnState == EABFPConnectionState::Disconnected)
     {
-        ReconnectRetrySeconds = bLiveMode ? 1.5f : 3.0f;
+        if (!bLiveMode && !bHaveAuthoritativeState && !bAttemptedAutoLaunchHost && TryLaunchBundledHost())
+        {
+            bWaitingForManagedHost = true;
+            InitialConnectGraceSeconds = 5.0f;
+            ReconnectRetrySeconds = 0.15f;
+            AddStatusMessage(TEXT("Starting bundled Angband 4.2.6 engine..."));
+        }
+        else if (bWaitingForManagedHost && InitialConnectGraceSeconds > 0.0f)
+        {
+            ReconnectRetrySeconds = 0.15f;
+        }
+        else
+        {
+            ReconnectRetrySeconds = bLiveMode ? 1.5f : 3.0f;
+        }
     }
 
     if (ConnState != EABFPConnectionState::Connected)
@@ -719,32 +1026,66 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             AddStatusMessage(TEXT("Disconnected from Angband host. Reconnecting..."));
         }
 
-        if (ConnState == EABFPConnectionState::Connecting)
+        if (bWaitingForManagedHost && InitialConnectGraceSeconds > 0.0f)
         {
-            if (InitialConnectGraceSeconds > 0.0f)
+            InitialConnectGraceSeconds -= DeltaSeconds;
+            if (InitialConnectGraceSeconds <= 0.0f)
             {
-                InitialConnectGraceSeconds -= DeltaSeconds;
-                if (InitialConnectGraceSeconds <= 0.0f && !bLiveMode && !bHaveAuthoritativeState && !bOfflineDemoInitialized)
+                bWaitingForManagedHost = false;
+                if (!bLiveMode && !bHaveAuthoritativeState && !bOfflineDemoInitialized)
                 {
                     StartOfflineShowcase();
                 }
             }
         }
+
+        if (ConnState == EABFPConnectionState::Connecting)
+        {
+            if (!bWaitingForManagedHost && InitialConnectGraceSeconds > 0.0f)
+            {
+                InitialConnectGraceSeconds -= DeltaSeconds;
+                if (InitialConnectGraceSeconds <= 0.0f && !bLiveMode && !bHaveAuthoritativeState && !bOfflineDemoInitialized)
+                {
+                    if (!bAttemptedAutoLaunchHost && TryLaunchBundledHost())
+                    {
+                        bWaitingForManagedHost = true;
+                        InitialConnectGraceSeconds = 5.0f;
+                        ReconnectRetrySeconds = 0.15f;
+                        AddStatusMessage(TEXT("Starting bundled Angband 4.2.6 engine..."));
+                    }
+                    else
+                    {
+                        StartOfflineShowcase();
+                    }
+                }
+            }
+        }
         else
         {
-            if (!bLiveMode && !bHaveAuthoritativeState && !bOfflineDemoInitialized)
+            if (!bWaitingForManagedHost && !bLiveMode && !bHaveAuthoritativeState && !bOfflineDemoInitialized)
             {
-                InitialConnectGraceSeconds = 0.0f;
-                StartOfflineShowcase();
+                if (!bAttemptedAutoLaunchHost && TryLaunchBundledHost())
+                {
+                    bWaitingForManagedHost = true;
+                    InitialConnectGraceSeconds = 5.0f;
+                    ReconnectRetrySeconds = 0.15f;
+                    AddStatusMessage(TEXT("Starting bundled Angband 4.2.6 engine..."));
+                }
+                else
+                {
+                    InitialConnectGraceSeconds = 0.0f;
+                    StartOfflineShowcase();
+                }
             }
 
             ReconnectRetrySeconds -= DeltaSeconds;
             if (ReconnectRetrySeconds <= 0.0f)
             {
-                ReconnectRetrySeconds = bLiveMode ? 1.5f : 3.0f;
+                ReconnectRetrySeconds = bWaitingForManagedHost ? 0.15f : (bLiveMode ? 1.5f : 3.0f);
                 if (NetworkClient.BeginConnect(HostAddress, HostPort) && NetworkClient.IsConnected())
                 {
                     bLiveMode = true;
+                    bWaitingForManagedHost = false;
                     bHaveAuthoritativeState = false;
                     bAwaitingServerTurn = false;
                     AwaitingTurnSeconds = 0.0f;
@@ -1385,8 +1726,13 @@ void AABFPFirstPersonPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
         !CurrentSnapshot.Birth.bActive && NetworkClient.IsConnected())
     {
         NetworkClient.SendCommand(TEXT("SAVE"));
+        if (ManagedHostProcess.IsValid())
+        {
+            FPlatformProcess::Sleep(0.18f);
+        }
     }
     NetworkClient.Disconnect();
+    ShutdownManagedHost();
     Super::EndPlay(EndPlayReason);
 }
 
@@ -1619,6 +1965,8 @@ int32 AABFPFirstPersonPawn::GetActiveMenuItemCount() const
         return CurrentSnapshot.Spells.Num();
     case EABFPMenuMode::SaveLoad:
         return CurrentSnapshot.Saves.Num();
+    case EABFPMenuMode::PauseMenu:
+        return 5;
     default:
         return 0;
     }
@@ -2337,19 +2685,20 @@ void AABFPFirstPersonPawn::ToggleRun()
 
 void AABFPFirstPersonPawn::ToggleHelp()
 {
-    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive() || ActiveMenu == EABFPMenuMode::PauseMenu) return;
     bShowHelpOverlay = !bShowHelpOverlay;
 }
 
 void AABFPFirstPersonPawn::ToggleMinimap()
 {
-    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive() || ActiveMenu == EABFPMenuMode::PauseMenu) return;
     bExpandedMinimap = !bExpandedMinimap;
 }
 
 void AABFPFirstPersonPawn::ToggleInventory()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
+        CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
     ActiveMenu = EABFPMenuMode::Inventory;
     SelectedMenuIndex = 0;
@@ -2359,7 +2708,8 @@ void AABFPFirstPersonPawn::ToggleInventory()
 
 void AABFPFirstPersonPawn::ToggleEquipment()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
+        CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
     ActiveMenu = EABFPMenuMode::Equipment;
     SelectedMenuIndex = 0;
@@ -2369,7 +2719,8 @@ void AABFPFirstPersonPawn::ToggleEquipment()
 
 void AABFPFirstPersonPawn::ToggleShop()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
+        CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
     if (!CurrentSnapshot.Shop.bActive)
     {
@@ -2384,7 +2735,8 @@ void AABFPFirstPersonPawn::ToggleShop()
 
 void AABFPFirstPersonPawn::ToggleSpells()
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation || CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
+        CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
     ActiveMenu = EABFPMenuMode::Spellbook;
     SelectedMenuIndex = 0;
@@ -2475,7 +2827,7 @@ void AABFPFirstPersonPawn::QuickCast()
 
 void AABFPFirstPersonPawn::NewCharacter()
 {
-    if (IsTypingCharacterName() || IsLetterMenuActive()) return;
+    if (IsTypingCharacterName() || IsLetterMenuActive() || ActiveMenu == EABFPMenuMode::PauseMenu) return;
     ExecuteNewCharacter();
 }
 
@@ -2658,23 +3010,39 @@ void AABFPFirstPersonPawn::ToggleMonsterLore()
 
 void AABFPFirstPersonPawn::MenuClose()
 {
+    APlayerController* ClosePC = Cast<APlayerController>(GetController());
+    const bool bEscapePressed = ClosePC && ClosePC->WasInputKeyJustPressed(EKeys::Escape);
+    const bool bBackSpacePressed = ClosePC && ClosePC->WasInputKeyJustPressed(EKeys::BackSpace);
+
+    if (ActiveMenu == EABFPMenuMode::PauseMenu)
+    {
+        ActiveMenu = (bPauseReturnToBirth && CurrentSnapshot.Birth.bActive)
+            ? EABFPMenuMode::CharacterCreation : EABFPMenuMode::None;
+        bPauseReturnToBirth = false;
+        SelectedMenuIndex = 0;
+        return;
+    }
     if (ActiveMenu == EABFPMenuMode::CharacterCreation)
     {
         if (BirthFocusColumn == 3)
         {
             /* BackSpace erases characters via TickCharacterNameInput(); only Escape leaves the name box. */
-            if (APlayerController* PC = Cast<APlayerController>(GetController()))
+            if (bBackSpacePressed)
             {
-                if (PC->WasInputKeyJustPressed(EKeys::BackSpace))
-                {
-                    return;
-                }
+                return;
             }
             if (bLiveMode && !BirthDraftName.TrimStartAndEnd().IsEmpty())
             {
                 SendSimpleCommand(FString::Printf(TEXT("BIRTH_NAME %s"), *BirthDraftName.TrimStartAndEnd()));
             }
             BirthFocusColumn = 4;
+            return;
+        }
+        if (bEscapePressed)
+        {
+            ActiveMenu = EABFPMenuMode::PauseMenu;
+            bPauseReturnToBirth = true;
+            SelectedMenuIndex = 0;
             return;
         }
         if (!bLiveMode)
@@ -2705,6 +3073,12 @@ void AABFPFirstPersonPawn::MenuClose()
     else if (bIsRunning)
     {
         StopRunning();
+    }
+    else if (bEscapePressed)
+    {
+        ActiveMenu = EABFPMenuMode::PauseMenu;
+        bPauseReturnToBirth = CurrentSnapshot.Birth.bActive;
+        SelectedMenuIndex = 0;
     }
 }
 
@@ -2763,6 +3137,40 @@ void AABFPFirstPersonPawn::SendSimpleCommand(const FString& Command)
 
 void AABFPFirstPersonPawn::MenuConfirm()
 {
+    if (ActiveMenu == EABFPMenuMode::PauseMenu)
+    {
+        switch (SelectedMenuIndex)
+        {
+        case 0: /* Resume Game */
+            MenuClose();
+            break;
+        case 1: /* Save Game */
+            ActiveMenu = (bPauseReturnToBirth && CurrentSnapshot.Birth.bActive)
+                ? EABFPMenuMode::CharacterCreation : EABFPMenuMode::None;
+            bPauseReturnToBirth = false;
+            SelectedMenuIndex = 0;
+            ExecuteQuickSave();
+            break;
+        case 2: /* Save & Load Characters */
+            ActiveMenu = EABFPMenuMode::SaveLoad;
+            bPauseReturnToBirth = false;
+            SelectedMenuIndex = 0;
+            bSuppressMenuLetterInputThisTick = true;
+            ClampSelectedMenuIndex();
+            break;
+        case 3: /* Toggle Fullscreen / Windowed */
+            ToggleFullscreenMode();
+            break;
+        case 4: /* Save & Quit to Desktop */
+            SaveAndQuitGame();
+            break;
+        default:
+            MenuClose();
+            break;
+        }
+        return;
+    }
+
     if (ActiveMenu == EABFPMenuMode::None)
     {
         if (CurrentSnapshot.bPlayerDead)

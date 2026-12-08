@@ -1,12 +1,25 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 920c537f..03ac28b1 100644
+index 920c537f..4a83b1c2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -377,6 +377,22 @@ add_library(OurCoreLib OBJECT
+@@ -71,7 +71,7 @@ if((SUPPORT_STATS_FRONTEND) AND (NOT SUPPORT_STATS_BACKEND))
+ endif()
+ # If none of the graphical front ends will be configured, configure the one for
+ # Windows if that's the target plaform or the X11 one for anything else.
+-if((NOT SUPPORT_GCU_FRONTEND) AND (NOT SUPPORT_SDL_FRONTEND) AND (NOT SUPPORT_SDL2_FRONTEND) AND (NOT SUPPORT_WINDOWS_FRONTEND) AND (NOT SUPPORT_X11_FRONTEND))
++if((NOT SUPPORT_GCU_FRONTEND) AND (NOT SUPPORT_SDL_FRONTEND) AND (NOT SUPPORT_SDL2_FRONTEND) AND (NOT SUPPORT_WINDOWS_FRONTEND) AND (NOT SUPPORT_X11_FRONTEND) AND (NOT SUPPORT_TEST_FRONTEND))
+     if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+         set(SUPPORT_WINDOWS_FRONTEND ON)
+     else()
+@@ -377,6 +377,26 @@ add_library(OurCoreLib OBJECT
  )
  
  set_target_properties(OurCoreLib PROPERTIES C_STANDARD 99)
-+find_package(Threads REQUIRED)
++if(WIN32)
++    target_compile_definitions(OurCoreLib PRIVATE WINDOWS _CRT_SECURE_NO_WARNINGS)
++else()
++    find_package(Threads REQUIRED)
++endif()
 +target_sources(OurCoreLib PRIVATE
 +    "${CMAKE_CURRENT_SOURCE_DIR}/../../bridge/src/abfp_bridge.c"
 +    "${CMAKE_CURRENT_SOURCE_DIR}/../../bridge/src/abfp_adapter.c"
@@ -25,14 +38,30 @@ index 920c537f..03ac28b1 100644
  set(ANGBAND_CORE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src")
  set(ANGBAND_CORE_LINK_LIBRARIES "")
  
-@@ -438,6 +454,7 @@ target_include_directories(OurExecutable PRIVATE
+@@ -438,6 +458,14 @@ target_include_directories(OurExecutable PRIVATE
      ${ANGBAND_CORE_INCLUDE_DIRS}
  )
  target_link_libraries(OurExecutable PRIVATE ${ANGBAND_CORE_LINK_LIBRARIES})
-+target_link_libraries(OurExecutable PRIVATE Threads::Threads)
++if(WIN32)
++    if(NOT SUPPORT_WINDOWS_FRONTEND)
++        target_compile_definitions(OurExecutable PRIVATE WINDOWS WIN32_CONSOLE_MODE _CRT_SECURE_NO_WARNINGS)
++    endif()
++    target_link_libraries(OurExecutable PRIVATE ws2_32)
++else()
++    target_link_libraries(OurExecutable PRIVATE Threads::Threads)
++endif()
  
  # Allow for some introspection:  have rules to print out names that something
  # downstream could use.  Have the output start with "our-<something>=" so it
+@@ -777,7 +805,7 @@ if(SC_INSTALL)
+     # compatiblity with something already on disk will be less of a concern.
+     set(ANGBAND_DATA_PATH ./lib/)
+     # The Windows front end doesn't access these so don't set them in that case.
+-    if(NOT SUPPORT_WINDOWS_FRONTEND)
++    if(NOT SUPPORT_WINDOWS_FRONTEND AND NOT WIN32)
+         target_compile_definitions(OurExecutable PRIVATE -D DEFAULT_CONFIG_PATH="${ANGBAND_CONFIG_PATH}")
+         target_compile_definitions(OurExecutable PRIVATE -D DEFAULT_LIB_PATH="${ANGBAND_LIB_PATH}")
+         target_compile_definitions(OurExecutable PRIVATE -D DEFAULT_DATA_PATH="${ANGBAND_DATA_PATH}")
 diff --git a/src/init.c b/src/init.c
 index a9485136..cd0455dc 100644
 --- a/src/init.c
@@ -46,19 +75,30 @@ index a9485136..cd0455dc 100644
  	for (i = 0; modules[i]; i++)
  		if (modules[i]->cleanup)
 diff --git a/src/main-test.c b/src/main-test.c
-index 4c8fe715..8706333e 100644
+index 4c8fe715..9b1e2210 100644
 --- a/src/main-test.c
 +++ b/src/main-test.c
 @@ -215,6 +215,7 @@ static errr term_xtra_event(int v) {
  		Term_keypress(nextkey, 0);
  		nextkey = 0;
  	}
-+	if (!v) return 0;
++	if (!v || getenv("ABFP_HEADLESS")) return 0;
  	return test_docmd();
  }
  
+@@ -314,7 +315,9 @@ errr init_test(int argc, char *argv[]) {
+ 	 * Reset savefile set by main.c:  don't want it to interfere with the
+ 	 * test.
+ 	 */
+-	savefile[0] = '\0';
++	if (!getenv("ABFP_HEADLESS")) {
++		savefile[0] = '\0';
++	}
+ 
+ 	term_data_link(0);
+ 	return 0;
 diff --git a/src/main.c b/src/main.c
-index b685bc80..95bbb10a 100644
+index b685bc80..c44e921b 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -27,6 +27,7 @@
@@ -69,7 +109,23 @@ index b685bc80..95bbb10a 100644
  
  #ifdef SOUND
  #include "sound.h"
-@@ -539,6 +540,9 @@ int main(int argc, char *argv[])
+@@ -500,6 +501,15 @@ int main(int argc, char *argv[])
+ 	/* Create any missing directories */
+ 	create_needed_dirs();
+ 
++#else /* !UNIX */
++
++	if (!arg_name[0]) {
++		my_strcpy(arg_name, "ABFPPlayer", sizeof(arg_name));
++	}
++	savefile_set_name(arg_name, false, false);
++
++	create_needed_dirs();
++
+ #endif /* UNIX */
+ 
+ 	/* Try the modules in the order specified by modules[] */
+@@ -539,13 +549,19 @@ int main(int argc, char *argv[])
  	init_angband();
  	textui_init();
  
@@ -77,9 +133,12 @@ index b685bc80..95bbb10a 100644
 +		quit("Unable to start ABFP loopback command transport");
 +
  	/* Wait for response */
- 	pause_line(Term);
+-	pause_line(Term);
++	if (!getenv("ABFP_HEADLESS")) {
++		pause_line(Term);
++	}
  
-@@ -546,6 +550,7 @@ int main(int argc, char *argv[])
+ 	/* Play the game */
  	play_game((select_game) ?
  		GAME_SELECT : ((new_game) ? GAME_NEW : GAME_LOAD));
  

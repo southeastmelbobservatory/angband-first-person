@@ -13,4 +13,6 @@ out/
 .DS_Store
 Thumbs.db
 build-angband/
+build-angband-win64/
+dist/
 assets/raw/

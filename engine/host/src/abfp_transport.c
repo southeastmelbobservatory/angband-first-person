@@ -1,28 +1,98 @@
+#ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include "abfp_transport.h"
-#include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/time.h>
-#include <pthread.h>
-#include <stddef.h>
 #include <string.h>
+#ifdef _WIN32
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <process.h>
+#else
+#include <arpa/inet.h>
+#include <pthread.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
+#endif
+
 #define ABFP_QUEUE_CAPACITY 64
 #define ABFP_LINE_CAPACITY 128
+
+#ifdef _WIN32
+typedef SOCKET abfp_socket_t;
+typedef int abfp_io_ssize_t;
+#define ABFP_INVALID_SOCKET INVALID_SOCKET
+static INIT_ONCE sync_init_once = INIT_ONCE_STATIC_INIT;
+static CRITICAL_SECTION mutex;
+static CRITICAL_SECTION send_mutex;
+static CONDITION_VARIABLE ready;
+static HANDLE worker = NULL;
+static bool wsa_initialized;
+
+static BOOL CALLBACK abfp_sync_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx)
+{
+    (void)once;
+    (void)param;
+    (void)ctx;
+    InitializeCriticalSection(&mutex);
+    InitializeCriticalSection(&send_mutex);
+    InitializeConditionVariable(&ready);
+    return TRUE;
+}
+
+static void abfp_sync_ensure_init(void)
+{
+    (void)InitOnceExecuteOnce(&sync_init_once, abfp_sync_init_cb, NULL, NULL);
+}
+
+static void abfp_lock(CRITICAL_SECTION *cs) { EnterCriticalSection(cs); }
+static void abfp_unlock(CRITICAL_SECTION *cs) { LeaveCriticalSection(cs); }
+static void abfp_cond_signal(void) { WakeConditionVariable(&ready); }
+static void abfp_cond_broadcast(void) { WakeAllConditionVariable(&ready); }
+static void abfp_cond_wait(void) { (void)SleepConditionVariableCS(&ready, &mutex, INFINITE); }
+static bool abfp_socket_valid(abfp_socket_t s) { return s != INVALID_SOCKET; }
+static void abfp_socket_close(abfp_socket_t s) { closesocket(s); }
+static void abfp_socket_shutdown(abfp_socket_t s) { shutdown(s, SD_BOTH); }
+static bool abfp_socket_interrupted(void) { return WSAGetLastError() == WSAEINTR; }
+#else
+typedef int abfp_socket_t;
+typedef ssize_t abfp_io_ssize_t;
+#define ABFP_INVALID_SOCKET (-1)
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t send_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
+static pthread_t worker;
+
+static void abfp_sync_ensure_init(void) {}
+static void abfp_lock(pthread_mutex_t *m) { pthread_mutex_lock(m); }
+static void abfp_unlock(pthread_mutex_t *m) { pthread_mutex_unlock(m); }
+static void abfp_cond_signal(void) { pthread_cond_signal(&ready); }
+static void abfp_cond_broadcast(void) { pthread_cond_broadcast(&ready); }
+static void abfp_cond_wait(void) { pthread_cond_wait(&ready, &mutex); }
+static bool abfp_socket_valid(abfp_socket_t s) { return s >= 0; }
+static void abfp_socket_close(abfp_socket_t s) { close(s); }
+static void abfp_socket_shutdown(abfp_socket_t s) { shutdown(s, SHUT_RDWR); }
+static bool abfp_socket_interrupted(void) { return errno == EINTR; }
+#endif
+
 static abfp_command queue[ABFP_QUEUE_CAPACITY];
 static size_t head, count;
-static int listen_fd = -1;
-static int active_fd = -1;
-static pthread_t worker;
+static abfp_socket_t listen_fd = ABFP_INVALID_SOCKET;
+static abfp_socket_t active_fd = ABFP_INVALID_SOCKET;
 static bool running, worker_started;
 
 bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
@@ -164,24 +234,28 @@ bool abfp_transport_parse_command(const char *line, abfp_command_type *out)
 static bool enqueue(const abfp_command *command)
 {
     bool accepted = false;
-    pthread_mutex_lock(&mutex);
+    abfp_lock(&mutex);
     if (running && count < ABFP_QUEUE_CAPACITY) {
         queue[(head + count) % ABFP_QUEUE_CAPACITY] = *command;
-        ++count; accepted = true; pthread_cond_signal(&ready);
+        ++count; accepted = true; abfp_cond_signal();
     }
-    pthread_mutex_unlock(&mutex);
+    abfp_unlock(&mutex);
     return accepted;
 }
-static void serve_client(int fd)
+static void serve_client(abfp_socket_t fd)
 {
     char line[ABFP_LINE_CAPACITY], buffer[128];
     size_t used = 0;
     bool discarding = false;
-    ssize_t n;
+    abfp_io_ssize_t n;
     while (1) {
-        ssize_t i;
+        abfp_io_ssize_t i;
+#ifdef _WIN32
+        n = recv(fd, buffer, (int)sizeof(buffer), 0);
+#else
         n = recv(fd, buffer, sizeof(buffer), 0);
-        if (n < 0 && errno == EINTR) continue;
+#endif
+        if (n < 0 && abfp_socket_interrupted()) continue;
         if (n <= 0) break;
         for (i = 0; i < n; ++i) {
             char ch = buffer[i];
@@ -198,106 +272,149 @@ static void serve_client(int fd)
                 else { used = 0; discarding = true; }
             }
         }
-        pthread_mutex_lock(&mutex);
-        if (!running) { pthread_mutex_unlock(&mutex); break; }
-        pthread_mutex_unlock(&mutex);
+        abfp_lock(&mutex);
+        if (!running) { abfp_unlock(&mutex); break; }
+        abfp_unlock(&mutex);
     }
 }
+#ifdef _WIN32
+static unsigned __stdcall worker_main(void *unused)
+#else
 static void *worker_main(void *unused)
+#endif
 {
     (void)unused;
     while (1) {
-        int server_fd, fd;
+        abfp_socket_t server_fd, fd;
         bool serve, keep_running;
-        pthread_mutex_lock(&mutex);
+        abfp_lock(&mutex);
         server_fd = listen_fd;
         keep_running = running;
-        pthread_mutex_unlock(&mutex);
-        if (!keep_running || server_fd < 0) break;
+        abfp_unlock(&mutex);
+        if (!keep_running || !abfp_socket_valid(server_fd)) break;
         fd = accept(server_fd, NULL, NULL);
-        if (fd < 0) { if (errno == EINTR) continue; break; }
-        pthread_mutex_lock(&mutex);
+        if (!abfp_socket_valid(fd)) {
+            if (abfp_socket_interrupted()) continue;
+            break;
+        }
+        abfp_lock(&mutex);
         active_fd = fd;
         serve = running;
-        if (!serve) shutdown(fd, SHUT_RDWR);
-        pthread_cond_broadcast(&ready);
-        pthread_mutex_unlock(&mutex);
-        { struct timeval timeout = {0, 200000};
-          (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)); }
+        if (!serve) abfp_socket_shutdown(fd);
+        abfp_cond_broadcast();
+        abfp_unlock(&mutex);
+#ifdef _WIN32
+        {
+            DWORD timeout_ms = 200;
+            (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO,
+                (const char *)&timeout_ms, sizeof(timeout_ms));
+        }
+#else
+        {
+            struct timeval timeout = {0, 200000};
+            (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO,
+                &timeout, sizeof(timeout));
+        }
+#endif
         if (serve) serve_client(fd);
-        pthread_mutex_lock(&send_mutex);
-        close(fd);
-        pthread_mutex_lock(&mutex);
-        active_fd = -1;
-        pthread_cond_broadcast(&ready);
-        pthread_mutex_unlock(&mutex);
-        pthread_mutex_unlock(&send_mutex);
-        pthread_mutex_lock(&mutex);
-        if (!running) { pthread_mutex_unlock(&mutex); break; }
-        pthread_mutex_unlock(&mutex);
+        abfp_lock(&send_mutex);
+        abfp_socket_close(fd);
+        abfp_lock(&mutex);
+        active_fd = ABFP_INVALID_SOCKET;
+        abfp_cond_broadcast();
+        abfp_unlock(&mutex);
+        abfp_unlock(&send_mutex);
+        abfp_lock(&mutex);
+        if (!running) { abfp_unlock(&mutex); break; }
+        abfp_unlock(&mutex);
     }
+#ifdef _WIN32
+    return 0;
+#else
     return NULL;
+#endif
 }
 bool abfp_transport_start(uint16_t port)
 {
     struct sockaddr_in address;
-    int fd, reuse = 1;
-    pthread_mutex_lock(&mutex);
-    if (running || worker_started) { pthread_mutex_unlock(&mutex); return false; }
+    abfp_socket_t fd;
+    int reuse = 1;
+    abfp_sync_ensure_init();
+    abfp_lock(&mutex);
+    if (running || worker_started) { abfp_unlock(&mutex); return false; }
     head = count = 0;
-    pthread_mutex_unlock(&mutex);
+    abfp_unlock(&mutex);
+#ifdef _WIN32
+    if (!wsa_initialized) {
+        WSADATA wsa;
+        if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
+        wsa_initialized = true;
+    }
+#endif
     fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return false;
-    (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    if (!abfp_socket_valid(fd)) return false;
+    (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
     memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
     {
         const char *bind_address = getenv("ABFP_BIND_ADDRESS");
         if (!bind_address || !*bind_address) bind_address = "127.0.0.1";
         if (inet_pton(AF_INET, bind_address, &address.sin_addr) != 1) {
-            close(fd);
+            abfp_socket_close(fd);
             return false;
         }
     }
     address.sin_port = htons(port);
-    if (bind(fd, (struct sockaddr *)&address, sizeof(address)) < 0 || listen(fd, 1) < 0) {
-        close(fd); return false;
+    if (bind(fd, (struct sockaddr *)&address, sizeof(address)) != 0 || listen(fd, 1) != 0) {
+        abfp_socket_close(fd); return false;
     }
     listen_fd = fd;
-    pthread_mutex_lock(&mutex); running = true; pthread_mutex_unlock(&mutex);
-    if (pthread_create(&worker, NULL, worker_main, NULL) != 0) {
-        pthread_mutex_lock(&mutex); running = false; pthread_mutex_unlock(&mutex);
-        close(listen_fd); listen_fd = -1; return false;
+    abfp_lock(&mutex); running = true; abfp_unlock(&mutex);
+#ifdef _WIN32
+    worker = (HANDLE)_beginthreadex(NULL, 0, worker_main, NULL, 0, NULL);
+    if (!worker) {
+        abfp_lock(&mutex); running = false; abfp_unlock(&mutex);
+        abfp_socket_close(listen_fd); listen_fd = ABFP_INVALID_SOCKET; return false;
     }
+#else
+    if (pthread_create(&worker, NULL, worker_main, NULL) != 0) {
+        abfp_lock(&mutex); running = false; abfp_unlock(&mutex);
+        abfp_socket_close(listen_fd); listen_fd = ABFP_INVALID_SOCKET; return false;
+    }
+#endif
     worker_started = true;
     return true;
 }
 bool abfp_transport_has_client(void)
 {
     bool connected;
-    pthread_mutex_lock(&mutex);
-    connected = running && active_fd >= 0;
-    pthread_mutex_unlock(&mutex);
+    abfp_sync_ensure_init();
+    abfp_lock(&mutex);
+    connected = running && abfp_socket_valid(active_fd);
+    abfp_unlock(&mutex);
     return connected;
 }
 
 bool abfp_transport_wait_for_client(void)
 {
-    pthread_mutex_lock(&mutex);
-    while (running && active_fd < 0) pthread_cond_wait(&ready, &mutex);
-    const bool connected = active_fd >= 0;
-    pthread_mutex_unlock(&mutex);
+    bool connected;
+    abfp_sync_ensure_init();
+    abfp_lock(&mutex);
+    while (running && !abfp_socket_valid(active_fd)) abfp_cond_wait();
+    connected = abfp_socket_valid(active_fd);
+    abfp_unlock(&mutex);
     return connected;
 }
 
 bool abfp_transport_wait_command_ex(abfp_command *out)
 {
     if (!out) return false;
-    pthread_mutex_lock(&mutex);
-    while (running && count == 0 && active_fd >= 0) pthread_cond_wait(&ready, &mutex);
-    if (count == 0) { pthread_mutex_unlock(&mutex); return false; }
+    abfp_sync_ensure_init();
+    abfp_lock(&mutex);
+    while (running && count == 0 && abfp_socket_valid(active_fd)) abfp_cond_wait();
+    if (count == 0) { abfp_unlock(&mutex); return false; }
     *out = queue[head]; head = (head + 1) % ABFP_QUEUE_CAPACITY; --count;
-    pthread_mutex_unlock(&mutex); return true;
+    abfp_unlock(&mutex); return true;
 }
 
 bool abfp_transport_wait_command(abfp_command_type *out)
@@ -310,17 +427,33 @@ bool abfp_transport_wait_command(abfp_command_type *out)
 
 void abfp_transport_stop(void)
 {
-    int fd;
-    pthread_mutex_lock(&mutex);
+    abfp_socket_t fd;
+    abfp_sync_ensure_init();
+    abfp_lock(&mutex);
     running = false;
-    pthread_cond_broadcast(&ready);
-    if (active_fd >= 0) shutdown(active_fd, SHUT_RDWR);
+    abfp_cond_broadcast();
+    if (abfp_socket_valid(active_fd)) abfp_socket_shutdown(active_fd);
     fd = listen_fd;
-    if (fd >= 0) shutdown(fd, SHUT_RDWR);
-    listen_fd = -1;
-    pthread_mutex_unlock(&mutex);
-    if (fd >= 0) close(fd);
-    if (worker_started) { pthread_join(worker, NULL); worker_started = false; }
+    if (abfp_socket_valid(fd)) abfp_socket_shutdown(fd);
+    listen_fd = ABFP_INVALID_SOCKET;
+    abfp_unlock(&mutex);
+    if (abfp_socket_valid(fd)) abfp_socket_close(fd);
+    if (worker_started) {
+#ifdef _WIN32
+        (void)WaitForSingleObject(worker, INFINITE);
+        CloseHandle(worker);
+        worker = NULL;
+#else
+        pthread_join(worker, NULL);
+#endif
+        worker_started = false;
+    }
+#ifdef _WIN32
+    if (wsa_initialized) {
+        WSACleanup();
+        wsa_initialized = false;
+    }
+#endif
 }
 
 
@@ -380,15 +513,18 @@ static bool append_json_string(char **cursor, size_t *remaining,
     return append_json(cursor, remaining, "\"");
 }
 
-static bool send_all(int fd, const char *data, size_t length)
+static bool send_all(abfp_socket_t fd, const char *data, size_t length)
 {
     while (length) {
-#ifdef MSG_NOSIGNAL
-        ssize_t sent = send(fd, data, length, MSG_NOSIGNAL);
+#ifdef _WIN32
+        int chunk = length > 65536 ? 65536 : (int)length;
+        abfp_io_ssize_t sent = send(fd, data, chunk, 0);
+#elif defined(MSG_NOSIGNAL)
+        abfp_io_ssize_t sent = send(fd, data, length, MSG_NOSIGNAL);
 #else
-        ssize_t sent = send(fd, data, length, 0);
+        abfp_io_ssize_t sent = send(fd, data, length, 0);
 #endif
-        if (sent < 0 && errno == EINTR) continue;
+        if (sent < 0 && abfp_socket_interrupted()) continue;
         if (sent <= 0) return false;
         data += sent;
         length -= (size_t)sent;
@@ -401,7 +537,7 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
 {
     size_t capacity, remaining, i;
     char *buffer, *cursor;
-    int fd;
+    abfp_socket_t fd;
     bool sent = false;
 
     if (!snapshot || (snapshot->cell_count && !snapshot->cells) ||
@@ -667,15 +803,16 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
         if (!append_json(&cursor, &remaining, ",\"monster_lore\":null}\n")) goto done;
     }
 
-    pthread_mutex_lock(&send_mutex);
-    pthread_mutex_lock(&mutex);
+    abfp_sync_ensure_init();
+    abfp_lock(&send_mutex);
+    abfp_lock(&mutex);
     fd = active_fd;
-    pthread_mutex_unlock(&mutex);
-    if (fd >= 0) {
+    abfp_unlock(&mutex);
+    if (abfp_socket_valid(fd)) {
         sent = send_all(fd, buffer, (size_t)(cursor - buffer));
-        if (!sent) shutdown(fd, SHUT_RDWR);
+        if (!sent) abfp_socket_shutdown(fd);
     }
-    pthread_mutex_unlock(&send_mutex);
+    abfp_unlock(&send_mutex);
 
 done:
     free(buffer);

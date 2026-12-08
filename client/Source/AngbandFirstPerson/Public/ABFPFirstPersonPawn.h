@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "HAL/PlatformProcess.h"
 #include "ABFPProtocol.h"
 #include "ABFPNetworkClient.h"
 #include "ABFPFirstPersonPawn.generated.h"
@@ -29,6 +30,12 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     bool IsLiveMode() const { return bLiveMode; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    bool IsWaitingForManagedHost() const { return bWaitingForManagedHost; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    bool IsFullscreenWindowMode() const;
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     bool HasAuthoritativeState() const { return bHaveAuthoritativeState; }
@@ -120,6 +127,10 @@ protected:
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Angband|Connection")
     int32 HostPort = 47652;
 
+    /** When true (default), automatically launch a bundled native AngbandHost/angband-host.exe if no local host is running. */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Angband|Connection")
+    bool bAutoLaunchLocalHost = true;
+
     /**
      * Optional DataAsset mapping Angband terrain, monsters, and items to
      * high-fidelity Static/Skeletal Meshes, Materials, and Audio.
@@ -197,6 +208,14 @@ private:
     void MenuThrowSelected();
     void MenuTab();
     void MenuClose();
+    void ToggleFullscreenMode();
+    void SaveAndQuitGame();
+
+    bool FindBundledHostExecutable(FString& OutExePath, FString& OutWorkingDir) const;
+    FString ResolveBundledPlayerName(const FString& UserDir, const FString& SaveDir) const;
+    bool TryLaunchBundledHost();
+    void ShutdownManagedHost();
+    void ApplyStandaloneDisplayDefaults();
 
     void CycleRangedTarget();
     FString BuildAimSuffix() const;
@@ -285,7 +304,11 @@ private:
     bool bSuppressMenuLetterInputThisTick = false;
     bool bUsingSculptedTorchFlame = false;
     bool bLiveMode = false;
+    bool bAttemptedAutoLaunchHost = false;
+    bool bWaitingForManagedHost = false;
+    bool bPauseReturnToBirth = false;
     bool bOfflineDemoInitialized = false;
+    FProcHandle ManagedHostProcess;
     bool bAwaitingServerTurn = false;
     float AwaitingTurnSeconds = 0.0f;
     bool bHaveAuthoritativeState = false;

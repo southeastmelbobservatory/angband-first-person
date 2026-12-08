@@ -69,12 +69,40 @@ void AABFPHUD::DrawHUD()
     if (!Pawn) return;
 
     const FABFPSnapshot& Snapshot = Pawn->GetCurrentSnapshot();
+    if (Pawn->IsWaitingForManagedHost() && !Pawn->HasAuthoritativeState())
+    {
+        const float W = Canvas->ClipX;
+        const float H = Canvas->ClipY;
+        DrawRect(FLinearColor(0.02f, 0.022f, 0.032f, 0.94f), 0.0f, 0.0f, W, H);
+        UFont* MedFont = GEngine->GetMediumFont();
+        UFont* SmallFont = GEngine->GetSmallFont();
+        const FString Title = TEXT("ANGBAND: FIRST PERSON");
+        const FString Sub = TEXT("Starting bundled Angband 4.2.6 engine...");
+        float TitleW = 0.0f, TitleH = 0.0f;
+        float SubW = 0.0f, SubH = 0.0f;
+        GetTextSize(Title, TitleW, TitleH, MedFont, 1.35f);
+        GetTextSize(Sub, SubW, SubH, SmallFont, 1.0f);
+        const float BoxW = FMath::Max(440.0f, FMath::Max(TitleW, SubW) + 64.0f);
+        const float BoxH = 112.0f;
+        const float BoxX = (W - BoxW) * 0.5f;
+        const float BoxY = (H - BoxH) * 0.5f;
+        DrawRect(FLinearColor(0.05f, 0.055f, 0.08f, 0.96f), BoxX, BoxY, BoxW, BoxH);
+        DrawRect(FLinearColor(0.84f, 0.66f, 0.28f, 0.95f), BoxX, BoxY, BoxW, 3.0f);
+        DrawText(Title, FLinearColor(0.98f, 0.85f, 0.44f), (W - TitleW) * 0.5f, BoxY + 24.0f, MedFont, 1.35f);
+        DrawText(Sub, FLinearColor(0.82f, 0.85f, 0.90f), (W - SubW) * 0.5f, BoxY + 66.0f, SmallFont, 1.0f);
+        return;
+    }
+
     if (Pawn->GetActiveMenu() == EABFPMenuMode::CharacterCreation ||
         (Snapshot.Birth.bActive && Pawn->GetActiveMenu() != EABFPMenuMode::SaveLoad))
     {
         LastObservedDepth = INDEX_NONE;
         LastObservedLevel = 0;
         DrawCharacterCreationMenu(Pawn, Snapshot);
+        if (Pawn->GetActiveMenu() == EABFPMenuMode::PauseMenu)
+        {
+            DrawPauseMenu(Pawn, Snapshot);
+        }
         return;
     }
 
@@ -602,7 +630,7 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
 
     const FString ModeText = Pawn->IsLiveMode()
         ? (Pawn->HasAuthoritativeState() ? TEXT("ANGBAND LIVE") : TEXT("CONNECTING..."))
-        : TEXT("RENDERER DEMO");
+        : (Pawn->IsWaitingForManagedHost() ? TEXT("STARTING...") : TEXT("RENDERER DEMO"));
     const FLinearColor ModeColor = Pawn->IsLiveMode()
         ? (Pawn->HasAuthoritativeState() ? FLinearColor(0.32f, 0.90f, 0.48f) : FLinearColor(0.95f, 0.78f, 0.25f))
         : FLinearColor(0.92f, 0.74f, 0.34f);
@@ -1955,6 +1983,11 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
         DrawSpellbookMenu(Pawn, Snapshot);
         return;
     }
+    if (Mode == EABFPMenuMode::PauseMenu)
+    {
+        DrawPauseMenu(Pawn, Snapshot);
+        return;
+    }
     if (Mode == EABFPMenuMode::CharacterCreation)
     {
         DrawCharacterCreationMenu(Pawn, Snapshot);
@@ -2205,6 +2238,93 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
     DrawText(Footer, FLinearColor(0.86f, 0.78f, 0.56f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.84f);
 }
 
+void AABFPHUD::DrawPauseMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
+{
+    UFont* MedFont = GEngine->GetMediumFont();
+    UFont* SmallFont = GEngine->GetSmallFont();
+
+    const float W = Canvas->ClipX;
+    const float H = Canvas->ClipY;
+    DrawRect(FLinearColor(0.01f, 0.012f, 0.02f, 0.62f), 0.0f, 0.0f, W, H);
+
+    const float PanelW = FMath::Min(460.0f, W - 40.0f);
+    const float PanelH = 312.0f;
+    const float X = (W - PanelW) * 0.5f;
+    const float Y = (H - PanelH) * 0.5f;
+
+    DrawRect(FLinearColor(0.042f, 0.048f, 0.070f, 0.96f), X, Y, PanelW, PanelH);
+    DrawRect(FLinearColor(0.84f, 0.66f, 0.28f, 0.96f), X, Y, PanelW, 3.0f);
+    DrawRect(FLinearColor(0.36f, 0.28f, 0.14f, 0.85f), X, Y + PanelH - 2.0f, PanelW, 2.0f);
+
+    DrawText(TEXT("ANGBAND: FIRST PERSON"), FLinearColor(0.98f, 0.85f, 0.44f), X + 22.0f, Y + 16.0f, MedFont, 1.08f);
+
+    FString Subtitle;
+    if (Snapshot.Birth.bActive)
+    {
+        Subtitle = TEXT("Character Creation  |  Game Menu");
+    }
+    else
+    {
+        const FString HeroLabel = Snapshot.PlayerName.IsEmpty() ? TEXT("Adventurer") : Snapshot.PlayerName;
+        const FString DepthText = (Snapshot.DungeonDepth == 0)
+            ? TEXT("Town")
+            : FString::Printf(TEXT("Dungeon Level %d"), Snapshot.DungeonDepth);
+        Subtitle = FString::Printf(TEXT("%s  (Lv %d)  |  %s"),
+            *HeroLabel, FMath::Max(1, Snapshot.PlayerLevel), *DepthText);
+    }
+    DrawText(Subtitle, FLinearColor(0.76f, 0.80f, 0.86f), X + 22.0f, Y + 44.0f, SmallFont, 0.90f);
+    DrawRect(FLinearColor(0.32f, 0.27f, 0.16f, 0.72f), X + 16.0f, Y + 66.0f, PanelW - 32.0f, 1.0f);
+
+    const FString DisplayLabel = Pawn->IsFullscreenWindowMode()
+        ? TEXT("Display: Borderless Fullscreen  [F11]")
+        : TEXT("Display: Windowed (1280x720)    [F11]");
+
+    const FString Options[5] = {
+        TEXT("Resume Game"),
+        TEXT("Save Game                       [P]"),
+        TEXT("Save & Load Characters          [O]"),
+        DisplayLabel,
+        TEXT("Save & Quit to Desktop")
+    };
+
+    const int32 Selected = Pawn->GetSelectedMenuIndex();
+    const float StartY = Y + 82.0f;
+    const float RowH = 34.0f;
+    for (int32 Idx = 0; Idx < 5; ++Idx)
+    {
+        const float RowY = StartY + Idx * RowH;
+        const bool bSel = (Idx == Selected);
+        if (bSel)
+        {
+            const FLinearColor Highlight = (Idx == 4)
+                ? FLinearColor(0.34f, 0.12f, 0.12f, 0.92f)
+                : FLinearColor(0.28f, 0.22f, 0.10f, 0.92f);
+            DrawRect(Highlight, X + 16.0f, RowY, PanelW - 32.0f, RowH - 4.0f);
+            const FLinearColor Bar = (Idx == 4)
+                ? FLinearColor(0.95f, 0.34f, 0.28f, 0.96f)
+                : FLinearColor(0.98f, 0.82f, 0.34f, 0.96f);
+            DrawRect(Bar, X + 16.0f, RowY, 3.0f, RowH - 4.0f);
+        }
+
+        const bool bDisabled = (Idx == 1 && (Snapshot.Birth.bActive || Snapshot.bPlayerDead));
+        FLinearColor TextColor = bSel
+            ? ((Idx == 4) ? FLinearColor(1.0f, 0.78f, 0.72f) : FLinearColor(1.0f, 0.95f, 0.74f))
+            : ((Idx == 4) ? FLinearColor(0.90f, 0.62f, 0.58f) : FLinearColor(0.86f, 0.87f, 0.88f));
+        if (bDisabled)
+        {
+            TextColor = FLinearColor(0.48f, 0.50f, 0.54f);
+        }
+
+        const FString Prefix = bSel ? TEXT("> ") : TEXT("  ");
+        DrawText(Prefix + Options[Idx], TextColor, X + 26.0f, RowY + 7.0f, SmallFont, 0.96f);
+    }
+
+    const float FooterH = 32.0f;
+    DrawRect(FLinearColor(0.28f, 0.25f, 0.18f, 0.65f), X + 16.0f, Y + PanelH - FooterH, PanelW - 32.0f, 1.0f);
+    DrawText(TEXT("[Up/Down] Select   [Enter] Confirm   [Esc] Resume"),
+        FLinearColor(0.86f, 0.78f, 0.56f), X + 22.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.86f);
+}
+
 void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
 {
     UFont* SmallFont = GEngine->GetSmallFont();
@@ -2238,7 +2358,8 @@ void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
         TEXT("M / N          Full Map / New hero"),
         TEXT("P / O          Quick Save / Save & Load"),
         TEXT("Space          Wait 1 turn"),
-        TEXT("PgUp / PgDn    Ascend / Descend stairs")
+        TEXT("PgUp / PgDn    Ascend / Descend stairs"),
+        TEXT("Esc / F11      Pause Menu / Fullscreen")
     };
 
     const float LineH = 16.0f;
