@@ -17,7 +17,8 @@ typedef enum abfp_terrain_type {
     ABFP_TERRAIN_DOOR_OPEN,
     ABFP_TERRAIN_DOOR_BROKEN,
     ABFP_TERRAIN_TRAP,
-    ABFP_TERRAIN_VEIN
+    ABFP_TERRAIN_VEIN,
+    ABFP_TERRAIN_LAVA
 } abfp_terrain_type;
 
 #define ABFP_MAX_MESSAGE_LENGTH 160

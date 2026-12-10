@@ -58,6 +58,7 @@ TERRAIN_DOOR_OPEN = 8
 TERRAIN_DOOR_BROKEN = 9
 TERRAIN_TRAP = 10
 TERRAIN_VEIN = 11
+TERRAIN_LAVA = 12
 
 TERRAIN_NAMES: dict[int, str] = {
     TERRAIN_UNKNOWN: "UNKNOWN",
@@ -72,6 +73,7 @@ TERRAIN_NAMES: dict[int, str] = {
     TERRAIN_DOOR_BROKEN: "DOOR_BROKEN",
     TERRAIN_TRAP: "TRAP",
     TERRAIN_VEIN: "VEIN",
+    TERRAIN_LAVA: "LAVA",
 }
 
 WALKABLE_TERRAINS = {
@@ -82,6 +84,7 @@ WALKABLE_TERRAINS = {
     TERRAIN_DOOR_OPEN,
     TERRAIN_DOOR_BROKEN,
     TERRAIN_TRAP,
+    TERRAIN_LAVA,
 }
 
 IMPASSABLE_TERRAINS = {
@@ -1783,6 +1786,7 @@ def launch_angband_host(
     angband_cwd: pathlib.Path,
     user_dir: pathlib.Path,
     use_test_frontend: bool,
+    enable_wizard_audit: bool = False,
 ) -> tuple[subprocess.Popen[bytes], Optional[int]]:
     """Launch Angband 4.2.6 headless using -mtest (stdin) or -mgcu (PTY)."""
     user_dir.mkdir(parents=True, exist_ok=True)
@@ -1791,6 +1795,8 @@ def launch_angband_host(
 
     env = dict(os.environ)
     env["ABFP_CLIENT_BIRTH"] = "1"
+    if enable_wizard_audit:
+        env["ABFP_ENABLE_WIZARD_AUDIT"] = "1"
     env.setdefault("TERM", "xterm-256color")
 
     if use_test_frontend:
@@ -1887,6 +1893,7 @@ class PlaytestBot:
         use_test_fe: bool = True,
         save_dir: Optional[pathlib.Path] = None,
         checkpoint_resume: bool = False,
+        all_depths_audit: bool = False,
     ) -> None:
         self.client = client
         self.visual = visual_auditor
@@ -1904,6 +1911,9 @@ class PlaytestBot:
         self.use_test_fe = use_test_fe
         self.save_dir = save_dir
         self.checkpoint_resume = checkpoint_resume
+        self.all_depths_audit = all_depths_audit
+        self.wiz_advanced = False
+        self.last_wiz_cure_cmd = 0
         self.checkpoints: dict[int, tuple[str, dict[str, bytes], int]] = {}  # depth -> (hero_name, files, retries)
 
         self.levels: dict[int, LevelMemory] = {}
@@ -2582,8 +2592,33 @@ class PlaytestBot:
         floor_items = [e for e in entities if e[3] == ENTITY_OBJECT]
         monster_coords = {(int(m[1]), int(m[2])) for m in monsters}
 
+        # 0. Opt-in all-depths audit empowerment (strictly for --all-depths DL0..DL100 sweep)
+        if self.all_depths_audit and depth >= 1:
+            hero_lv0 = int(pstats[2])
+            if (not self.wiz_advanced) or hero_lv0 < 40:
+                self.wiz_advanced = True
+                self.last_wiz_cure_cmd = self.total_commands
+                return "WIZ_ADVANCE"
+            pstatus0 = st.get("player_status") or []
+            sflags0 = int(pstatus0[0]) if len(pstatus0) >= 1 else 0
+            debuffed0 = bool(sflags0 & ((1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 6) | (1 << 7)))
+            if hp_ratio < 0.72 or debuffed0 or (self.total_commands - self.last_wiz_cure_cmd) >= 220:
+                self.last_wiz_cure_cmd = self.total_commands
+                return "WIZ_CURE"
+            # Once per-level turn budget is hit in all-depths audit, move straight to next depth
+            # even if an adjacent deep-level boss/summoner is still locked in melee!
+            if mem.turns_spent >= self.max_turns_per_level:
+                if depth >= self.target_depth:
+                    if not mem.saved_once:
+                        mem.saved_once = True
+                        return "SAVE"
+                    self.target_depth_explored = True
+                    return None
+                return f"WIZ_JUMP {depth + 1}"
+
         # 1. Checkpoint quick-save once per level after taking a few steps (tests SAVE on every depth)
-        if not mem.saved_once and (mem.turns_spent >= 3 or depth == 0) and not monsters:
+        want_save_here = (not self.all_depths_audit) or (depth in (0, 1, 10, 25, 50, 75, 99, 100))
+        if want_save_here and not mem.saved_once and (mem.turns_spent >= 3 or depth == 0) and not monsters:
             mem.saved_once = True
             self.has_saved_checkpoint = True
             return "SAVE"
@@ -2705,7 +2740,11 @@ class PlaytestBot:
                 m_name = str(m[10])
                 m_lower = m_name.lower()
                 is_unique = bool(m_name) and (m_name[0].isupper() or bool(int(m[6]) & (1 << 8)))
-                if (
+                if self.all_depths_audit:
+                    # Lv-50 audit hero only steps away when critically hurt
+                    if hp_ratio < 0.45:
+                        dangerous_coords.add((int(m[1]), int(m[2])))
+                elif (
                     is_afraid or is_confused or is_blind or is_stunned or is_poisoned
                     or int(m[8]) > hp_threat_cap
                     or (is_unique and int(m[8]) > unique_threat_cap)
@@ -2718,7 +2757,7 @@ class PlaytestBot:
             n_name = str(nearest[10])
             n_lower = n_name.lower()
             n_is_unique = bool(n_name) and (n_name[0].isupper() or bool(int(nearest[6]) & (1 << 8)))
-            is_dangerous = (
+            is_dangerous = (hp_ratio < 0.45) if self.all_depths_audit else (
                 is_afraid or is_confused or is_blind or is_stunned or is_poisoned
                 or (mon_max_hp > hp_threat_cap)
                 or (n_is_unique and mon_max_hp > unique_threat_cap)
@@ -2861,7 +2900,8 @@ class PlaytestBot:
             gold_now = int(pstats[3])
             cur_ac = int(pstats[9])
             if (
-                6 <= depth < self.target_depth
+                not self.all_depths_audit
+                and 6 <= depth < self.target_depth
                 and gold_now >= 650
                 and self.recalls_done < 2
                 and not is_recalling
@@ -2884,17 +2924,17 @@ class PlaytestBot:
                 return "WAIT"
             effective_min_tiles = (
                 self.min_explore_tiles
-                if (depth < 4 or depth >= self.target_depth)
+                if (self.all_depths_audit or depth < 4 or depth >= self.target_depth)
                 else (min(self.min_explore_tiles, 12) if depth < 7 else min(self.min_explore_tiles, 6))
             )
             explored_enough = (
                 len(mem.visited) >= effective_min_tiles
                 or mem.turns_spent >= self.max_turns_per_level
-                or (mem.stagnant_turns >= 40 and len(mem.visited) >= 10 and bool(mem.down_stairs))
-                or (depth >= 5 and depth < self.target_depth and bool(dangerous_coords) and bool(mem.down_stairs) and len(mem.visited) >= 5)
+                or (mem.stagnant_turns >= (20 if self.all_depths_audit else 40) and len(mem.visited) >= 8 and (bool(mem.down_stairs) or self.all_depths_audit))
+                or (not self.all_depths_audit and depth >= 5 and depth < self.target_depth and bool(dangerous_coords) and bool(mem.down_stairs) and len(mem.visited) >= 5)
             )
-            # Use Scroll of Deep Descent on mid-levels when explored enough (authentic Angband 4.2.6 dive mechanic!)
-            if 5 <= depth <= self.target_depth - 2 and explored_enough and not monsters:
+            # Use Scroll of Deep Descent on mid-levels when explored enough (skipped in --all-depths so no level is skipped!)
+            if not self.all_depths_audit and 5 <= depth <= self.target_depth - 2 and explored_enough and not monsters:
                 turn_now = int(st.get("turn", 0))
                 for item in st.get("inventory", []):
                     idx, _lbl, eq, flags, _qty, _cat, _var, _sp, _slot, name = item
@@ -2924,20 +2964,23 @@ class PlaytestBot:
                 return None
 
             # If we've explored enough on DL 1..N-1 and know where down stairs are, descend!
-            if depth < self.target_depth and explored_enough and mem.down_stairs:
-                if cur in mem.down_stairs:
-                    if not mem.saved_once or (self.checkpoint_resume and not mem.saved_on_stairs and hp_ratio >= 0.65):
-                        mem.saved_once = True
-                        mem.saved_on_stairs = True
-                        return "SAVE"
-                    return "GO_DOWN"
-                res = self._bfs_first_step(
-                    mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_halo
-                ) or self._bfs_first_step(
-                    mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_coords
-                )
-                if res:
-                    return self._step_command(mem, cur, res[0])
+            if depth < self.target_depth and explored_enough:
+                if mem.down_stairs and (not self.all_depths_audit or depth < 99):
+                    if cur in mem.down_stairs:
+                        if (not self.all_depths_audit) and (not mem.saved_once or (self.checkpoint_resume and not mem.saved_on_stairs and hp_ratio >= 0.65)):
+                            mem.saved_once = True
+                            mem.saved_on_stairs = True
+                            return "SAVE"
+                        return "GO_DOWN"
+                    res = self._bfs_first_step(
+                        mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_halo
+                    ) or self._bfs_first_step(
+                        mem, cur, lambda p: p in mem.down_stairs, avoid_coords=dangerous_coords
+                    )
+                    if res and (not self.all_depths_audit or mem.turns_spent < self.max_turns_per_level):
+                        return self._step_command(mem, cur, res[0])
+                if self.all_depths_audit:
+                    return f"WIZ_JUMP {depth + 1}"
 
         # 8. Walk over to nearby visible floor items (exercises pickup + uncovers stacks;
         # on deeper levels focus on consumables/gold/jewelry so we don't detour into danger for junk)
@@ -2970,6 +3013,8 @@ class PlaytestBot:
         )
         stagnant = mem.stagnant_turns >= 65
         if (oscillating or stagnant) and depth > 0:
+            if self.all_depths_audit and depth < self.target_depth:
+                return f"WIZ_JUMP {depth + 1}"
             if mem.down_stairs and depth < self.target_depth:
                 if cur in mem.down_stairs:
                     return "GO_DOWN"
@@ -3043,13 +3088,16 @@ class PlaytestBot:
         if res:
             return self._step_command(mem, cur, res[0])
 
-        # 14. Level frontier exhausted -> descend if down stairs are known!
-        if mem.down_stairs and depth < self.target_depth:
-            if cur in mem.down_stairs:
-                return "GO_DOWN"
-            res = self._bfs_first_step(mem, cur, lambda p: p in mem.down_stairs, avoid_coords=set())
-            if res:
-                return self._step_command(mem, cur, res[0])
+        # 14. Level frontier exhausted -> descend if down stairs are known (or WIZ_JUMP in all-depths audit)!
+        if depth < self.target_depth:
+            if mem.down_stairs and (not self.all_depths_audit or depth < 99):
+                if cur in mem.down_stairs:
+                    return "GO_DOWN"
+                res = self._bfs_first_step(mem, cur, lambda p: p in mem.down_stairs, avoid_coords=set())
+                if res:
+                    return self._step_command(mem, cur, res[0])
+            if self.all_depths_audit:
+                return f"WIZ_JUMP {depth + 1}"
 
         # 15. If on target depth and frontier exhausted, we're done!
         if depth >= self.target_depth:
@@ -3781,6 +3829,7 @@ def main() -> int:
     parser.add_argument("--max-commands", type=int, default=4500, help="Hard cap on total commands (default: 4500)")
     parser.add_argument("--max-deaths", type=int, default=3, help="Max death recoveries before stopping (default: 3)")
     parser.add_argument("--checkpoint-resume", action="store_true", help="Reload latest clean Angband SAVE checkpoint via LOAD on death for deep-level endurance audits")
+    parser.add_argument("--all-depths", action="store_true", help="Single-run full-dungeon sweep visiting every level DL 0 through DL 100 using opt-in wizard audit commands")
     parser.add_argument("--runs", type=int, default=1, help="Number of full playthrough runs to aggregate (default: 1; >1 cycles Warrior/Ranger/Mage unless --race/--class specified)")
     parser.add_argument("--race", default=None, help="Hero race name (default: Dwarf for single run, or class-matched preset for --runs > 1)")
     parser.add_argument("--class", dest="hero_class", default=None, help="Hero class name (default: Warrior for single run, or Warrior/Ranger/Mage preset for --runs > 1)")
@@ -3798,6 +3847,15 @@ def main() -> int:
     parser.add_argument("--report-json", default="reports/playtest-report.json", help="Output JSON report path")
     parser.add_argument("--verbose", action="store_true", help="Print live progress updates")
     args = parser.parse_args()
+    if args.all_depths:
+        if args.target_depth == 6:
+            args.target_depth = 100
+        if args.min_explore_tiles == 75:
+            args.min_explore_tiles = 30
+        if args.max_turns_per_level == 550:
+            args.max_turns_per_level = 85
+        if args.max_commands == 4500:
+            args.max_commands = 14000
 
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     findings: dict[str, AuditFinding] = {}
@@ -3880,7 +3938,10 @@ def main() -> int:
                         f"\n[AGENT] === Run {run_idx + 1}/{num_runs}: {hero_name} ({race_name} {class_name}) ===",
                         flush=True,
                     )
-                proc, pty_master = launch_angband_host(ang_bin, ang_cwd, temp_user_dir, use_test_fe)
+                proc, pty_master = launch_angband_host(
+                    ang_bin, ang_cwd, temp_user_dir, use_test_fe,
+                    enable_wizard_audit=args.all_depths,
+                )
 
             gameplay.prev_depth = None
             gameplay.prev_turn = None
@@ -3905,6 +3966,7 @@ def main() -> int:
                     use_test_fe=use_test_fe,
                     save_dir=(temp_user_dir / "save") if temp_user_dir is not None else None,
                     checkpoint_resume=args.checkpoint_resume,
+                    all_depths_audit=args.all_depths,
                 )
                 one = bot.run()
                 one["run_index"] = run_idx + 1

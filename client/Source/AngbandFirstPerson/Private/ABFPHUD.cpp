@@ -1066,6 +1066,8 @@ void AABFPHUD::DrawMinimap(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot
             return FLinearColor(0.98f, 0.68f, 0.18f);
         case EABFPTerrain::Trap:
             return FLinearColor(0.96f, 0.22f, 0.18f);
+        case EABFPTerrain::Lava:
+            return bVisible ? FLinearColor(1.0f, 0.32f, 0.06f) : FLinearColor(0.58f, 0.18f, 0.04f);
         default:
             return FLinearColor(0.18f, 0.20f, 0.24f);
         }
@@ -1416,6 +1418,11 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             Prompt = TEXT("[PgDn / F] Descend Stairs");
         else if (Underfoot && Underfoot->Terrain == EABFPTerrain::StairsUp)
             Prompt = TEXT("[PgUp / F] Ascend Stairs");
+        else if (Underfoot && Underfoot->Terrain == EABFPTerrain::Lava)
+        {
+            Prompt = TEXT("Standing in Molten Lava!");
+            PromptAccent = FLinearColor(1.0f, 0.30f, 0.06f, 0.96f);
+        }
     }
 
     if (Prompt.IsEmpty())
@@ -1430,6 +1437,11 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             else if (Ahead->Terrain == EABFPTerrain::DoorOpen) Prompt = TEXT("[F] Close Door");
             else if (Ahead->Terrain == EABFPTerrain::Trap) Prompt = TEXT("[F] Disarm Trap");
             else if (Ahead->Terrain == EABFPTerrain::Rubble) Prompt = TEXT("[F] Clear Rubble");
+            else if (Ahead->Terrain == EABFPTerrain::Lava)
+            {
+                Prompt = TEXT("Caution: Molten Lava Ahead");
+                PromptAccent = FLinearColor(1.0f, 0.34f, 0.08f, 0.92f);
+            }
         }
         if (Prompt.IsEmpty())
         {

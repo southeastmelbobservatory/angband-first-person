@@ -189,6 +189,7 @@ private:
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Rubble;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Shops;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Traps;
+    UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> LavaFloors;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> WallTorches;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TorchFlames;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DarknessShroud;
@@ -248,6 +249,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FallbackRubbleMat;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FallbackShopMat;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FallbackTrapMat;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FallbackLavaMat;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> FallbackTorchMat;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> DarknessShroudMat;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> TownGroundSkirtMat;

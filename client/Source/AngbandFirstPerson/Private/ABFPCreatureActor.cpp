@@ -1005,26 +1005,40 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
 
     const FString Lower = Name.ToLower();
     bFloatingSpecies = ContainsWholeWord(Lower, TEXT("eye")) || Lower.Contains(TEXT("eyeball")) ||
-        Lower.Contains(TEXT("beholder")) || ContainsWholeWord(Lower, TEXT("bat")) ||
+        Lower.Contains(TEXT("beholder")) || Lower.Contains(TEXT("spectator")) ||
+        Lower.Contains(TEXT("gauth")) || ContainsWholeWord(Lower, TEXT("bat")) ||
         Lower.Contains(TEXT("doombat")) || Lower.Contains(TEXT("ghost")) ||
         Lower.Contains(TEXT("wraith")) || Lower.Contains(TEXT("phantom")) ||
         Lower.Contains(TEXT("spirit")) || Lower.Contains(TEXT("spectre")) ||
         ContainsWholeWord(Lower, TEXT("soul")) || ContainsWholeWord(Lower, TEXT("shade")) ||
-        Lower.Contains(TEXT("poltergeist")) || Lower.Contains(TEXT("shadow")) ||
-        Lower.Contains(TEXT("banshee")) || Lower.Contains(TEXT("wisp")) ||
-        Lower.Contains(TEXT("phoenix")) || Lower.Contains(TEXT("wyvern")) ||
+        Lower.Contains(TEXT("dread")) || Lower.Contains(TEXT("poltergeist")) ||
+        Lower.Contains(TEXT("shadow")) || Lower.Contains(TEXT("banshee")) ||
+        Lower.Contains(TEXT("wisp")) || Lower.Contains(TEXT("phoenix")) ||
+        Lower.Contains(TEXT("wyvern")) || Lower.Contains(TEXT("wyrm")) ||
         Lower.Contains(TEXT("drake")) || Lower.Contains(TEXT("dragon")) ||
+        (Lower.Contains(TEXT("draco")) && !Lower.Contains(TEXT("quylthulg"))) ||
+        Lower.Contains(TEXT("smaug")) || Lower.Contains(TEXT("ancalagon")) ||
+        Lower.Contains(TEXT("scatha")) || Lower.Contains(TEXT("kavlax")) ||
+        Lower.Contains(TEXT("glaurung")) || Lower.Contains(TEXT("itangast")) ||
+        Lower.Contains(TEXT("jabberwock")) || Lower.Contains(TEXT("tarrasque")) ||
         Lower.Contains(TEXT("dragon fly")) || Lower.Contains(TEXT("neekerbreeker")) ||
         Lower.Contains(TEXT("hornet")) || Lower.Contains(TEXT("vortex")) ||
+        Lower.Contains(TEXT("elemental")) || Lower.Contains(TEXT("stalker")) ||
+        Lower.Contains(TEXT("ariel")) || Lower.Contains(TEXT("quaker")) ||
+        Lower.Contains(TEXT("vargo")) || Lower.Contains(TEXT("waldern")) ||
+        Lower.Contains(TEXT("storm")) || Lower.Contains(TEXT("maelstrom")) ||
         Lower.Contains(TEXT("raven")) || Lower.Contains(TEXT("eagle")) ||
-        ContainsWholeWord(Lower, TEXT("bird")) || ContainsWholeWord(Lower, TEXT("crow")) ||
-        ContainsWholeWord(Lower, TEXT("hawk")) || Lower.Contains(TEXT("falcon")) ||
-        ContainsWholeWord(Lower, TEXT("owl")) || Lower.Contains(TEXT("sparrow")) ||
-        Lower.Contains(TEXT("pigeon")) || Lower.Contains(TEXT("woodpecker")) ||
-        Lower.Contains(TEXT("harpy")) || Lower.Contains(TEXT("siren")) ||
-        Lower.Contains(TEXT("erinys")) || Lower.Contains(TEXT("griffin")) ||
-        Lower.Contains(TEXT("griffon")) || Lower.Contains(TEXT("hippogriff")) ||
-        Lower.Contains(TEXT("manticore")) || Lower.Contains(TEXT("vrock")) ||
+        Lower.Contains(TEXT("craban")) || ContainsWholeWord(Lower, TEXT("roc")) ||
+        Lower.Contains(TEXT("winged")) || ContainsWholeWord(Lower, TEXT("bird")) ||
+        ContainsWholeWord(Lower, TEXT("crow")) || ContainsWholeWord(Lower, TEXT("hawk")) ||
+        Lower.Contains(TEXT("falcon")) || ContainsWholeWord(Lower, TEXT("owl")) ||
+        Lower.Contains(TEXT("sparrow")) || Lower.Contains(TEXT("pigeon")) ||
+        Lower.Contains(TEXT("woodpecker")) || Lower.Contains(TEXT("harpy")) ||
+        Lower.Contains(TEXT("siren")) || Lower.Contains(TEXT("erinys")) ||
+        Lower.Contains(TEXT("griffin")) || Lower.Contains(TEXT("griffon")) ||
+        Lower.Contains(TEXT("hippogriff")) || Lower.Contains(TEXT("manticore")) ||
+        Lower.Contains(TEXT("chimaera")) || Lower.Contains(TEXT("gorgimaera")) ||
+        Lower.Contains(TEXT("vrock")) || Lower.Contains(TEXT("pazuzu")) ||
         Lower.Contains(TEXT("wasp")) || ContainsWholeWord(Lower, TEXT("bee")) ||
         Lower.Contains(TEXT("mosquito")) || Lower.Contains(TEXT("butterfly")) ||
         ContainsWholeWord(Lower, TEXT("moth")) || Lower.Contains(TEXT("dragonfly")) ||
@@ -1034,32 +1048,45 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         ContainsWholeWord(Lower, TEXT("imp")) || Lower.Contains(TEXT("quasit")) ||
         Lower.Contains(TEXT("mephit")) || Lower.Contains(TEXT("homunculus")) ||
         Lower.Contains(TEXT("angel")) || Lower.Contains(TEXT("seraph")) ||
-        Lower.Contains(TEXT("sylph")) || Lower.Contains(TEXT("fairy")) ||
-        Lower.Contains(TEXT("pixie")) || Lower.Contains(TEXT("gargoyle"));
+        ContainsWholeWord(Lower, TEXT("maia")) || Lower.Contains(TEXT("sylph")) ||
+        Lower.Contains(TEXT("fairy")) || Lower.Contains(TEXT("pixie")) ||
+        Lower.Contains(TEXT("gargoyle"));
     bWingedSpecies = ContainsWholeWord(Lower, TEXT("bat")) || Lower.Contains(TEXT("doombat")) ||
         Lower.Contains(TEXT("dragon")) || Lower.Contains(TEXT("dragon fly")) ||
-        Lower.Contains(TEXT("drake")) || Lower.Contains(TEXT("wyrm")) ||
-        Lower.Contains(TEXT("wyvern")) || Lower.Contains(TEXT("balrog")) ||
-        Lower.Contains(TEXT("eagle")) || Lower.Contains(TEXT("raven")) ||
+        Lower.Contains(TEXT("drake")) ||
+        (Lower.Contains(TEXT("draco")) && !Lower.Contains(TEXT("quylthulg"))) ||
+        Lower.Contains(TEXT("wyrm")) || Lower.Contains(TEXT("wyvern")) ||
+        Lower.Contains(TEXT("smaug")) || Lower.Contains(TEXT("ancalagon")) ||
+        Lower.Contains(TEXT("scatha")) || Lower.Contains(TEXT("kavlax")) ||
+        Lower.Contains(TEXT("glaurung")) || Lower.Contains(TEXT("itangast")) ||
+        Lower.Contains(TEXT("jabberwock")) || Lower.Contains(TEXT("tarrasque")) ||
+        Lower.Contains(TEXT("balrog")) || Lower.Contains(TEXT("eagle")) ||
+        Lower.Contains(TEXT("raven")) || Lower.Contains(TEXT("craban")) ||
+        ContainsWholeWord(Lower, TEXT("roc")) || Lower.Contains(TEXT("winged")) ||
         ContainsWholeWord(Lower, TEXT("bird")) || ContainsWholeWord(Lower, TEXT("crow")) ||
         ContainsWholeWord(Lower, TEXT("hawk")) || Lower.Contains(TEXT("falcon")) ||
         ContainsWholeWord(Lower, TEXT("owl")) || Lower.Contains(TEXT("harpy")) ||
         Lower.Contains(TEXT("siren")) || Lower.Contains(TEXT("erinys")) ||
         Lower.Contains(TEXT("griffin")) || Lower.Contains(TEXT("griffon")) ||
         Lower.Contains(TEXT("hippogriff")) || Lower.Contains(TEXT("manticore")) ||
-        Lower.Contains(TEXT("vrock")) || Lower.Contains(TEXT("neekerbreeker")) ||
-        Lower.Contains(TEXT("wasp")) || ContainsWholeWord(Lower, TEXT("bee")) ||
-        Lower.Contains(TEXT("hornet")) || Lower.Contains(TEXT("mosquito")) ||
-        ContainsWholeWord(Lower, TEXT("moth")) || Lower.Contains(TEXT("dragonfly")) ||
-        Lower.Contains(TEXT("flies")) || Lower.Contains(TEXT("fruit fly")) ||
-        Lower.Contains(TEXT("butterfly")) || Lower.Contains(TEXT("hummerhorn")) ||
-        Lower.Contains(TEXT("phoenix")) || ContainsWholeWord(Lower, TEXT("imp")) ||
-        Lower.Contains(TEXT("angel")) || Lower.Contains(TEXT("seraph")) ||
+        Lower.Contains(TEXT("chimaera")) || Lower.Contains(TEXT("gorgimaera")) ||
+        Lower.Contains(TEXT("vrock")) || Lower.Contains(TEXT("pazuzu")) ||
+        Lower.Contains(TEXT("neekerbreeker")) || Lower.Contains(TEXT("wasp")) ||
+        ContainsWholeWord(Lower, TEXT("bee")) || Lower.Contains(TEXT("hornet")) ||
+        Lower.Contains(TEXT("mosquito")) || ContainsWholeWord(Lower, TEXT("moth")) ||
+        Lower.Contains(TEXT("dragonfly")) || Lower.Contains(TEXT("flies")) ||
+        Lower.Contains(TEXT("fruit fly")) || Lower.Contains(TEXT("butterfly")) ||
+        Lower.Contains(TEXT("hummerhorn")) || Lower.Contains(TEXT("phoenix")) ||
+        ContainsWholeWord(Lower, TEXT("imp")) || Lower.Contains(TEXT("angel")) ||
+        Lower.Contains(TEXT("seraph")) || ContainsWholeWord(Lower, TEXT("maia")) ||
         Lower.Contains(TEXT("gargoyle")) || Lower.Contains(TEXT("fairy")) ||
         Lower.Contains(TEXT("pixie"));
     bSlitherSpecies = Lower.Contains(TEXT("snake")) || Lower.Contains(TEXT("cobra")) ||
         Lower.Contains(TEXT("viper")) || Lower.Contains(TEXT("mamba")) ||
         Lower.Contains(TEXT("rattlesnake")) || Lower.Contains(TEXT("python")) ||
+        Lower.Contains(TEXT("serpent")) || Lower.Contains(TEXT("crawler")) ||
+        Lower.Contains(TEXT("wereworm")) || Lower.Contains(TEXT("gorgon")) ||
+        Lower.Contains(TEXT("kavlax")) || Lower.Contains(TEXT("dracolisk")) ||
         ContainsWholeWord(Lower, TEXT("adder")) || ContainsWholeWord(Lower, TEXT("asp")) ||
         Lower.Contains(TEXT("anaconda")) || ContainsWholeWord(Lower, TEXT("worm")) ||
         ContainsWholeWord(Lower, TEXT("worms")) || ContainsWholeWord(Lower, TEXT("eel")) ||
@@ -1070,8 +1097,13 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         Lower.Contains(TEXT("cube")) || Lower.Contains(TEXT("blob")) ||
         Lower.Contains(TEXT("amoeba")) || Lower.Contains(TEXT("shoggoth")) ||
         Lower.Contains(TEXT("leech")) || Lower.Contains(TEXT("centipede")) ||
-        Lower.Contains(TEXT("vortex")) || ContainsWholeWord(Lower, TEXT("eye")) ||
+        Lower.Contains(TEXT("vortex")) || Lower.Contains(TEXT("elemental")) ||
+        Lower.Contains(TEXT("stalker")) || Lower.Contains(TEXT("storm")) ||
+        Lower.Contains(TEXT("maelstrom")) || Lower.Contains(TEXT("ariel")) ||
+        Lower.Contains(TEXT("quaker")) || Lower.Contains(TEXT("vargo")) ||
+        Lower.Contains(TEXT("waldern")) || ContainsWholeWord(Lower, TEXT("eye")) ||
         Lower.Contains(TEXT("eyeball")) || Lower.Contains(TEXT("beholder")) ||
+        Lower.Contains(TEXT("spectator")) || Lower.Contains(TEXT("gauth")) ||
         Lower.Contains(TEXT("tentacle"));
     bStationaryFloraSpecies = Lower.Contains(TEXT("mold")) || Lower.Contains(TEXT("mushroom")) ||
         Lower.Contains(TEXT("shrieker")) || Lower.Contains(TEXT("spore")) ||
@@ -1080,50 +1112,72 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         ContainsWholeWord(Lower, TEXT("flea")) || Lower.Contains(TEXT("rabbit")) ||
         ContainsWholeWord(Lower, TEXT("hare"));
     bScuttlingSpecies = Lower.Contains(TEXT("spider")) || Lower.Contains(TEXT("scorpion")) ||
+        Lower.Contains(TEXT("ungoliant")) || Lower.Contains(TEXT("shelob")) ||
+        Lower.Contains(TEXT("carrion crawler")) || ContainsWholeWord(Lower, TEXT("ant")) ||
+        ContainsWholeWord(Lower, TEXT("ants")) || Lower.Contains(TEXT("centipede")) ||
+        Lower.Contains(TEXT("millipede")) || Lower.Contains(TEXT("louse")) ||
+        Lower.Contains(TEXT("lice")) || Lower.Contains(TEXT("beetle")) ||
+        Lower.Contains(TEXT("scarab")) || ContainsWholeWord(Lower, TEXT("tick")) ||
+        ContainsWholeWord(Lower, TEXT("flea")) || ContainsWholeWord(Lower, TEXT("crab")) ||
+        Lower.Contains(TEXT("roach")) || Lower.Contains(TEXT("tarantula"));
+    const bool bFlipBellyUp = Lower.Contains(TEXT("spider")) || Lower.Contains(TEXT("beetle")) ||
+        Lower.Contains(TEXT("scorpion")) || Lower.Contains(TEXT("ungoliant")) ||
+        Lower.Contains(TEXT("shelob")) || Lower.Contains(TEXT("tarantula")) ||
+        Lower.Contains(TEXT("carrion crawler")) ||
         ContainsWholeWord(Lower, TEXT("ant")) || ContainsWholeWord(Lower, TEXT("ants")) ||
         Lower.Contains(TEXT("centipede")) || Lower.Contains(TEXT("millipede")) ||
         Lower.Contains(TEXT("louse")) || Lower.Contains(TEXT("lice")) ||
-        Lower.Contains(TEXT("beetle")) || Lower.Contains(TEXT("scarab")) ||
-        ContainsWholeWord(Lower, TEXT("tick")) || Lower.Contains(TEXT("crab")) ||
-        Lower.Contains(TEXT("roach")) || Lower.Contains(TEXT("tarantula"));
-    const bool bFlipBellyUp = Lower.Contains(TEXT("spider")) || Lower.Contains(TEXT("beetle")) ||
-        Lower.Contains(TEXT("scorpion")) || ContainsWholeWord(Lower, TEXT("ant")) ||
-        ContainsWholeWord(Lower, TEXT("ants")) || Lower.Contains(TEXT("centipede")) ||
-        Lower.Contains(TEXT("millipede")) || Lower.Contains(TEXT("louse")) ||
-        Lower.Contains(TEXT("lice")) || ContainsWholeWord(Lower, TEXT("tick")) ||
-        ContainsWholeWord(Lower, TEXT("flea")) || Lower.Contains(TEXT("crab")) ||
-        ContainsWholeWord(Lower, TEXT("eye")) || Lower.Contains(TEXT("eyeball")) ||
-        Lower.Contains(TEXT("beholder")) || ContainsWholeWord(Lower, TEXT("bat")) ||
-        Lower.Contains(TEXT("doombat")) || Lower.Contains(TEXT("wasp")) ||
-        Lower.Contains(TEXT("hornet")) || ContainsWholeWord(Lower, TEXT("bee")) ||
-        ContainsWholeWord(Lower, TEXT("fly")) || Lower.Contains(TEXT("flies")) ||
-        Lower.Contains(TEXT("dragonfly")) || Lower.Contains(TEXT("neekerbreeker")) ||
-        Lower.Contains(TEXT("hummerhorn")) || ContainsWholeWord(Lower, TEXT("moth")) ||
-        Lower.Contains(TEXT("slime")) || Lower.Contains(TEXT("jelly")) ||
-        Lower.Contains(TEXT("ooze")) || Lower.Contains(TEXT("icky")) ||
-        Lower.Contains(TEXT("cube")) || Lower.Contains(TEXT("mold")) ||
-        Lower.Contains(TEXT("mushroom"));
+        ContainsWholeWord(Lower, TEXT("tick")) || ContainsWholeWord(Lower, TEXT("flea")) ||
+        ContainsWholeWord(Lower, TEXT("crab")) || ContainsWholeWord(Lower, TEXT("eye")) ||
+        Lower.Contains(TEXT("eyeball")) || Lower.Contains(TEXT("beholder")) ||
+        Lower.Contains(TEXT("spectator")) || Lower.Contains(TEXT("gauth")) ||
+        ContainsWholeWord(Lower, TEXT("bat")) || Lower.Contains(TEXT("doombat")) ||
+        Lower.Contains(TEXT("wasp")) || Lower.Contains(TEXT("hornet")) ||
+        ContainsWholeWord(Lower, TEXT("bee")) || ContainsWholeWord(Lower, TEXT("fly")) ||
+        Lower.Contains(TEXT("flies")) || Lower.Contains(TEXT("dragonfly")) ||
+        Lower.Contains(TEXT("neekerbreeker")) || Lower.Contains(TEXT("hummerhorn")) ||
+        ContainsWholeWord(Lower, TEXT("moth")) || Lower.Contains(TEXT("slime")) ||
+        Lower.Contains(TEXT("jelly")) || Lower.Contains(TEXT("ooze")) ||
+        Lower.Contains(TEXT("icky")) || Lower.Contains(TEXT("cube")) ||
+        Lower.Contains(TEXT("mold")) || Lower.Contains(TEXT("mushroom"));
     const bool bSideRollBeast = Lower.Contains(TEXT("wolf")) || Lower.Contains(TEXT("hound")) ||
-        ContainsWholeWord(Lower, TEXT("dog")) || Lower.Contains(TEXT("jackal")) ||
-        ContainsWholeWord(Lower, TEXT("fox")) || ContainsWholeWord(Lower, TEXT("cat")) ||
-        Lower.Contains(TEXT("tiger")) || ContainsWholeWord(Lower, TEXT("lion")) ||
-        Lower.Contains(TEXT("panther")) || ContainsWholeWord(Lower, TEXT("bear")) ||
-        ContainsWholeWord(Lower, TEXT("rat")) || Lower.Contains(TEXT("mouse")) ||
+        Lower.Contains(TEXT("warg")) || Lower.Contains(TEXT("carcharoth")) ||
+        Lower.Contains(TEXT("draugluin")) || Lower.Contains(TEXT("huan")) ||
+        (ContainsWholeWord(Lower, TEXT("dog")) && !Lower.Contains(TEXT("dwar"))) ||
+        Lower.Contains(TEXT("jackal")) || ContainsWholeWord(Lower, TEXT("fox")) ||
+        ContainsWholeWord(Lower, TEXT("cat")) || Lower.Contains(TEXT("tevildo")) ||
+        Lower.Contains(TEXT("displacer beast")) || Lower.Contains(TEXT("tiger")) ||
+        ContainsWholeWord(Lower, TEXT("lion")) || Lower.Contains(TEXT("panther")) ||
+        ContainsWholeWord(Lower, TEXT("bear")) || Lower.Contains(TEXT("werebear")) ||
+        Lower.Contains(TEXT("beorn")) || ContainsWholeWord(Lower, TEXT("rat")) ||
+        Lower.Contains(TEXT("wererat")) || Lower.Contains(TEXT("mouse")) ||
         Lower.Contains(TEXT("rodent")) || ContainsWholeWord(Lower, TEXT("boar")) ||
         ContainsWholeWord(Lower, TEXT("bull")) || Lower.Contains(TEXT("auroch")) ||
+        Lower.Contains(TEXT("catoblepas")) || Lower.Contains(TEXT("mumak")) ||
+        Lower.Contains(TEXT("mûmak")) || Lower.Contains(TEXT("night mare")) ||
         Lower.Contains(TEXT("dragon")) || Lower.Contains(TEXT("drake")) ||
+        (Lower.Contains(TEXT("draco")) && !Lower.Contains(TEXT("quylthulg"))) ||
         Lower.Contains(TEXT("wyrm")) || Lower.Contains(TEXT("wyvern")) ||
+        Lower.Contains(TEXT("smaug")) || Lower.Contains(TEXT("ancalagon")) ||
+        Lower.Contains(TEXT("scatha")) || Lower.Contains(TEXT("kavlax")) ||
+        Lower.Contains(TEXT("glaurung")) || Lower.Contains(TEXT("itangast")) ||
+        Lower.Contains(TEXT("jabberwock")) || Lower.Contains(TEXT("winged horror")) ||
+        Lower.Contains(TEXT("tarrasque")) || Lower.Contains(TEXT("basilisk")) ||
         Lower.Contains(TEXT("hydra")) || Lower.Contains(TEXT("snake")) ||
-        Lower.Contains(TEXT("cobra")) || Lower.Contains(TEXT("viper")) ||
-        Lower.Contains(TEXT("mamba")) || Lower.Contains(TEXT("rattlesnake")) ||
-        Lower.Contains(TEXT("python")) || ContainsWholeWord(Lower, TEXT("adder")) ||
-        ContainsWholeWord(Lower, TEXT("worm")) || ContainsWholeWord(Lower, TEXT("worms")) ||
-        Lower.Contains(TEXT("lizard")) || Lower.Contains(TEXT("salamander")) ||
-        Lower.Contains(TEXT("reptile")) || Lower.Contains(TEXT("frog")) ||
-        Lower.Contains(TEXT("toad")) || Lower.Contains(TEXT("griffin")) ||
-        Lower.Contains(TEXT("griffon")) || Lower.Contains(TEXT("hippogriff")) ||
+        Lower.Contains(TEXT("serpent")) || Lower.Contains(TEXT("nightcrawler")) ||
+        Lower.Contains(TEXT("wereworm")) || Lower.Contains(TEXT("cobra")) ||
+        Lower.Contains(TEXT("viper")) || Lower.Contains(TEXT("mamba")) ||
+        Lower.Contains(TEXT("rattlesnake")) || Lower.Contains(TEXT("python")) ||
+        ContainsWholeWord(Lower, TEXT("adder")) || ContainsWholeWord(Lower, TEXT("worm")) ||
+        ContainsWholeWord(Lower, TEXT("worms")) || Lower.Contains(TEXT("lizard")) ||
+        Lower.Contains(TEXT("salamander")) || Lower.Contains(TEXT("reptile")) ||
+        Lower.Contains(TEXT("frog")) || Lower.Contains(TEXT("toad")) ||
+        Lower.Contains(TEXT("griffin")) || Lower.Contains(TEXT("griffon")) ||
+        Lower.Contains(TEXT("hippogriff")) || Lower.Contains(TEXT("manticore")) ||
+        Lower.Contains(TEXT("chimaera")) || Lower.Contains(TEXT("gorgimaera")) ||
         ContainsWholeWord(Lower, TEXT("bird")) || Lower.Contains(TEXT("eagle")) ||
-        Lower.Contains(TEXT("raven")) || ContainsWholeWord(Lower, TEXT("crow"));
+        Lower.Contains(TEXT("raven")) || Lower.Contains(TEXT("craban")) ||
+        ContainsWholeWord(Lower, TEXT("crow"));
     DeathFallStyle = bFlipBellyUp ? 2 : (bSideRollBeast ? 1 : 0);
     RefreshContactShadowSize();
     RefreshTickState();

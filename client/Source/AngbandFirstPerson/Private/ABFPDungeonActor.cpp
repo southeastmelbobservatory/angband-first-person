@@ -103,6 +103,7 @@ AABFPDungeonActor::AABFPDungeonActor()
     Rubble = MakeLayer(TEXT("RubbleInstances"), false);
     Shops = MakeLayer(TEXT("ShopInstances"), false);
     Traps = MakeLayer(TEXT("TrapInstances"), false);
+    LavaFloors = MakeLayer(TEXT("LavaFloorInstances"), false);
     WallTorches = MakeLayer(TEXT("WallTorchInstances"), false);
     TorchFlames = MakeLayer(TEXT("TorchFlameInstances"), false);
     DarknessShroud = MakeLayer(TEXT("DarknessShroudInstances"), false);
@@ -219,6 +220,7 @@ AABFPDungeonActor::AABFPDungeonActor()
         Rubble->SetStaticMesh(FallbackCubeMesh);
         Shops->SetStaticMesh(FallbackCubeMesh);
         Traps->SetStaticMesh(FallbackCubeMesh);
+        LavaFloors->SetStaticMesh(FallbackCubeMesh);
         WallTorches->SetStaticMesh(FallbackCubeMesh);
         DarknessShroud->SetStaticMesh(FallbackCubeMesh);
         DarknessBridgeFloors->SetStaticMesh(FallbackCubeMesh);
@@ -252,6 +254,7 @@ AABFPDungeonActor::AABFPDungeonActor()
         FallbackRubbleMat = MakeColorMat(FLinearColor(0.26f, 0.22f, 0.17f));
         FallbackShopMat = MakeColorMat(FLinearColor(0.62f, 0.36f, 0.08f));
         FallbackTrapMat = MakeColorMat(FLinearColor(0.62f, 0.12f, 0.08f));
+        FallbackLavaMat = MakeColorMat(FLinearColor(1.0f, 0.24f, 0.04f));
         FallbackTorchMat = MakeColorMat(FLinearColor(0.85f, 0.48f, 0.12f));
         FallbackFlameMat = MakeColorMat(FLinearColor(1.0f, 0.72f, 0.18f));
         DarknessShroudMat = MakeColorMat(FLinearColor(0.002f, 0.0025f, 0.004f));
@@ -274,6 +277,7 @@ AABFPDungeonActor::AABFPDungeonActor()
         Rubble->SetMaterial(0, FallbackRubbleMat);
         Shops->SetMaterial(0, FallbackShopMat);
         Traps->SetMaterial(0, FallbackTrapMat);
+        LavaFloors->SetMaterial(0, FallbackLavaMat);
         WallTorches->SetMaterial(0, FallbackTorchMat);
         TorchFlames->SetMaterial(0, FallbackFlameMat);
         DarknessShroud->SetMaterial(0, DarknessShroudMat);
@@ -2739,7 +2743,14 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
 
         const bool bSkipFloorForSunkenStairs = (Cell.Terrain == EABFPTerrain::StairsDown) &&
             TerrainSet && TerrainSet->StairsDown.IsValid();
-        EmitFloorAndCeiling(Cell, Tile, CellHash, bSkipFloorForSunkenStairs);
+        const bool bIsLavaCell = (Cell.Terrain == EABFPTerrain::Lava);
+        EmitFloorAndCeiling(Cell, Tile, CellHash, bSkipFloorForSunkenStairs || bIsLavaCell);
+        if (bIsLavaCell)
+        {
+            QueueInstance(LavaFloors, FTransform(FRotator::ZeroRotator,
+                Tile - FVector(0.0f, 0.0f, 8.0f),
+                FVector(CellScaleXY, CellScaleXY, 0.14f)));
+        }
 
         if (Cell.Terrain == EABFPTerrain::Door ||
             Cell.Terrain == EABFPTerrain::DoorOpen ||
@@ -3107,6 +3118,7 @@ void AABFPDungeonActor::ApplySnapshot(const FABFPSnapshot& Snapshot)
     CommitLayer(Rubble);
     CommitLayer(Shops);
     CommitLayer(Traps);
+    CommitLayer(LavaFloors);
     CommitLayer(WallTorches);
     CommitLayer(TorchFlames);
     CommitLayer(DarknessShroud);

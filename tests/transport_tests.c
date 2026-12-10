@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -81,6 +82,27 @@ static void test_parse(void)
     assert(!abfp_transport_parse_command("", &command));
     assert(!abfp_transport_parse_command(NULL, &command));
     assert(!abfp_transport_parse_command("WAIT", NULL));
+
+    /* Wizard audit commands MUST be rejected when ABFP_ENABLE_WIZARD_AUDIT is unset or 0. */
+    unsetenv("ABFP_ENABLE_WIZARD_AUDIT");
+    assert(!abfp_transport_parse_command_ex("WIZ_ADVANCE\n", &full_cmd));
+    assert(!abfp_transport_parse_command_ex("WIZ_CURE\n", &full_cmd));
+    assert(!abfp_transport_parse_command_ex("WIZ_JUMP 50\n", &full_cmd));
+    setenv("ABFP_ENABLE_WIZARD_AUDIT", "0", 1);
+    assert(!abfp_transport_parse_command_ex("WIZ_ADVANCE\n", &full_cmd));
+    assert(!abfp_transport_parse_command_ex("WIZ_JUMP 100\n", &full_cmd));
+
+    /* Wizard audit commands parse ONLY when ABFP_ENABLE_WIZARD_AUDIT=1, with range checks. */
+    setenv("ABFP_ENABLE_WIZARD_AUDIT", "1", 1);
+    assert(abfp_transport_parse_command_ex("WIZ_ADVANCE\n", &full_cmd));
+    assert(full_cmd.type == ABFP_COMMAND_WIZ_ADVANCE);
+    assert(abfp_transport_parse_command_ex("WIZ_CURE\r\n", &full_cmd));
+    assert(full_cmd.type == ABFP_COMMAND_WIZ_CURE);
+    assert(abfp_transport_parse_command_ex("WIZ_JUMP 100\n", &full_cmd));
+    assert(full_cmd.type == ABFP_COMMAND_WIZ_JUMP && full_cmd.arg1 == 100);
+    assert(!abfp_transport_parse_command_ex("WIZ_JUMP -1\n", &full_cmd));
+    assert(!abfp_transport_parse_command_ex("WIZ_JUMP 101\n", &full_cmd));
+    unsetenv("ABFP_ENABLE_WIZARD_AUDIT");
 }
 
 static void test_loopback_round_trip(void)
@@ -93,11 +115,11 @@ static void test_loopback_round_trip(void)
     abfp_inventory_item inv_item = {0};
     abfp_shop_state shop = {0};
     abfp_save_entry save_entry = {0};
-    uint8_t map_tiles[6] = {
-        ABFP_TERRAIN_WALL, ABFP_TERRAIN_WALL, ABFP_TERRAIN_WALL,
-        ABFP_TERRAIN_FLOOR, ABFP_TERRAIN_DOOR, ABFP_TERRAIN_STAIRS_DOWN
+    uint8_t map_tiles[8] = {
+        ABFP_TERRAIN_WALL, ABFP_TERRAIN_WALL, ABFP_TERRAIN_WALL, ABFP_TERRAIN_LAVA,
+        ABFP_TERRAIN_FLOOR, ABFP_TERRAIN_DOOR, ABFP_TERRAIN_STAIRS_DOWN, ABFP_TERRAIN_LAVA
     };
-    abfp_level_map level_map = { 10, 5, 3, 2, map_tiles };
+    abfp_level_map level_map = { 10, 5, 4, 2, map_tiles };
     abfp_snapshot snapshot = {0};
     abfp_command_type command = ABFP_COMMAND_WAIT;
     char response[8192];
@@ -188,7 +210,7 @@ static void test_loopback_round_trip(void)
     assert(strstr(response, "\"inventory\":[[0,\"a\",0,") != NULL);
     assert(strstr(response, "\"shop\":{\"is_home\":false,\"no_selling\":false,\"name\":\"General Store\",\"owner\":\"Bilbo\"") != NULL);
     assert(strstr(response, "\"saves\":[[\"Aragorn\",\"Aragorn, L4 Half-Orc Paladin, at DL1\",1,0]]") != NULL);
-    assert(strstr(response, "\"level_map\":[10,5,3,2,\"3cbdf\"]") != NULL);
+    assert(strstr(response, "\"level_map\":[10,5,4,2,\"3cmbdfm\"]") != NULL);
     assert(strstr(response, "\"initial\":true") != NULL);
 
     assert(send(fd, "INVALID\nWAIT\n", 13, 0) == 13);

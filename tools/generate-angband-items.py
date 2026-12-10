@@ -2056,6 +2056,64 @@ def build_slime_mold(out_path: Path, atlases):
     mb.write_glb(out_path, atlases)
 
 
+def build_scythe(out_path: Path, atlases):
+    """War scythe / Scythe of Slicing: long slightly curved dark oak snath (Y-axis),
+    mid-shaft hand-grip peg, iron collar socket, and sweeping crescent forged-steel
+    reaping blade curving broadly in the YZ plane so its silhouette reads unmistakably."""
+    mb = ItemMeshBuilder()
+    # Slightly S-curved dark oak polearm shaft (snath) along Y, curved slightly in Z
+    shaft_pts = [
+        (0.0, -0.58, 0.0),
+        (0.0, -0.25, -0.03),
+        (0.0, 0.12, 0.02),
+        (0.0, 0.48, 0.05),
+        (0.0, 0.64, 0.06),
+    ]
+    mb.add_tube(shaft_pts, [0.028, 0.030, 0.030, 0.032, 0.034], UV_OAK, segs=12)
+    # Brass pommel & mid-shaft grip wrap + side handle peg
+    mb.add_tube([(0.0, -0.63, 0.0), (0.0, -0.55, 0.0)], [0.020, 0.034], UV_GOLD, segs=12)
+    mb.add_tube([(0.0, -0.18, -0.02), (0.0, -0.02, 0.004)], [0.034, 0.034], UV_LEATHER, segs=12)
+    mb.add_tube([(0.0, 0.08, 0.01), (0.04, 0.14, -0.12)], [0.022, 0.016], UV_YEW, segs=10)
+    mb.add_sphere(0.042, 0.145, -0.125, 0.024, 0.024, 0.024, UV_GOLD, rings=6, segs=10)
+    # Forged iron collar socket + dorsal mounting spike
+    mb.add_tube([(0.0, 0.54, 0.052), (0.0, 0.68, 0.062)], [0.042, 0.046], UV_IRON, segs=12)
+    mb.add_tube([(0.0, 0.66, 0.062), (0.0, 0.77, 0.062)], [0.024, 0.004], UV_STEEL, segs=8)
+    # Sweeping crescent reaping blade extending out along +Z and arcing down into a wicked point
+    blade_n = 14
+    blade_verts_spine = []
+    blade_verts_edge = []
+    for i in range(blade_n + 1):
+        t = i / blade_n
+        bz = 0.06 + 0.68 * math.sin(t * math.pi * 0.56)
+        by = 0.65 + 0.08 * math.sin(t * math.pi) - 0.36 * (t ** 2.0)
+        chord = 0.145 * (1.0 - 0.88 * (t ** 1.6))
+        thick = 0.016 * (1.0 - 0.70 * t)
+        ez = bz - 0.03 * t
+        ey = by - chord
+        blade_verts_spine.append((by, bz, thick))
+        blade_verts_edge.append((ey, ez, 0.003))
+    # Build faceted double-sided beveled crescent blade with thick iron spine and gleaming steel edge
+    for i in range(blade_n):
+        sy0, sz0, st0 = blade_verts_spine[i]
+        sy1, sz1, st1 = blade_verts_spine[i + 1]
+        ey0, ez0, et0 = blade_verts_edge[i]
+        ey1, ez1, et1 = blade_verts_edge[i + 1]
+        my0, mz0, mt0 = 0.62 * sy0 + 0.38 * ey0, 0.62 * sz0 + 0.38 * ez0, st0 * 0.78
+        my1, mz1, mt1 = 0.62 * sy1 + 0.38 * ey1, 0.62 * sz1 + 0.38 * ez1, st1 * 0.78
+        for side in (1.0, -1.0):
+            q1 = [(side * st0, sy0, sz0), (side * st1, sy1, sz1), (side * mt1, my1, mz1), (side * mt0, my0, mz0)]
+            if side < 0:
+                q1 = list(reversed(q1))
+            mb.add_quad(q1[0], q1[1], q1[2], q1[3], UV_IRON)
+            q2 = [(side * mt0, my0, mz0), (side * mt1, my1, mz1), (side * et1, ey1, ez1), (side * et0, ey0, ez0)]
+            if side < 0:
+                q2 = list(reversed(q2))
+            mb.add_quad(q2[0], q2[1], q2[2], q2[3], UV_MITHRIL)
+        mb.add_quad((-st0, sy0, sz0), (-st1, sy1, sz1), (st1, sy1, sz1), (st0, sy0, sz0), UV_IRON)
+        mb.add_quad((et0, ey0, ez0), (et1, ey1, ez1), (-et1, ey1, ez1), (-et0, ey0, ez0), UV_MITHRIL)
+    mb.write_glb(out_path, atlases)
+
+
 def build_projectile_arrow(out_path: Path, atlases):
     """Sleek fletched steel-tipped arrow/bolt oriented along +X (UE forward axis)."""
     mb = ItemMeshBuilder()
@@ -2090,6 +2148,7 @@ def generate_all(raw_root: Path) -> int:
     build_phial(items_dir / "abfp_phial.glb", atlases)
     build_mace(items_dir / "abfp_mace.glb", atlases)
     build_spear(items_dir / "abfp_spear.glb", atlases)
+    build_scythe(items_dir / "abfp_scythe.glb", atlases)
     build_pickaxe(items_dir / "abfp_pickaxe.glb", atlases)
     build_bow(items_dir / "abfp_bow.glb", atlases)
     build_sling(items_dir / "abfp_sling.glb", atlases)
@@ -2129,7 +2188,7 @@ def generate_all(raw_root: Path) -> int:
     build_food_ration(items_dir / "abfp_food_ration.glb", atlases)
     build_projectile_arrow(items_dir / "abfp_projectile_arrow.glb", atlases)
     build_projectile_bolt(items_dir / "abfp_projectile_bolt.glb", atlases)
-    return 42
+    return 43
 
 
 if __name__ == "__main__":

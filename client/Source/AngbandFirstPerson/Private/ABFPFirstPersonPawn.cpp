@@ -4386,6 +4386,9 @@ bool AABFPFirstPersonPawn::CheckPreStepRunObstacle(int32 NextX, int32 NextY, FSt
     case EABFPTerrain::Trap:
         OutReason = TEXT("Run stopped before trap!");
         return false;
+    case EABFPTerrain::Lava:
+        OutReason = TEXT("Run stopped before molten lava!");
+        return false;
     case EABFPTerrain::Shop:
         OutReason = TEXT("Run stopped at shop entrance.");
         return false;

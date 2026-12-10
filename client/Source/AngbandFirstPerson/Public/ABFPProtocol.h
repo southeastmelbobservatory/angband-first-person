@@ -102,7 +102,8 @@ enum class EABFPTerrain : uint8
     DoorOpen = 8,
     DoorBroken = 9,
     Trap = 10,
-    Vein = 11
+    Vein = 11,
+    Lava = 12
 };
 
 UENUM(BlueprintType)

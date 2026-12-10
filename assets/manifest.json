@@ -701,7 +701,8 @@
         "akhorahil",
         "ren the unclean",
         "ji indur",
-        "hoarmurath"
+        "hoarmurath",
+        "dwar"
       ]
     },
     {
@@ -767,6 +768,78 @@
       ]
     },
     {
+      "id": "cc0_wyvern",
+      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/wyvern/preview.glb",
+      "dest": "creatures/wyvern.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Wyvern",
+      "rigged": false,
+      "keywords": [
+        "wyvern",
+        "drake",
+        "pseudodragon",
+        "jabberwock",
+        "winged horror"
+      ],
+      "scale": [
+        1.15,
+        1.15,
+        1.15
+      ],
+      "location_offset": [
+        0,
+        0,
+        50
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 255,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "abfp_naga",
+      "source": "procedural",
+      "dest": "creatures/abfp_naga.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Naga",
+      "rigged": false,
+      "keywords": [
+        "naga",
+        "gorgon",
+        "medusa",
+        "lamia"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 192,
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ]
+    },
+    {
       "id": "abfp_spirit",
       "source": "procedural",
       "dest": "creatures/abfp_spirit.glb",
@@ -784,7 +857,8 @@
         "shade",
         "poltergeist",
         "ossë",
-        "herald of ulmo"
+        "herald of ulmo",
+        "dread"
       ],
       "scale": [
         1.0,
@@ -882,6 +956,44 @@
       ]
     },
     {
+      "id": "cc0_vampire_bat",
+      "dest": "creatures/abfp_bat.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Bat",
+      "rigged": false,
+      "keywords": [
+        "bat",
+        "doombat",
+        "bird",
+        "vampire bat"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0,
+        0,
+        120
+      ],
+      "hit_sound": "imp_hurt",
+      "death_sound": "imp_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 90,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "source": "procedural"
+    },
+    {
       "id": "kaykit_skeleton_rogue",
       "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Rogue.glb",
       "dest": "creatures/Skeleton_Rogue.glb",
@@ -912,46 +1024,6 @@
         0.5,
         0.375,
         0.75
-      ]
-    },
-    {
-      "id": "cc0_zombie",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/stylized-zombie/rigged/stylized-zombie-rigged.glb",
-      "dest": "creatures/zombie_rigged.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Zombie",
-      "rigged": true,
-      "keywords": [
-        "zombie",
-        "zombified",
-        "mummy",
-        "corpse",
-        "ghast",
-        "cadaver",
-        "flesh",
-        "carrion",
-        "undead",
-        "rotting",
-        "mummified"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "hit_sound": "brute_hurt",
-      "death_sound": "brute_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 180,
-      "rotation_offset": [
-        0,
-        -90,
-        0
-      ],
-      "tint_uv_rect": [
-        0.0,
-        0.0,
-        1.0,
-        1.0
       ]
     },
     {
@@ -1215,7 +1287,8 @@
       "keywords": [
         "centipede",
         "millipede",
-        "stegocentipede"
+        "stegocentipede",
+        "carrion crawler"
       ],
       "scale": [
         1.0,
@@ -1226,6 +1299,46 @@
       "hit_sound": "imp_hurt",
       "death_sound": "imp_death",
       "license": "CC0-1.0",
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "cc0_crystal_dragon",
+      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/crystal-dragon/preview.glb",
+      "dest": "creatures/crystal_dragon.glb",
+      "unreal_dest": "/Game/Assets/Creatures/CrystalDragon",
+      "rigged": false,
+      "keywords": [
+        "ancient dragon",
+        "great wyrm",
+        "crystal",
+        "ethereal dragon",
+        "power dragon",
+        "smaug",
+        "ancalagon",
+        "glaurung",
+        "scatha",
+        "itangast",
+        "tselageh"
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        1.4
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 280,
       "rotation_offset": [
         0,
         -90,
@@ -1404,39 +1517,6 @@
         0.0,
         0.0,
         1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "abfp_naga",
-      "source": "procedural",
-      "dest": "creatures/abfp_naga.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Naga",
-      "rigged": false,
-      "keywords": [
-        "naga",
-        "gorgon",
-        "medusa",
-        "lamia"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "rotation_offset": [
-        0,
-        -90,
-        0
-      ],
-      "hit_sound": "brute_hurt",
-      "death_sound": "brute_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 192,
-      "tint_uv_rect": [
-        0.0,
-        0.0,
-        0.25,
         1.0
       ]
     },
@@ -1894,43 +1974,6 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "cc0_vampire_bat",
-      "dest": "creatures/abfp_bat.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Bat",
-      "rigged": false,
-      "keywords": [
-        "bat",
-        "doombat",
-        "bird"
-      ],
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "location_offset": [
-        0,
-        0,
-        120
-      ],
-      "hit_sound": "imp_hurt",
-      "death_sound": "imp_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 90,
-      "rotation_offset": [
-        0,
-        -90,
-        0
-      ],
-      "tint_uv_rect": [
-        0.0,
-        0.0,
-        0.25,
-        1.0
-      ],
-      "source": "procedural"
-    },
-    {
       "id": "cc0_baby_dragon",
       "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/baby-dragon/preview.glb",
       "dest": "creatures/baby_dragon.glb",
@@ -1952,84 +1995,6 @@
       "death_sound": "imp_death",
       "license": "CC0-1.0",
       "target_height_cm": 115,
-      "rotation_offset": [
-        0,
-        -90,
-        0
-      ],
-      "tint_uv_rect": [
-        0.0,
-        0.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "cc0_crystal_dragon",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/crystal-dragon/preview.glb",
-      "dest": "creatures/crystal_dragon.glb",
-      "unreal_dest": "/Game/Assets/Creatures/CrystalDragon",
-      "rigged": false,
-      "keywords": [
-        "ancient dragon",
-        "great wyrm",
-        "crystal",
-        "ethereal dragon",
-        "power dragon",
-        "smaug",
-        "ancalagon",
-        "glaurung",
-        "scatha",
-        "itangast",
-        "tselageh"
-      ],
-      "scale": [
-        1.4,
-        1.4,
-        1.4
-      ],
-      "hit_sound": "brute_hurt",
-      "death_sound": "brute_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 280,
-      "rotation_offset": [
-        0,
-        -90,
-        0
-      ],
-      "tint_uv_rect": [
-        0.0,
-        0.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "cc0_wyvern",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/wyvern/preview.glb",
-      "dest": "creatures/wyvern.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Wyvern",
-      "rigged": false,
-      "keywords": [
-        "wyvern",
-        "drake",
-        "pseudodragon",
-        "jabberwock"
-      ],
-      "scale": [
-        1.15,
-        1.15,
-        1.15
-      ],
-      "location_offset": [
-        0,
-        0,
-        50
-      ],
-      "hit_sound": "brute_hurt",
-      "death_sound": "brute_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 255,
       "rotation_offset": [
         0,
         -90,
@@ -2257,6 +2222,42 @@
         0.0625,
         0.0,
         0.09375,
+        1.0
+      ]
+    },
+    {
+      "id": "cc0_werewolf",
+      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/werewolf/rigged/werewolf-rigged.glb",
+      "dest": "creatures/werewolf_rigged.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Werewolf",
+      "rigged": true,
+      "keywords": [
+        "werewolf",
+        "lycanthrope",
+        "gnoll",
+        "warg",
+        "barghest",
+        "wolf-sauron",
+        "werewolf of sauron"
+      ],
+      "scale": [
+        1.1,
+        1.1,
+        1.1
+      ],
+      "hit_sound": "grunt_hurt",
+      "death_sound": "grunt_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 215,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
         1.0
       ]
     },
@@ -2623,7 +2624,9 @@
         "carcharoth",
         "draugluin",
         "fang",
-        "grip"
+        "grip",
+        "huan",
+        "wolfhound"
       ],
       "scale": [
         0.95,
@@ -2804,40 +2807,6 @@
       "death_sound": "brute_death",
       "license": "CC0-1.0",
       "target_height_cm": 92,
-      "rotation_offset": [
-        0,
-        -90,
-        0
-      ],
-      "tint_uv_rect": [
-        0.0,
-        0.0,
-        1.0,
-        1.0
-      ]
-    },
-    {
-      "id": "cc0_werewolf",
-      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/werewolf/rigged/werewolf-rigged.glb",
-      "dest": "creatures/werewolf_rigged.glb",
-      "unreal_dest": "/Game/Assets/Creatures/Werewolf",
-      "rigged": true,
-      "keywords": [
-        "werewolf",
-        "lycanthrope",
-        "gnoll",
-        "warg",
-        "barghest"
-      ],
-      "scale": [
-        1.1,
-        1.1,
-        1.1
-      ],
-      "hit_sound": "grunt_hurt",
-      "death_sound": "grunt_death",
-      "license": "CC0-1.0",
-      "target_height_cm": 215,
       "rotation_offset": [
         0,
         -90,
@@ -3035,7 +3004,6 @@
       "rigged": false,
       "keywords": [
         "mind flayer",
-        "dread",
         "horror",
         "shoggoth",
         "abomination",
@@ -3050,6 +3018,46 @@
       "death_sound": "imp_death",
       "license": "CC0-1.0",
       "target_height_cm": 225,
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "cc0_zombie",
+      "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/stylized-zombie/rigged/stylized-zombie-rigged.glb",
+      "dest": "creatures/zombie_rigged.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Zombie",
+      "rigged": true,
+      "keywords": [
+        "zombie",
+        "zombified",
+        "mummy",
+        "corpse",
+        "ghast",
+        "cadaver",
+        "flesh",
+        "carrion",
+        "undead",
+        "rotting",
+        "mummified"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0",
+      "target_height_cm": 180,
       "rotation_offset": [
         0,
         -90,
@@ -4358,6 +4366,37 @@
       "rotation_offset": [
         -86,
         28,
+        0
+      ],
+      "float_and_spin": false,
+      "emit_light": false,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "abfp_scythe",
+      "source": "procedural",
+      "dest": "items/abfp_scythe.glb",
+      "unreal_dest": "/Game/Assets/Items",
+      "entry_name": "Scythe",
+      "category_ids": [
+        8
+      ],
+      "keywords": [
+        "scythe"
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ],
+      "location_offset": [
+        0,
+        0,
+        5
+      ],
+      "rotation_offset": [
+        -86,
+        22,
         0
       ],
       "float_and_spin": false,

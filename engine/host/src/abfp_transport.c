@@ -123,7 +123,9 @@ bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
         {"SAVE", ABFP_COMMAND_SAVE_GAME},
         {"BIRTH_ROLL", ABFP_COMMAND_BIRTH_ROLL},
         {"BIRTH_RESET", ABFP_COMMAND_BIRTH_RESET_STATS},
-        {"BIRTH_ACCEPT", ABFP_COMMAND_BIRTH_ACCEPT}
+        {"BIRTH_ACCEPT", ABFP_COMMAND_BIRTH_ACCEPT},
+        {"WIZ_ADVANCE", ABFP_COMMAND_WIZ_ADVANCE},
+        {"WIZ_CURE", ABFP_COMMAND_WIZ_CURE}
     };
     static const struct { const char *prefix; abfp_command_type command; bool allow_neg_first; } param_names[] = {
         {"USE ", ABFP_COMMAND_USE_ITEM, false},
@@ -146,7 +148,8 @@ bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
         {"BIRTH_SELL ", ABFP_COMMAND_BIRTH_SELL_STAT, false},
         {"BIRTH_RESET ", ABFP_COMMAND_BIRTH_RESET_STATS, false},
         {"BIRTH_NO_SELLING ", ABFP_COMMAND_BIRTH_NO_SELLING, false},
-        {"INSPECT ", ABFP_COMMAND_INSPECT_MONSTER, false}
+        {"INSPECT ", ABFP_COMMAND_INSPECT_MONSTER, false},
+        {"WIZ_JUMP ", ABFP_COMMAND_WIZ_JUMP, false}
     };
     static const struct { const char *prefix; abfp_command_type command; } text_names[] = {
         {"BIRTH_NAME ", ABFP_COMMAND_BIRTH_NAME},
@@ -161,6 +164,11 @@ bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
     for (i = 0; i < sizeof(simple_names) / sizeof(simple_names[0]); ++i) {
         if (strlen(simple_names[i].name) == length &&
             memcmp(line, simple_names[i].name, length) == 0) {
+            if (simple_names[i].command == ABFP_COMMAND_WIZ_ADVANCE ||
+                simple_names[i].command == ABFP_COMMAND_WIZ_CURE) {
+                const char *aud = getenv("ABFP_ENABLE_WIZARD_AUDIT");
+                if (!aud || strcmp(aud, "1") != 0) return false;
+            }
             memset(out, 0, sizeof(*out));
             out->type = simple_names[i].command;
             out->arg1 = (simple_names[i].command == ABFP_COMMAND_BIRTH_RESET_STATS) ? 1 : 0;
@@ -211,6 +219,11 @@ bool abfp_transport_parse_command_ex(const char *line, abfp_command *out)
             }
             while (*p == ' ') ++p;
             if (nvals < 1 || *p != '\0') return false;
+            if (param_names[i].command == ABFP_COMMAND_WIZ_JUMP) {
+                const char *aud = getenv("ABFP_ENABLE_WIZARD_AUDIT");
+                if (!aud || strcmp(aud, "1") != 0) return false;
+                if (vals[0] < 0 || vals[0] > 100) return false;
+            }
             memset(out, 0, sizeof(*out));
             out->type = param_names[i].command;
             out->arg1 = (int32_t)vals[0];
@@ -759,7 +772,7 @@ bool abfp_transport_publish_state(const abfp_snapshot *snapshot,
                 lm->min_x, lm->min_y, lm->width, lm->height)) goto done;
         while (pos < total) {
             uint8_t val = lm->tiles[pos];
-            char code = (val <= (uint8_t)ABFP_TERRAIN_VEIN) ? (char)('a' + val) : 'c';
+            char code = (val <= (uint8_t)ABFP_TERRAIN_LAVA) ? (char)('a' + val) : 'c';
             size_t run = 1;
             while (pos + run < total && lm->tiles[pos + run] == val) ++run;
             if (run >= 3) {

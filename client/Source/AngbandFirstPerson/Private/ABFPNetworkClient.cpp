@@ -360,7 +360,7 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
         Cell.X = ReadInt(Row[0]);
         Cell.Y = ReadInt(Row[1]);
         const int32 TerrainValue = ReadInt(Row[2]);
-        Cell.Terrain = (TerrainValue >= 0 && TerrainValue <= static_cast<int32>(EABFPTerrain::Vein))
+        Cell.Terrain = (TerrainValue >= 0 && TerrainValue <= static_cast<int32>(EABFPTerrain::Lava))
             ? static_cast<EABFPTerrain>(TerrainValue)
             : EABFPTerrain::Wall;
         Cell.bVisible = ReadInt(Row[3]) != 0;
@@ -618,7 +618,7 @@ bool FABFPNetworkClient::ParseStateLine(const FString& Line,
                     const int32 Count = (RunCount > 0) ? RunCount : 1;
                     RunCount = 0;
                     const int32 TerrainVal = static_cast<int32>(Ch - TEXT('a'));
-                    const uint8 ClampedTerrain = (TerrainVal >= 0 && TerrainVal <= static_cast<int32>(EABFPTerrain::Vein))
+                    const uint8 ClampedTerrain = (TerrainVal >= 0 && TerrainVal <= static_cast<int32>(EABFPTerrain::Lava))
                         ? static_cast<uint8>(TerrainVal)
                         : static_cast<uint8>(EABFPTerrain::Wall);
                     const int32 Remaining = ExpectedCount - Decoded.Num();

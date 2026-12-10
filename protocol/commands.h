@@ -54,7 +54,10 @@ typedef enum abfp_command_type {
     ABFP_COMMAND_SAVE_GAME,
     ABFP_COMMAND_LOAD_GAME,
     ABFP_COMMAND_DELETE_SAVE,
-    ABFP_COMMAND_INSPECT_MONSTER
+    ABFP_COMMAND_INSPECT_MONSTER,
+    ABFP_COMMAND_WIZ_ADVANCE,
+    ABFP_COMMAND_WIZ_CURE,
+    ABFP_COMMAND_WIZ_JUMP
 } abfp_command_type;
 
 typedef struct abfp_command {

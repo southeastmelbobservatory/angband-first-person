@@ -24,6 +24,7 @@
 #include "project.h"
 #include "store.h"
 #include "target.h"
+#include <stdlib.h>
 #include <string.h>
 
 #define ABFP_SNAPSHOT_RADIUS 10
@@ -675,6 +676,60 @@ bool abfp_upstream_queue_command_ex(const abfp_command *cmd)
         return true;
     }
 
+    if (command == ABFP_COMMAND_WIZ_ADVANCE ||
+        command == ABFP_COMMAND_WIZ_CURE ||
+        command == ABFP_COMMAND_WIZ_JUMP) {
+        const char *aud = getenv("ABFP_ENABLE_WIZARD_AUDIT");
+        if (!aud || strcmp(aud, "1") != 0) {
+            return abfp_queue_noop_with_msg("Wizard audit commands are disabled.", command);
+        }
+        player->wizard = true;
+        if (command == ABFP_COMMAND_WIZ_ADVANCE) {
+            if (cmdq_push(CMD_WIZ_ADVANCE) != 0) return false;
+            player_set_timed(player, TMD_INVULN, 400, false, false);
+            player_set_timed(player, TMD_FAST, 400, false, false);
+            player_set_timed(player, TMD_SINVIS, 400, false, false);
+            player_set_timed(player, TMD_TELEPATHY, 400, false, false);
+            player_set_timed(player, TMD_FREE_ACT, 400, false, false);
+            player_set_timed(player, TMD_OPP_CONF, 400, false, false);
+            player_set_timed(player, TMD_OPP_FIRE, 400, false, false);
+            player_set_timed(player, TMD_OPP_COLD, 400, false, false);
+            player_set_timed(player, TMD_OPP_ACID, 400, false, false);
+            player_set_timed(player, TMD_OPP_ELEC, 400, false, false);
+            player_set_timed(player, TMD_OPP_POIS, 400, false, false);
+            player_set_timed(player, TMD_SHIELD, 400, false, false);
+            player_set_timed(player, TMD_HERO, 400, false, false);
+            player_set_timed(player, TMD_TRAPSAFE, 400, false, false);
+        } else if (command == ABFP_COMMAND_WIZ_CURE) {
+            if (cmdq_push(CMD_WIZ_CURE_ALL) != 0) return false;
+            player_set_timed(player, TMD_INVULN, 400, false, false);
+            player_set_timed(player, TMD_FAST, 400, false, false);
+            player_set_timed(player, TMD_SINVIS, 400, false, false);
+            player_set_timed(player, TMD_TELEPATHY, 400, false, false);
+            player_set_timed(player, TMD_FREE_ACT, 400, false, false);
+            player_set_timed(player, TMD_OPP_CONF, 400, false, false);
+            player_set_timed(player, TMD_OPP_FIRE, 400, false, false);
+            player_set_timed(player, TMD_OPP_COLD, 400, false, false);
+            player_set_timed(player, TMD_OPP_ACID, 400, false, false);
+            player_set_timed(player, TMD_OPP_ELEC, 400, false, false);
+            player_set_timed(player, TMD_OPP_POIS, 400, false, false);
+            player_set_timed(player, TMD_SHIELD, 400, false, false);
+            player_set_timed(player, TMD_HERO, 400, false, false);
+            player_set_timed(player, TMD_TRAPSAFE, 400, false, false);
+        } else {
+            int target_level = cmd->arg1;
+            int max_d = (z_info && z_info->max_depth > 1) ? (z_info->max_depth - 1) : 100;
+            if (target_level < 0) target_level = 0;
+            if (target_level > max_d) target_level = max_d;
+            if (cmdq_push(CMD_WIZ_JUMP_LEVEL) != 0) return false;
+            cmd_set_arg_number(cmdq_peek(), "level", target_level);
+            cmd_set_arg_choice(cmdq_peek(), "choice", 0);
+        }
+        pending_command = true;
+        pending_command_type = command;
+        return true;
+    }
+
     return false;
 }
 
@@ -695,6 +750,7 @@ static abfp_terrain_type abfp_terrain_at(struct loc grid)
         if (player && loc_eq(grid, player->grid)) {
             if (square_isupstairs(cave, grid)) return ABFP_TERRAIN_STAIRS_UP;
             if (square_isdownstairs(cave, grid)) return ABFP_TERRAIN_STAIRS_DOWN;
+            if (square_isfiery(cave, grid)) return ABFP_TERRAIN_LAVA;
             return ABFP_TERRAIN_FLOOR;
         }
         return ABFP_TERRAIN_UNKNOWN;
@@ -714,7 +770,8 @@ static abfp_terrain_type abfp_terrain_at(struct loc grid)
         return ABFP_TERRAIN_RUBBLE;
     if (square_isshop(cave, grid)) return ABFP_TERRAIN_SHOP;
     if (square_isvisibletrap(cave, grid)) return ABFP_TERRAIN_TRAP;
-    if (square_isfloor(cave, grid) || square_isrubble(cave, grid))
+    if (square_isfiery(cave, grid)) return ABFP_TERRAIN_LAVA;
+    if (square_isfloor(cave, grid) || square_isrubble(cave, grid) || square_ispassable(cave, grid))
         return ABFP_TERRAIN_FLOOR;
     if (square_ismineral(cave, grid)) return ABFP_TERRAIN_VEIN;
     if (square_isrock(cave, grid)) return ABFP_TERRAIN_WALL;
