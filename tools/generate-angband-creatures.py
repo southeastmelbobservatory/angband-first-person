@@ -820,33 +820,69 @@ def gen_mushroom_patch(out_path: Path):
 
 
 def gen_fungal_mold(out_path: Path):
+    """Layered creeping subterranean fungal colony: branching mycelium roots,
+    terraced shelf-fungus caps, mossy domes, and glistening golden spore pods."""
     tex = make_pbr_atlas_pngs([
-        ((0.34, 0.42, 0.16), (0.58, 0.64, 0.22), "mottle",  0.86, 0.0, 3.2),  # 0: Fuzzy olive-ochre cushions
-        ((0.20, 0.23, 0.14), (0.12, 0.14, 0.08), "mottle",  0.92, 0.0, 2.8),  # 1: Dark mycelial mat
-        ((0.82, 0.72, 0.22), (0.98, 0.88, 0.40), "bubbles", 0.28, 0.0, 2.6),  # 2: Glistening spore pustules
+        ((0.38, 0.48, 0.20), (0.64, 0.72, 0.28), "mottle",  0.80, 0.0, 3.4),  # 0: Layered olive-ochre fungal caps
+        ((0.22, 0.24, 0.14), (0.12, 0.14, 0.08), "bark",    0.90, 0.0, 3.0),  # 1: Creeping dark mycelial root mat
+        ((0.90, 0.78, 0.24), (1.00, 0.92, 0.48), "bubbles", 0.22, 0.0, 2.8),  # 2: Glossy amber spore pustules
     ])
     mb = MeshBuilder(3)
     rng = random.Random(42)
-    mb.add_ellipsoid((0.0, 0.06, 0.0), (0.96, 0.11, 0.94), band=1, seg_u=24, seg_v=10)
-    for k in range(16):
+
+    def mat_deform(x, y, z, fu, fv):
+        rad = math.hypot(x, z)
+        wavy = 1.0 + 0.16 * math.sin(fu * math.pi * 14.0) + 0.08 * math.cos(fu * math.pi * 6.0)
+        return (x * wavy, max(0.0, y), z * wavy)
+
+    mb.add_ellipsoid((0.0, 0.05, 0.0), (0.98, 0.11, 0.96), band=1, seg_u=28, seg_v=10, deform_fn=mat_deform)
+    # Branching creeping mycelial root tendrils radiating along the floor
+    for t_i in range(9):
+        ang = t_i * (2.0 * math.pi / 9.0) + 0.22
+        pts, rads = [], []
+        for s in range(6):
+            ft = s / 5.0
+            a = ang + 0.26 * math.sin(ft * 4.5 + t_i)
+            r = 0.25 + ft * 0.88
+            pts.append((math.cos(a) * r, 0.045 * (1.0 - ft * 0.5), math.sin(a) * r))
+            rads.append(0.055 * (1.0 - ft * 0.68))
+        mb.add_tube(pts, rads, band=1, radial_seg=7)
+
+    # Terraced organic fungal domes & overlapping shelf-caps
+    for k in range(18):
         ang = k * 2.39996
-        dist = 0.08 + 0.58 * math.sqrt((k + 0.5) / 16.0)
-        rx = 0.19 + rng.uniform(0.0, 0.16)
-        ry = 0.18 + (0.28 if k < 4 else rng.uniform(0.0, 0.18))
-        rz = 0.19 + rng.uniform(0.0, 0.16)
+        dist = 0.06 + 0.62 * math.sqrt((k + 0.5) / 18.0)
+        rx = 0.18 + rng.uniform(0.02, 0.16)
+        ry = 0.16 + (0.34 if k < 4 else rng.uniform(0.04, 0.20))
+        rz = 0.18 + rng.uniform(0.02, 0.16)
         px = math.cos(ang) * dist
         pz = math.sin(ang) * dist
-        mb.add_ellipsoid((px, ry * 0.65, pz), (rx, ry, rz), band=0, seg_u=16, seg_v=12)
+
+        def cap_deform(x, y, z, fu, fv):
+            flute = 1.0 + 0.10 * math.sin(fu * math.pi * 10.0)
+            if y < 0.0:
+                y *= 0.45
+            return (x * flute, y, z * flute)
+
+        mb.add_ellipsoid((px, ry * 0.68, pz), (rx, ry, rz), band=0, seg_u=18, seg_v=12, deform_fn=cap_deform)
+        if k < 8:
+            # Raised terraced fungal shelf rim
+            mb.add_ellipsoid((px * 1.12, ry * 0.92, pz * 1.12), (rx * 1.18, ry * 0.24, rz * 1.18),
+                             band=0, seg_u=16, seg_v=8, rot_xyz=(rng.uniform(-0.18, 0.18), 0.0, rng.uniform(-0.18, 0.18)))
         if k % 2 == 0:
-            mb.add_ellipsoid((px, ry * 1.24, pz), (rx * 0.42, ry * 0.42, rz * 0.42), band=2, seg_u=12, seg_v=10)
-    mb.export_glb(out_path, tex)
+            mb.add_tube(
+                [(px, ry * 0.95, pz), (px * 1.04, ry * 1.38, pz * 1.04)],
+                [rx * 0.24, rx * 0.14], band=1, radial_seg=7,
+            )
+            mb.add_ellipsoid((px * 1.04, ry * 1.44, pz * 1.04), (rx * 0.36, ry * 0.34, rz * 0.36), band=2, seg_u=12, seg_v=10)
+    mb.export_glb(out_path, tex, normal_scale=1.2)
 
 
 def gen_giant_ant(out_path: Path):
     tex = make_pbr_atlas_pngs([
-        ((0.26, 0.07, 0.03), (0.48, 0.16, 0.06), "chitin", 0.24, 0.14, 2.8),  # 0: Glossy armored chitin carapace
-        ((0.14, 0.04, 0.02), (0.28, 0.10, 0.04), "rings",  0.34, 0.08, 2.2),  # 1: Jointed legs & mandibles
-        ((0.92, 0.22, 0.06), (0.28, 0.04, 0.02), "spots",  0.08, 0.10, 2.0),  # 2: Glossy compound eyes
+        ((0.40, 0.16, 0.09), (0.64, 0.28, 0.15), "chitin", 0.20, 0.20, 3.0),  # 0: Glossy armored chitin carapace (readable on dark stone)
+        ((0.24, 0.10, 0.06), (0.42, 0.18, 0.10), "rings",  0.30, 0.14, 2.4),  # 1: Jointed legs & mandibles
+        ((0.98, 0.34, 0.08), (0.42, 0.08, 0.02), "spots",  0.06, 0.12, 2.0),  # 2: Glossy bright compound eyes
     ])
     mb = MeshBuilder(3)
     mb.add_ellipsoid((0.0, 0.46, -0.68), (0.35, 0.31, 0.50), band=0, seg_u=24, seg_v=18, rot_xyz=(-0.18, 0.0, 0.0))
@@ -854,10 +890,10 @@ def gen_giant_ant(out_path: Path):
     mb.add_ellipsoid((0.0, 0.48,  0.12), (0.23, 0.22, 0.31), band=0, seg_u=22, seg_v=16)
     mb.add_ellipsoid((0.0, 0.56,  0.54), (0.25, 0.22, 0.25), band=0, seg_u=22, seg_v=16, rot_xyz=(0.22, 0.0, 0.0))
     for side in (-1.0, 1.0):
-        mb.add_ellipsoid((side * 0.20, 0.62, 0.62), (0.070, 0.068, 0.080), band=2, seg_u=14, seg_v=10)
+        mb.add_ellipsoid((side * 0.20, 0.62, 0.62), (0.074, 0.072, 0.084), band=2, seg_u=14, seg_v=10)
         mb.add_tube(
-            [(side * 0.10, 0.48, 0.72), (side * 0.18, 0.44, 0.89), (side * 0.06, 0.41, 1.02)],
-            [0.052, 0.038, 0.014], band=1, radial_seg=8,
+            [(side * 0.10, 0.48, 0.72), (side * 0.18, 0.44, 0.89), (side * 0.06, 0.41, 1.04)],
+            [0.054, 0.040, 0.014], band=1, radial_seg=8,
         )
         mb.add_tube(
             [(side * 0.09, 0.64, 0.72), (side * 0.26, 0.86, 0.95), (side * 0.42, 0.74, 1.20)],
@@ -874,14 +910,14 @@ def gen_giant_ant(out_path: Path):
                 (side * x_foot, 0.0, z_foot),
                 0.048, band=1, radial_seg=8,
             )
-    mb.export_glb(out_path, tex)
+    mb.export_glb(out_path, tex, normal_scale=1.15)
 
 
 def gen_giant_centipede(out_path: Path):
     tex = make_pbr_atlas_pngs([
-        ((0.48, 0.32, 0.12), (0.16, 0.10, 0.05), "chitin", 0.22, 0.18, 3.0),  # 0: Banded armored carapace
-        ((0.28, 0.15, 0.06), (0.12, 0.06, 0.03), "rings",  0.34, 0.10, 2.2),  # 1: Legs & mandibles
-        ((0.92, 0.18, 0.06), (0.30, 0.04, 0.02), "spots",  0.08, 0.05, 1.8),  # 2: Gleaming eyes
+        ((0.56, 0.40, 0.18), (0.24, 0.16, 0.09), "chitin", 0.20, 0.22, 3.0),  # 0: Banded metallic-sheen carapace
+        ((0.36, 0.20, 0.09), (0.16, 0.09, 0.05), "rings",  0.30, 0.14, 2.2),  # 1: Legs & mandibles
+        ((0.98, 0.26, 0.08), (0.36, 0.06, 0.02), "spots",  0.06, 0.08, 1.8),  # 2: Gleaming eyes
     ])
     mb = MeshBuilder(3)
     n_seg = 12
@@ -916,81 +952,168 @@ def gen_giant_centipede(out_path: Path):
             [(hx + side * 0.08, hy + 0.06, hz + 0.16), (hx + side * 0.28, hy + 0.23, hz + 0.47), (hx + side * 0.47, hy + 0.18, hz + 0.74)],
             [0.022, 0.015, 0.008], band=1, radial_seg=7,
         )
-    mb.export_glb(out_path, tex)
+    mb.export_glb(out_path, tex, normal_scale=1.15)
 
 
 def gen_worm_mass(out_path: Path):
+    """Writhing nest of segmented dungeon worms with ringed bodies, wet mucus sheen,
+    organic burrow mound, and front-rearing fanged circular maws."""
     tex = make_pbr_atlas_pngs([
-        ((0.76, 0.60, 0.52), (0.48, 0.32, 0.28), "rings",  0.34, 0.0, 3.0),  # 0: Slimy pale ringed worm
-        ((0.62, 0.54, 0.38), (0.36, 0.30, 0.20), "rings",  0.38, 0.0, 3.0),  # 1: Earth-ochre ringed worm
-        ((0.26, 0.20, 0.16), (0.14, 0.10, 0.08), "mottle", 0.76, 0.0, 2.8),  # 2: Damp organic heap
+        ((0.82, 0.62, 0.54), (0.50, 0.30, 0.26), "rings",  0.22, 0.04, 3.4),  # 0: Wet pale-pink ringed worms
+        ((0.68, 0.48, 0.38), (0.38, 0.24, 0.18), "rings",  0.26, 0.04, 3.4),  # 1: Darker russet ringed worms
+        ((0.28, 0.22, 0.17), (0.14, 0.10, 0.08), "mottle", 0.68, 0.0,  3.0),  # 2: Damp organic burrow mound
+        ((0.92, 0.86, 0.74), (0.28, 0.06, 0.05), "bone",   0.24, 0.05, 2.2),  # 3: Pale fang-ringed maws
     ])
-    mb = MeshBuilder(3)
-    mb.add_ellipsoid((0.0, 0.16, 0.0), (0.70, 0.21, 0.68), band=2, seg_u=22, seg_v=12)
-    for k in range(10):
-        ang = (k / 10.0) * 2.0 * math.pi
+    mb = MeshBuilder(4)
+
+    def mound_deform(x, y, z, fu, fv):
+        lumpy = 1.0 + 0.14 * math.sin(fu * math.pi * 10.0) * math.cos(fv * math.pi * 4.0)
+        return (x * lumpy, max(0.0, y), z * lumpy)
+
+    mb.add_ellipsoid((0.0, 0.18, 0.0), (0.76, 0.24, 0.74), band=2, seg_u=24, seg_v=14, deform_fn=mound_deform)
+    # 14 coiled segmented worms: 9 low weaving base coils + 5 tall front-rearing striking heads
+    for k in range(14):
+        is_rearing = k < 5
+        ang = (k / 5.0) * 1.9 * math.pi - 0.55 if is_rearing else ((k - 5) / 9.0) * 2.0 * math.pi + 0.25
         pts = []
         rads = []
-        for s in range(13):
-            t = s / 12.0
-            r = 0.58 * (1.0 - t * 0.55) + 0.14 * math.sin(t * 5.2 + k)
-            a = ang + t * 2.4 + math.sin(t * 4.0 + k * 1.3) * 0.35
-            px = math.cos(a) * r
-            pz = math.sin(a) * r
-            py = 0.08 + math.sin(t * math.pi) * (0.50 + (k % 3) * 0.14) + t * 0.22
+        n_steps = 15
+        for s in range(n_steps):
+            t = s / float(n_steps - 1)
+            if is_rearing:
+                r = 0.48 * (1.0 - t * 0.55) + 0.10 * math.sin(t * 5.0 + k)
+                a = ang + 0.65 * math.sin(t * 3.8 + k * 1.4)
+                px = math.sin(a) * r * 0.9
+                pz = math.cos(a) * r * 0.85 + t * 0.24
+                py = 0.10 + t * (0.78 + (k % 3) * 0.14) + 0.08 * math.sin(t * math.pi * 2.0)
+                base_r = 0.082 * (1.0 - t * 0.36)
+            else:
+                r = 0.68 * (1.0 - t * 0.45) + 0.12 * math.sin(t * 6.0 + k)
+                a = ang + t * 2.6 + math.sin(t * 4.2 + k) * 0.30
+                px = math.cos(a) * r
+                pz = math.sin(a) * r
+                py = 0.07 + math.sin(t * math.pi) * (0.34 + (k % 3) * 0.10) + t * 0.12
+                base_r = 0.068 * (1.0 - t * 0.42)
+            seg_bulge = 1.0 + 0.18 * math.sin(t * math.pi * 16.0)
             pts.append((px, py, pz))
-            seg_bulge = 1.0 + 0.15 * math.sin(t * math.pi * 12.0)
-            rads.append((0.076 - t * 0.032) * seg_bulge)
+            rads.append(base_r * seg_bulge)
         mb.add_tube(pts, rads, band=(k % 2), radial_seg=10)
-    mb.export_glb(out_path, tex)
+        if is_rearing:
+            # Open maw collar & ring of pale tooth spikes at worm tip
+            tip = pts[-1]
+            prev = pts[-2]
+            fwd = v_norm(v_sub(tip, prev))
+            up_ref = (0.0, 1.0, 0.0) if abs(fwd[1]) < 0.85 else (1.0, 0.0, 0.0)
+            rgt = v_norm(v_cross(fwd, up_ref))
+            upv = v_cross(rgt, fwd)
+            mb.add_ellipsoid(tip, (0.068, 0.068, 0.068), band=3, seg_u=12, seg_v=8)
+            for ti in range(5):
+                ta = ti * (2.0 * math.pi / 5.0)
+                dir_v = v_add(v_scale(rgt, math.cos(ta)), v_scale(upv, math.sin(ta)))
+                t_base = v_add(tip, v_scale(dir_v, 0.044))
+                t_end = v_add(v_add(tip, v_scale(fwd, 0.085)), v_scale(dir_v, 0.020))
+                mb.add_tube([t_base, t_end], [0.015, 0.003], band=3, radial_seg=5)
+    mb.export_glb(out_path, tex, normal_scale=1.2)
 
 
 def gen_louse_beetle(out_path: Path):
+    """Armored subterranean beetle / giant louse: overlapping sculpted chitin carapace,
+    split wing-case elytra seam, serrated pincer mandibles, compound eyes & jointed legs."""
     tex = make_pbr_atlas_pngs([
-        ((0.58, 0.52, 0.40), (0.28, 0.24, 0.18), "chitin", 0.26, 0.16, 3.0),  # 0: Ribbed armored shell
-        ((0.22, 0.18, 0.14), (0.10, 0.08, 0.06), "rings",  0.38, 0.08, 2.2),  # 1: Legs, head & horns
+        ((0.64, 0.56, 0.42), (0.34, 0.28, 0.20), "chitin", 0.20, 0.24, 3.2),  # 0: Armored carapace & elytra
+        ((0.28, 0.22, 0.16), (0.14, 0.10, 0.07), "rings",  0.32, 0.14, 2.4),  # 1: Jointed legs, pronotum & mandibles
+        ((0.98, 0.62, 0.10), (0.34, 0.12, 0.02), "eye",    0.06, 0.08, 1.8),  # 2: Amber compound eyes
     ])
-    mb = MeshBuilder(2)
-    def shell_deform(x, y, z, fu, fv):
+    mb = MeshBuilder(3)
+
+    def elytra_deform(x, y, z, fu, fv):
         if y < 0.0:
-            y *= 0.25
-        # Subtle dorsal elytra seam ridge down center
-        seam = 1.0 - 0.06 * math.exp(-((x / 0.04) ** 2))
-        return (x, y * seam, z)
-    mb.add_ellipsoid((0.0, 0.25, -0.08), (0.44, 0.31, 0.56), band=0, seg_u=26, seg_v=18, deform_fn=shell_deform)
-    mb.add_ellipsoid((0.0, 0.23,  0.48), (0.22, 0.17, 0.22), band=1, seg_u=18, seg_v=12)
+            y *= 0.22
+        # Crisp dorsal wing-case cleft down spine + subtle transverse carapace ribs
+        seam = 1.0 - 0.14 * math.exp(-((x / 0.032) ** 2))
+        ribs = 1.0 + 0.045 * math.sin(z * 26.0)
+        return (x * ribs, y * seam * ribs, z)
+
+    # Rear armored abdomen / elytra shell
+    mb.add_ellipsoid((0.0, 0.28, -0.18), (0.46, 0.30, 0.54), band=0, seg_u=28, seg_v=20, deform_fn=elytra_deform)
+    # Overlapping thoracic shield (pronotum) with raised dorsal horn crest
+    mb.add_ellipsoid((0.0, 0.29,  0.28), (0.38, 0.24, 0.24), band=0, seg_u=22, seg_v=14, rot_xyz=(0.14, 0.0, 0.0))
+    mb.add_tube([(0.0, 0.42, 0.36), (0.0, 0.52, 0.54), (0.0, 0.58, 0.64)], [0.056, 0.036, 0.012], band=1, radial_seg=8)
+    # Armored head capsule
+    mb.add_ellipsoid((0.0, 0.24,  0.54), (0.24, 0.17, 0.20), band=1, seg_u=20, seg_v=14)
     for side in (-1.0, 1.0):
-        # Forward horned mandibles
+        # Gleaming lateral compound eyes
+        mb.add_ellipsoid((side * 0.20, 0.29, 0.59), (0.064, 0.060, 0.072), band=2, seg_u=14, seg_v=10, eye_front_uv=True)
+        # Heavy curved serrated pincer mandibles
         mb.add_tube(
-            [(side * 0.09, 0.22, 0.62), (side * 0.18, 0.25, 0.78), (side * 0.08, 0.26, 0.90)],
-            [0.034, 0.024, 0.010], band=1, radial_seg=7,
+            [(side * 0.11, 0.20, 0.66), (side * 0.23, 0.22, 0.84), (side * 0.12, 0.24, 0.98)],
+            [0.044, 0.030, 0.010], band=1, radial_seg=8,
         )
-        for zr, zf, xm, xf in ((0.26, 0.44, 0.50, 0.66), (0.0, 0.02, 0.58, 0.74), (-0.28, -0.46, 0.52, 0.68)):
-            mb.add_jointed_leg((side * 0.26, 0.20, zr), (side * xm, 0.27, (zr + zf) * 0.5), (side * xf, 0.0, zf), 0.040, band=1, radial_seg=8)
-    mb.export_glb(out_path, tex)
+        # Swept segmented antennae
+        mb.add_tube(
+            [(side * 0.12, 0.30, 0.68), (side * 0.30, 0.44, 0.86), (side * 0.48, 0.36, 1.04)],
+            [0.020, 0.014, 0.007], band=1, radial_seg=6,
+        )
+        # 6 muscular jointed beetle legs with tarsi claws
+        for zr, zf, xm, xf in ((0.30, 0.50, 0.54, 0.74), (0.02, 0.04, 0.62, 0.84), (-0.28, -0.52, 0.56, 0.78)):
+            mb.add_jointed_leg((side * 0.28, 0.20, zr), (side * xm, 0.30, (zr + zf) * 0.5), (side * xf, 0.0, zf), 0.044, band=1, radial_seg=8)
+    mb.export_glb(out_path, tex, normal_scale=1.2)
 
 
 def gen_dungeon_slime(out_path: Path):
+    """High-detail glistening dungeon ooze / jelly / icky thing: undulating translucent-look
+    body dome, sweeping liquid pseudopod tendrils, shimmering blisters, and absorbed bone core."""
     tex = make_pbr_atlas_pngs([
-        ((0.10, 0.56, 0.30), (0.48, 0.96, 0.64), "bubbles", 0.07, 0.04, 3.0),  # 0: Wet glossy emerald slime
-        ((0.05, 0.24, 0.14), (0.16, 0.46, 0.26), "mottle",  0.14, 0.0,  2.2),  # 1: Dense dark nucleus
+        ((0.14, 0.62, 0.36), (0.56, 0.98, 0.70), "bubbles", 0.06, 0.06, 3.2),  # 0: Glossy wet translucent-feel gel
+        ((0.06, 0.26, 0.16), (0.18, 0.50, 0.30), "mottle",  0.14, 0.02, 2.4),  # 1: Dense dark inner nucleus & drips
+        ((0.88, 0.84, 0.72), (0.56, 0.50, 0.42), "bone",    0.42, 0.04, 2.2),  # 2: Half-digested skull/bones inside
     ])
-    mb = MeshBuilder(2)
-    def slime_deform(x, y, z, fu, fv):
-        if y < -0.35:
-            y = -0.35 + (y + 0.35) * 0.12
-        skirt = max(0.0, (-y) / 0.55)
-        lobe = 1.0 + 0.19 * skirt * math.sin(fu * math.pi * 10.0) + 0.08 * math.cos(fu * math.pi * 6.0 + fv * 5.0)
-        return (x * lobe, y, z * lobe)
+    mb = MeshBuilder(3)
+    rng = random.Random(77)
 
-    mb.add_ellipsoid((0.0, 0.42, 0.0), (0.58, 0.52, 0.58), band=0, seg_u=32, seg_v=24, deform_fn=slime_deform)
-    for k in range(6):
-        ang = k * (2.0 * math.pi / 6.0) + 0.2
-        mb.add_ellipsoid(
-            (math.cos(ang) * 0.48, 0.12, math.sin(ang) * 0.48),
-            (0.22, 0.14, 0.22), band=0, seg_u=16, seg_v=10,
+    def slime_deform(x, y, z, fu, fv):
+        if y < -0.34:
+            y = -0.34 + (y + 0.34) * 0.10
+        skirt = max(0.0, (-y) / 0.54)
+        lobe = (
+            1.0
+            + 0.24 * skirt * math.sin(fu * math.pi * 10.0)
+            + 0.10 * math.cos(fu * math.pi * 6.0 + fv * 5.5)
+            + 0.06 * math.sin(fv * math.pi * 7.0)
         )
-    mb.export_glb(out_path, tex)
+        return (x * lobe, y * (1.0 + 0.05 * math.sin(fu * math.pi * 8.0)), z * lobe)
+
+    # Main undulating gel mass + broad wet puddle base
+    mb.add_ellipsoid((0.0, 0.46, 0.0), (0.58, 0.54, 0.58), band=0, seg_u=36, seg_v=26, deform_fn=slime_deform)
+    mb.add_ellipsoid((0.0, 0.08, 0.0), (0.80, 0.12, 0.78), band=1, seg_u=28, seg_v=12)
+
+    # 8 sweeping organic pseudopod tendrils creeping outward & curling up
+    for k in range(8):
+        ang = k * (2.0 * math.pi / 8.0) + 0.18
+        reach = 0.74 + (k % 3) * 0.12
+        curl_y = 0.24 if (k % 2 == 0) else 0.10
+        pts = [
+            (math.cos(ang) * 0.32, 0.24, math.sin(ang) * 0.32),
+            (math.cos(ang + 0.12) * (reach * 0.68), 0.14, math.sin(ang + 0.12) * (reach * 0.68)),
+            (math.cos(ang - 0.10) * reach, curl_y, math.sin(ang - 0.10) * reach),
+        ]
+        mb.add_tube(pts, [0.16, 0.11, 0.048], band=0, radial_seg=12)
+        mb.add_ellipsoid(pts[-1], (0.065, 0.060, 0.065), band=0, seg_u=12, seg_v=10)
+
+    # 12 raised shimmering surface blisters / gas bubbles across dome
+    for b_i in range(12):
+        ba = b_i * 2.39996
+        elev = 0.28 + 0.56 * ((b_i + 0.5) / 12.0)
+        r_surf = 0.54 * math.sqrt(max(0.08, 1.0 - ((elev - 0.44) / 0.54) ** 2))
+        br = 0.055 + rng.uniform(0.0, 0.065)
+        mb.add_ellipsoid((math.cos(ba) * r_surf, elev, math.sin(ba) * r_surf), (br, br * 0.85, br), band=0, seg_u=12, seg_v=10)
+
+    # Partly emerged digested skull & bone peeking through upper flank for unmistakable dungeon character
+    mb.add_ellipsoid((0.18, 0.64, 0.36), (0.14, 0.15, 0.14), band=2, seg_u=14, seg_v=10, rot_xyz=(0.35, 0.42, -0.20))
+    mb.add_ellipsoid((0.22, 0.65, 0.46), (0.036, 0.038, 0.030), band=1, seg_u=10, seg_v=8)
+    mb.add_ellipsoid((0.12, 0.66, 0.47), (0.036, 0.038, 0.030), band=1, seg_u=10, seg_v=8)
+    mb.add_tube([(-0.32, 0.54, 0.24), (-0.48, 0.72, 0.34)], [0.028, 0.026], band=2, radial_seg=7)
+    mb.export_glb(out_path, tex, normal_scale=1.15)
 
 
 def gen_giant_frog(out_path: Path):
@@ -2328,6 +2451,248 @@ def gen_morgoth(out_path: Path):
     mb.export_glb(out_path, tex, normal_scale=1.22)
 
 
+def gen_scorpion(out_path: Path):
+    """Armored Giant Scorpion: segmented chitin carapace, twin massive lobster pincer claws,
+    8 jointed arachnid legs, glowing compound eyes, and towering arching venomous stinger tail."""
+    tex = make_pbr_atlas_pngs([
+        ((0.52, 0.24, 0.14), (0.78, 0.36, 0.20), "chitin", 0.20, 0.22, 3.2),  # 0: Glossy ribbed scorpion carapace (tintable)
+        ((0.28, 0.12, 0.08), (0.16, 0.07, 0.04), "rings",  0.30, 0.14, 2.4),  # 1: Dark legs, joints & pincer rims
+        ((0.98, 0.72, 0.12), (0.42, 0.08, 0.02), "eye",    0.05, 0.08, 1.8),  # 2: Gleaming venomous stinger & eyes
+    ])
+    mb = MeshBuilder(3)
+
+    # Segmented cephalothorax + overlapping mesosoma plates (+Z forward)
+    mb.add_ellipsoid((0.0, 0.34,  0.26), (0.34, 0.18, 0.36), band=0, seg_u=24, seg_v=14)
+    for idx, (pz, rx, ry) in enumerate(((0.02, 0.36, 0.19), (-0.18, 0.34, 0.18), (-0.36, 0.29, 0.16), (-0.52, 0.23, 0.14))):
+        mb.add_ellipsoid((0.0, 0.34 + idx * 0.015, pz), (rx, ry, 0.16), band=0, seg_u=20, seg_v=12)
+
+    # Towering 6-segment arching metasoma tail curling forward over back + venomous telson stinger
+    tail_segs = [
+        (0.0, 0.42, -0.68, 0.14, 0.12),
+        (0.0, 0.62, -0.84, 0.12, 0.11),
+        (0.0, 0.90, -0.88, 0.11, 0.10),
+        (0.0, 1.18, -0.74, 0.10, 0.095),
+        (0.0, 1.36, -0.46, 0.095, 0.09),
+        (0.0, 1.42, -0.14, 0.090, 0.085),
+    ]
+    tail_pts = [(p[0], p[1], p[2]) for p in tail_segs]
+    tail_rads = [(p[3], p[4]) for p in tail_segs]
+    mb.add_tube(tail_pts, tail_rads, band=0, radial_seg=12)
+    for tx, ty, tz, rx, ry in tail_segs:
+        mb.add_ellipsoid((tx, ty, tz), (rx * 1.18, ry * 1.18, rx * 1.12), band=1, seg_u=14, seg_v=10)
+    # Bulbous venom sac + razor-sharp downward-curved stinger tip pointing forward (+Z)
+    mb.add_ellipsoid((0.0, 1.40, 0.02), (0.125, 0.105, 0.145), band=2, seg_u=16, seg_v=12)
+    mb.add_tube(
+        [(0.0, 1.38, 0.14), (0.0, 1.30, 0.30), (0.0, 1.14, 0.39)],
+        [0.056, 0.032, 0.008], band=1, radial_seg=9,
+    )
+
+    for side in (-1.0, 1.0):
+        # Cluster of gleaming compound eyes + front chelicerae fangs
+        mb.add_ellipsoid((side * 0.11, 0.44, 0.52), (0.046, 0.044, 0.052), band=2, seg_u=12, seg_v=8, eye_front_uv=True)
+        mb.add_ellipsoid((side * 0.21, 0.41, 0.46), (0.030, 0.030, 0.034), band=2, seg_u=10, seg_v=8)
+        mb.add_tube([(side * 0.06, 0.29, 0.56), (side * 0.10, 0.27, 0.70)], [0.036, 0.014], band=1, radial_seg=7)
+
+        # Muscular pedipalp arms sweeping forward + huge dual-jaw lobster pincer claws!
+        mb.add_tube(
+            [(side * 0.26, 0.34, 0.42), (side * 0.56, 0.42, 0.62), (side * 0.58, 0.52, 0.88)],
+            [0.088, 0.095, 0.110], band=0, radial_seg=10,
+        )
+        # Broad bulbous claw palm
+        mb.add_ellipsoid((side * 0.54, 0.55, 0.98), (0.165, 0.135, 0.22), band=0, seg_u=18, seg_v=14, rot_xyz=(-0.15, -side * 0.30, 0.0))
+        # Outer fixed pincer blade (curved inward)
+        mb.add_tube(
+            [(side * 0.60, 0.56, 1.12), (side * 0.62, 0.58, 1.34), (side * 0.42, 0.57, 1.48)],
+            [0.068, 0.044, 0.012], band=0, radial_seg=9,
+        )
+        # Inner movable pincer jaw (snapping inward)
+        mb.add_tube(
+            [(side * 0.44, 0.52, 1.08), (side * 0.34, 0.51, 1.28), (side * 0.38, 0.53, 1.42)],
+            [0.056, 0.036, 0.010], band=1, radial_seg=9,
+        )
+
+        # 8 splayed jointed arachnid legs (4 per side)
+        for zr, zf, xm, xf in (
+            ( 0.28,  0.48, 0.62, 0.92),
+            ( 0.08,  0.14, 0.70, 1.02),
+            (-0.14, -0.22, 0.68, 1.00),
+            (-0.36, -0.58, 0.60, 0.90),
+        ):
+            mb.add_jointed_leg(
+                (side * 0.26, 0.28, zr),
+                (side * xm, 0.44, (zr + zf) * 0.5),
+                (side * xf, 0.0, zf),
+                0.048, band=1, radial_seg=8,
+            )
+
+    mb.export_glb(out_path, tex, normal_scale=1.25)
+
+
+def gen_harpy(out_path: Path):
+    """Mythological Winged Harpy (White Harpy, Black Harpy, Siren, Erinys):
+    sculpted feminine upper torso & fierce visage, wind-swept hair, broad feathered avian wings,
+    fanned tail feathers, and wickedly curved bird-of-prey talons."""
+    tex = make_pbr_atlas_pngs([
+        ((0.76, 0.78, 0.84), (0.48, 0.50, 0.58), "feathers", 0.36, 0.08, 3.2),  # 0: Feathered wings, plumes & tail (tintable)
+        ((0.84, 0.72, 0.64), (0.68, 0.56, 0.48), "mottle",   0.46, 0.0,  2.0),  # 1: Pale humanoid skin (torso & face)
+        ((0.18, 0.14, 0.16), (0.08, 0.06, 0.08), "fur",      0.56, 0.06, 2.6),  # 2: Wild wind-swept dark hair
+        ((0.86, 0.66, 0.18), (0.48, 0.34, 0.10), "scales",   0.26, 0.20, 2.2),  # 3: Golden raptor talons & eyes
+    ])
+    mb = MeshBuilder(4)
+
+    # Humanoid torso leaning forward in predatory hover (+Z)
+    mb.add_ellipsoid((0.0, 1.02, 0.02), (0.20, 0.24, 0.16), band=1, seg_u=22, seg_v=16, rot_xyz=(0.18, 0.0, 0.0))
+    mb.add_ellipsoid((0.0, 0.76, -0.02), (0.16, 0.17, 0.14), band=0, seg_u=20, seg_v=14)
+    # Feathered avian lower hips & plumed belly
+    mb.add_ellipsoid((0.0, 0.62, -0.06), (0.21, 0.20, 0.22), band=0, seg_u=22, seg_v=16, rot_xyz=(-0.22, 0.0, 0.0))
+    # Neck & fierce humanoid head
+    mb.add_tube([(0.0, 1.22, 0.05), (0.0, 1.36, 0.09)], [0.078, 0.072], band=1, radial_seg=12)
+    mb.add_ellipsoid((0.0, 1.48, 0.11), (0.155, 0.185, 0.165), band=1, seg_u=22, seg_v=16)
+    # Sharp brow & chin
+    mb.add_ellipsoid((0.0, 1.36, 0.20), (0.070, 0.065, 0.075), band=1, seg_u=14, seg_v=10)
+    # Wild wind-swept hair crown & streaming locks (-Z)
+    mb.add_ellipsoid((0.0, 1.56, 0.05), (0.175, 0.145, 0.175), band=2, seg_u=18, seg_v=14)
+    for hi in range(7):
+        ha = (hi - 3) * 0.34
+        hx = math.sin(ha) * 0.15
+        mb.add_tube(
+            [(hx, 1.54, 0.02), (hx * 1.4, 1.44 - abs(hi - 3) * 0.03, -0.18), (hx * 1.8, 1.24, -0.38)],
+            [0.055, 0.044, 0.016], band=2, radial_seg=7,
+        )
+
+    # Fanned avian tail feathers (-Z)
+    tail_rows = []
+    for ri in range(3):
+        fv = ri / 2.0
+        row = []
+        for ci in range(5):
+            fu = (ci / 4.0) * 2.0 - 1.0
+            row.append((fu * (0.13 + fv * 0.28), 0.56 - fv * 0.18, -0.22 - fv * 0.46 + abs(fu) * 0.08))
+        tail_rows.append(row)
+    mb.add_wing_panel(tail_rows, thickness=0.042, band=0)
+
+    for side in (-1.0, 1.0):
+        # Glowing golden predatory eyes
+        mb.add_ellipsoid((side * 0.065, 1.50, 0.255), (0.030, 0.024, 0.024), band=3, seg_u=12, seg_v=8, eye_front_uv=True)
+
+        # Broad swept feathered wings emerging cleanly from shoulder blades (full majestic avian chord!)
+        lead = [
+            (side * 0.18, 1.18,  0.02),
+            (side * 0.56, 1.48,  0.08),
+            (side * 0.98, 1.68,  0.00),
+            (side * 1.36, 1.62, -0.14),
+            (side * 1.66, 1.44, -0.30),
+        ]
+        trail = [
+            (side * 0.16, 0.74, -0.20),
+            (side * 0.54, 0.88, -0.34),
+            (side * 0.92, 1.02, -0.42),
+            (side * 1.24, 1.06, -0.44),
+            (side * 1.50, 1.02, -0.42),
+        ]
+        rows = []
+        for ri in range(4):
+            fv = ri / 3.0
+            row = []
+            for ci in range(5):
+                lx, ly, lz = lead[ci]
+                tx, ty, tz = trail[ci]
+                camber = math.sin(fv * math.pi) * 0.10
+                row.append((lx + (tx - lx) * fv, ly + (ty - ly) * fv + camber, lz + (tz - lz) * fv))
+            rows.append(row if side > 0 else list(reversed(row)))
+        mb.add_wing_panel(rows, thickness=0.072, band=0)
+
+        # Splayed primary wing-tip feathers + feathered shoulder mantle
+        mb.add_ellipsoid((side * 0.24, 1.16, -0.02), (0.14, 0.10, 0.14), band=0, seg_u=14, seg_v=10)
+        for fy, fz, flen in ((1.46, -0.24, 0.30), (1.34, -0.34, 0.28), (1.22, -0.40, 0.24), (1.10, -0.42, 0.20)):
+            mb.add_tube(
+                [(side * 1.48, fy, fz), (side * (1.48 + flen), fy - 0.05, fz - 0.10)],
+                [(0.042, 0.018), (0.014, 0.006)], band=0, radial_seg=6,
+            )
+        # Clawed harpy hands reaching forward along inner wing-arm
+        mb.add_tube(
+            [(side * 0.20, 1.08, 0.06), (side * 0.34, 0.92, 0.22), (side * 0.28, 0.84, 0.40)],
+            [0.062, 0.050, 0.042], band=1, radial_seg=9,
+        )
+        for ci in (-1, 0, 1):
+            mb.add_tube(
+                [(side * 0.28 + ci * 0.025, 0.84, 0.40), (side * 0.28 + ci * 0.035, 0.77, 0.50)],
+                [0.016, 0.004], band=3, radial_seg=5,
+            )
+
+        # Feathered avian thighs + golden scaled legs & 3 grasping raptor talons
+        mb.add_ellipsoid((side * 0.14, 0.46, -0.02), (0.105, 0.15, 0.115), band=0, seg_u=14, seg_v=10)
+        mb.add_tube(
+            [(side * 0.14, 0.36, -0.02), (side * 0.16, 0.20, -0.08), (side * 0.15, 0.06, 0.02)],
+            [0.056, 0.036, 0.032], band=3, radial_seg=8,
+        )
+        for ta in (-0.42, 0.0, 0.42):
+            mb.add_tube(
+                [(side * 0.15, 0.06, 0.02), (side * 0.15 + math.sin(ta) * 0.09, 0.00, 0.02 + math.cos(ta) * 0.15)],
+                [0.022, 0.005], band=3, radial_seg=6,
+            )
+
+    mb.export_glb(out_path, tex, normal_scale=1.18)
+
+
+def gen_umber_hulk(out_path: Path):
+    """Hulking Subterranean Umber Hulk: massive armored insectoid carapace brute,
+    jagged shoulder plates, 4 glowing faceted confusion-gaze eyes, massive twin curved
+    scissor mandibles, and heavy triple-clawed tunneling forelimbs."""
+    tex = make_pbr_atlas_pngs([
+        ((0.46, 0.34, 0.22), (0.28, 0.20, 0.13), "chitin", 0.34, 0.16, 3.4),  # 0: Heavy umber armored plates (tintable)
+        ((0.30, 0.24, 0.18), (0.18, 0.14, 0.10), "scales", 0.52, 0.08, 2.8),  # 1: Tough pebbled underhide & limbs
+        ((0.98, 0.86, 0.18), (0.86, 0.34, 0.06), "eye",    0.05, 0.06, 2.0),  # 2: Quadruple glowing amber eyes
+        ((0.76, 0.70, 0.58), (0.44, 0.38, 0.30), "bone",   0.28, 0.12, 2.2),  # 3: Ivory-chitin mandibles & claws
+    ])
+    mb = MeshBuilder(4)
+
+    # Massive hunched barrel torso & overlapping dorsal carapace plates
+    mb.add_ellipsoid((0.0, 1.05, 0.00), (0.58, 0.54, 0.48), band=1, seg_u=26, seg_v=18)
+    mb.add_ellipsoid((0.0, 0.62, -0.04), (0.46, 0.34, 0.40), band=1, seg_u=22, seg_v=14)
+    for py, pz, rx, ry in ((1.44, -0.14, 0.56, 0.20), (1.18, -0.26, 0.62, 0.24), (0.88, -0.28, 0.54, 0.22)):
+        mb.add_ellipsoid((0.0, py, pz), (rx, ry, 0.30), band=0, seg_u=22, seg_v=12, rot_xyz=(0.25, 0.0, 0.0))
+
+    # Broad domed armored head sunk into massive hunched shoulders (+Z)
+    mb.add_ellipsoid((0.0, 1.48, 0.28), (0.34, 0.28, 0.32), band=0, seg_u=24, seg_v=16)
+    mb.add_ellipsoid((0.0, 1.30, 0.40), (0.28, 0.16, 0.24), band=1, seg_u=20, seg_v=12)
+
+    for side in (-1.0, 1.0):
+        # 4 glowing faceted confusion-gaze eyes (2 large main + 2 outer secondary)
+        mb.add_ellipsoid((side * 0.13, 1.52, 0.54), (0.068, 0.056, 0.052), band=2, seg_u=14, seg_v=10, eye_front_uv=True)
+        mb.add_ellipsoid((side * 0.24, 1.44, 0.46), (0.044, 0.040, 0.040), band=2, seg_u=12, seg_v=8, eye_front_uv=True)
+
+        # Huge serrated scissor mandibles curving forward & inward
+        mb.add_tube(
+            [(side * 0.19, 1.24, 0.48), (side * 0.32, 1.20, 0.72), (side * 0.12, 1.22, 0.90)],
+            [0.088, 0.066, 0.018], band=3, radial_seg=9,
+        )
+        # Spiked shoulder carapace pauldrons
+        mb.add_ellipsoid((side * 0.60, 1.38, 0.02), (0.28, 0.24, 0.32), band=0, seg_u=18, seg_v=14, rot_xyz=(0.0, 0.0, -side * 0.32))
+        mb.add_tube([(side * 0.66, 1.50, 0.02), (side * 0.86, 1.72, -0.06)], [0.085, 0.018], band=3, radial_seg=7)
+
+        # Hulking muscular tunneling arms with huge triple digging claws
+        mb.add_tube(
+            [(side * 0.56, 1.24, 0.04), (side * 0.78, 0.90, 0.24), (side * 0.66, 0.56, 0.48)],
+            [0.21, 0.18, 0.16], band=1, radial_seg=12,
+        )
+        mb.add_ellipsoid((side * 0.65, 0.54, 0.52), (0.16, 0.14, 0.18), band=0, seg_u=14, seg_v=10)
+        for ci in (-1, 0, 1):
+            mb.add_tube(
+                [(side * 0.65 + ci * 0.075, 0.52, 0.64), (side * 0.64 + ci * 0.085, 0.40, 0.88)],
+                [0.044, 0.010], band=3, radial_seg=7,
+            )
+
+        # Heavy pillar legs planted wide
+        mb.add_tube(
+            [(side * 0.32, 0.54, -0.02), (side * 0.40, 0.28, 0.06), (side * 0.42, 0.04, 0.10)],
+            [0.20, 0.17, 0.16], band=1, radial_seg=12,
+        )
+        mb.add_ellipsoid((side * 0.42, 0.08, 0.14), (0.19, 0.09, 0.24), band=0, seg_u=14, seg_v=10)
+
+    mb.export_glb(out_path, tex, normal_scale=1.25)
+
+
 GENERATORS = {
     "creatures/abfp_floating_eye.glb": gen_floating_eye,
     "creatures/abfp_mushroom_patch.glb": gen_mushroom_patch,
@@ -2341,6 +2706,9 @@ GENERATORS = {
     "creatures/abfp_cobra.glb": gen_reared_cobra,
     "creatures/abfp_gelatinous_cube.glb": gen_gelatinous_cube,
     "creatures/abfp_cave_spider.glb": gen_cave_spider,
+    "creatures/abfp_scorpion.glb": gen_scorpion,
+    "creatures/abfp_harpy.glb": gen_harpy,
+    "creatures/abfp_umber_hulk.glb": gen_umber_hulk,
     "creatures/abfp_lizard.glb": gen_lizard,
     "creatures/abfp_giant_rat.glb": gen_giant_rat,
     "creatures/abfp_mouse.glb": gen_mouse,

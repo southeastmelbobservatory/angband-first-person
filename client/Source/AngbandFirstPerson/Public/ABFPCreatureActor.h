@@ -168,6 +168,8 @@ private:
     bool bWingedSpecies = false;
     bool bSlitherSpecies = false;
     bool bStationaryFloraSpecies = false;
+    bool bHoppingSpecies = false;
+    bool bScuttlingSpecies = false;
     bool bHasContactShadowMat = false;
     bool bHasSentAnimFacing = false;
     FVector LastAnimFacingSent = FVector::ZeroVector;

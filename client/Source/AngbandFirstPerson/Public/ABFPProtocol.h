@@ -15,6 +15,9 @@ namespace ABFPItemFlags
     constexpr int32 Ammo      = 0x080;
     constexpr int32 Quiver    = 0x100;
     constexpr int32 Throwable = 0x200;
+    constexpr int32 Artifact  = 0x400;
+    constexpr int32 EgoMagic  = 0x800;
+    constexpr int32 Cursed    = 0x1000;
 }
 
 namespace ABFPSpellFlags

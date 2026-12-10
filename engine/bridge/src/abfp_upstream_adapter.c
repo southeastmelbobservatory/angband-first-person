@@ -839,6 +839,12 @@ static void abfp_refresh_inventory_and_shop(void)
         dst->quantity = obj->number;
         dst->category_id = obj->tval;
         dst->variant_id = obj->sval;
+        if (obj->known) {
+            if (obj->known->artifact) dst->flags |= ABFP_ITEM_FLAG_ARTIFACT;
+            if (obj->known->ego || obj->known->to_h > 0 || obj->known->to_d > 0 || obj->known->to_a > 0)
+                dst->flags |= ABFP_ITEM_FLAG_EGO_MAGIC;
+            if (obj->known->curses) dst->flags |= ABFP_ITEM_FLAG_CURSED;
+        }
         if (obj_is_useable(obj)) dst->flags |= ABFP_ITEM_FLAG_USABLE;
         if (store && (store->feat == FEAT_HOME || store_will_buy_tester(obj))) {
             dst->flags |= ABFP_ITEM_FLAG_SELLABLE;
@@ -865,6 +871,12 @@ static void abfp_refresh_inventory_and_shop(void)
             dst->quantity = obj->number;
             dst->category_id = obj->tval;
             dst->variant_id = obj->sval;
+            if (obj->known) {
+                if (obj->known->artifact) dst->flags |= ABFP_ITEM_FLAG_ARTIFACT;
+                if (obj->known->ego || obj->known->to_h > 0 || obj->known->to_d > 0 || obj->known->to_a > 0)
+                    dst->flags |= ABFP_ITEM_FLAG_EGO_MAGIC;
+                if (obj->known->curses) dst->flags |= ABFP_ITEM_FLAG_CURSED;
+            }
             if (obj_is_useable(obj)) dst->flags |= ABFP_ITEM_FLAG_USABLE;
             if (obj_can_wear(obj)) dst->flags |= ABFP_ITEM_FLAG_WEARABLE;
             if (tval_is_potion(obj)) dst->flags |= ABFP_ITEM_FLAG_POTION;
@@ -897,6 +909,12 @@ static void abfp_refresh_inventory_and_shop(void)
             dst->quantity = obj->number;
             dst->category_id = obj->tval;
             dst->variant_id = obj->sval;
+            if (obj->known) {
+                if (obj->known->artifact) dst->flags |= ABFP_ITEM_FLAG_ARTIFACT;
+                if (obj->known->ego || obj->known->to_h > 0 || obj->known->to_d > 0 || obj->known->to_a > 0)
+                    dst->flags |= ABFP_ITEM_FLAG_EGO_MAGIC;
+                if (obj->known->curses) dst->flags |= ABFP_ITEM_FLAG_CURSED;
+            }
             dst->flags |= ABFP_ITEM_FLAG_QUIVER;
             if (obj_can_fire(obj)) dst->flags |= ABFP_ITEM_FLAG_AMMO;
             if (obj_can_throw(obj)) dst->flags |= ABFP_ITEM_FLAG_THROWABLE;

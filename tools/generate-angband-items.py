@@ -1432,29 +1432,91 @@ def build_boots(out_path: Path, atlases):
 
 
 def build_gloves(out_path: Path, atlases):
-    """Pair of riveted steel & leather adventurer gauntlets."""
+    """Pair of articulated steel-and-leather medieval gauntlets with flared brass-trimmed cuffs,
+    raised knuckle guard, and naturally curved segmented fingers."""
     mb = ItemMeshBuilder()
-    for sx in (-0.13, 0.13):
-        mb.add_box(sx - 0.07, 0.0, -0.15, sx + 0.07, 0.075, 0.03, UV_DARK_LEATHER)
-        mb.add_sphere(sx, 0.052, -0.01, 0.076, 0.044, 0.074, UV_STEEL, rings=8, segs=14)
+    for side, sx in ((-1.0, -0.14), (1.0, 0.14)):
+        # Flared armored wrist cuff (lofted tapered oval tube)
+        cuff_rings = []
+        for z, rx, ry, cy in [(-0.18, 0.088, 0.056, 0.058), (-0.12, 0.074, 0.048, 0.052), (-0.05, 0.068, 0.042, 0.046)]:
+            ring = []
+            for s in range(16):
+                a = 2.0 * math.pi * s / 16
+                ring.append((sx + math.cos(a) * rx, cy + math.sin(a) * ry, z))
+            cuff_rings.append(ring)
+        mb.add_loft(cuff_rings, UV_DARK_LEATHER, closed_u=True, cap_start=True, cap_end=True)
+        # Ornate gold cuff trim band + riveted steel wrist lame
+        mb.add_torus(sx, 0.056, -0.165, 0.072, 0.012, UV_GOLD, major_segs=18, minor_segs=7, tilt_x=math.pi * 0.5)
+        mb.add_sphere(sx, 0.056, -0.08, 0.074, 0.036, 0.046, UV_STEEL, rings=8, segs=16)
+
+        # Leather palm + domed steel metacarpal backplate
+        mb.add_box(sx - 0.062, 0.008, -0.05, sx + 0.062, 0.048, 0.045, UV_LEATHER)
+        mb.add_sphere(sx, 0.058, 0.00, 0.072, 0.038, 0.066, UV_STEEL, rings=10, segs=16)
+        # Raised riveted knuckle ridge bar
+        mb.add_tube([(sx - 0.066, 0.066, 0.046), (sx + 0.066, 0.066, 0.046)], [0.018, 0.018], UV_GOLD, segs=10)
+
+        # 4 naturally curled, segmented armored fingers
         for f in range(4):
-            fx = sx - 0.052 + f * 0.035
-            mb.add_tube([(fx, 0.032, 0.03), (fx, 0.028, 0.145)], [0.016, 0.012], UV_STEEL, segs=8, cap_end=True)
-        tx = sx + (0.075 if sx < 0 else -0.075)
-        mb.add_tube([(tx, 0.030, -0.01), (tx, 0.028, 0.085)], [0.017, 0.013], UV_LEATHER, segs=8, cap_end=True)
-        mb.add_box(sx - 0.08, 0.0, -0.16, sx + 0.08, 0.085, -0.11, UV_GOLD)
+            fx = sx + (-0.046 + f * 0.031)
+            flen = 0.092 if f in (1, 2) else 0.076
+            mb.add_tube(
+                [(fx, 0.054, 0.045), (fx, 0.050, 0.045 + flen * 0.52), (fx, 0.026, 0.045 + flen)],
+                [0.015, 0.013, 0.010], UV_STEEL, segs=8, cap_end=True,
+            )
+            mb.add_sphere(fx, 0.053, 0.045 + flen * 0.50, 0.015, 0.013, 0.015, UV_MITHRIL, rings=6, segs=8)
+
+        # Articulated inner thumb plate
+        tx_in = sx - side * 0.066
+        mb.add_tube(
+            [(tx_in, 0.038, -0.01), (tx_in - side * 0.024, 0.036, 0.045), (tx_in - side * 0.018, 0.024, 0.088)],
+            [0.018, 0.015, 0.011], UV_STEEL, segs=8, cap_end=True,
+        )
     mb.write_glb(out_path, atlases)
 
 
 def build_helm(out_path: Path, atlases):
-    """Medieval steel spangenhelm with gold trim, riveted brow band & nasal bar."""
+    """Sculpted medieval knight spangenhelm / barbute with domed steel skull, riveted gold bands,
+    protective cheek guards, nasal bar, brow ridge, and swept crimson-gold crest."""
     mb = ItemMeshBuilder()
-    mb.add_sphere(0, 0.165, 0, 0.175, 0.185, 0.195, UV_STEEL, rings=12, segs=22)
-    mb.add_frustum_y(0, 0, 0.0, 0.145, 0.184, 0.178, UV_STEEL, segs=22, cap_top=False)
-    mb.add_torus(0, 0.145, 0, 0.182, 0.018, UV_GOLD, major_segs=24, minor_segs=8)
-    mb.add_torus(0, 0.015, 0, 0.186, 0.012, UV_IRON, major_segs=24, minor_segs=6)
-    mb.add_box(-0.018, 0.145, -0.185, 0.018, 0.362, 0.192, UV_GOLD)
-    mb.add_box(-0.020, 0.022, 0.165, 0.020, 0.170, 0.212, UV_STEEL)
+    # Domed ogival steel skull (slight pointed medieval crown)
+    helm_rings = []
+    for y, rx, rz in [
+        (0.02, 0.172, 0.186),
+        (0.11, 0.176, 0.194),
+        (0.19, 0.178, 0.196),
+        (0.27, 0.152, 0.168),
+        (0.34, 0.095, 0.106),
+        (0.385, 0.022, 0.024),
+    ]:
+        ring = []
+        for s in range(24):
+            a = 2.0 * math.pi * s / 24
+            # Slight brow cutout at front (+Z) below y=0.14
+            ca, sa = math.cos(a), math.sin(a)
+            r_mod = 1.04 if (sa > 0.45 and y < 0.15) else 1.0
+            ring.append((ca * rx * r_mod, y, sa * rz * r_mod))
+        helm_rings.append(ring)
+    mb.add_loft(helm_rings, UV_STEEL, closed_u=True, cap_start=False, cap_end=True)
+
+    # Flared neck guard skirt (-Z) & protective cheek plates (+-X)
+    mb.add_frustum_y(0, -0.03, 0.0, 0.075, 0.184, 0.174, UV_IRON, segs=22, cap_top=False)
+    for side in (-1.0, 1.0):
+        mb.add_sphere(side * 0.155, 0.068, 0.068, 0.042, 0.088, 0.092, UV_STEEL, rings=8, segs=14)
+        mb.add_sphere(side * 0.168, 0.120, 0.075, 0.014, 0.014, 0.014, UV_GOLD, rings=6, segs=8)
+
+    # Riveted golden brow circlet + cross-ribs + sculpted nasal guard
+    mb.add_torus(0, 0.152, 0, 0.184, 0.016, UV_GOLD, major_segs=26, minor_segs=8)
+    for ri in range(8):
+        ra = ri * (2.0 * math.pi / 8.0)
+        mb.add_sphere(math.cos(ra) * 0.195, 0.152, math.sin(ra) * 0.204, 0.010, 0.010, 0.010, UV_MITHRIL, rings=5, segs=8)
+    # Prominent T-visor brow + reinforced nasal guard (+Z)
+    mb.add_tube([(-0.11, 0.150, 0.182), (0.0, 0.162, 0.206), (0.11, 0.150, 0.182)], [0.018, 0.022, 0.018], UV_GOLD, segs=8)
+    mb.add_tube([(0.0, 0.168, 0.202), (0.0, 0.095, 0.214), (0.0, 0.022, 0.200)], [0.019, 0.016, 0.012], UV_MITHRIL, segs=8)
+
+    # Sweeping curved crest & flowing crimson plume along spine (-Z to +Z)
+    crest_pts = [(0.0, 0.34, 0.12), (0.0, 0.41, 0.02), (0.0, 0.40, -0.10), (0.0, 0.30, -0.21), (0.0, 0.14, -0.25)]
+    mb.add_tube(crest_pts, [0.028, 0.038, 0.040, 0.032, 0.015], UV_RUBY, segs=10)
+    mb.add_tube([(0.0, 0.31, 0.13), (0.0, 0.38, 0.01), (0.0, 0.34, -0.13)], [0.016, 0.018, 0.015], UV_GOLD, segs=8)
     mb.write_glb(out_path, atlases)
 
 
@@ -1474,55 +1536,98 @@ def build_crown(out_path: Path, atlases):
 
 
 def build_cloak(out_path: Path, atlases):
-    """Naturally folded & draped medieval hooded cloak with braided gold trim & jeweled fibula clasp."""
+    """Naturally folded & draped hooded traveler's cloak with layered rippled cloth waves,
+    gold border hem, stitched hood, and ornate jeweled fibula brooch clasp."""
     mb = ItemMeshBuilder()
-    mb.add_sphere(0.0, 0.036, 0.0, 0.26, 0.040, 0.20, UV_CLOAK, rings=10, segs=22)
-    mb.add_sphere(-0.02, 0.075, -0.01, 0.22, 0.038, 0.17, UV_CLOAK, rings=10, segs=22)
+    # Draped rectangular folded cloth pile with natural soft pleats (no hat dome!)
+    for layer_i, (ly, w, d, rot_y) in enumerate(((0.028, 0.28, 0.21, 0.08), (0.068, 0.24, 0.18, -0.10), (0.104, 0.19, 0.15, 0.04))):
+        rings = []
+        for s_row in range(5):
+            ft = (s_row / 4.0) * 2.0 - 1.0
+            ring = []
+            for s_col in range(18):
+                a = 2.0 * math.pi * s_col / 18
+                pleat = 1.0 + 0.08 * math.sin(a * 5.0 + layer_i * 1.3)
+                # Rounded folded cloth rectangle profile
+                ca, sa = math.cos(a), math.sin(a)
+                rx = math.copysign(abs(ca) ** 0.72, ca) * w * pleat
+                rz = math.copysign(abs(sa) ** 0.72, sa) * d * pleat
+                px = rx * math.cos(rot_y) - rz * math.sin(rot_y)
+                pz = rx * math.sin(rot_y) + rz * math.cos(rot_y)
+                py = ly + ft * 0.022 + 0.010 * math.cos(a * 3.0 + layer_i) * (1.0 - abs(ft))
+                ring.append((px, max(0.002, py), pz))
+            rings.append(ring)
+        mb.add_loft(rings, UV_CLOAK, closed_u=True, cap_start=True, cap_end=True)
+
+    # Draped open cowl / collar fold resting atop the bundle
     mb.add_tube(
-        [(-0.22, 0.068, 0.08), (-0.08, 0.105, 0.13), (0.08, 0.108, 0.12), (0.21, 0.068, 0.06)],
-        [0.024, 0.030, 0.028, 0.022],
-        UV_GOLD,
-        segs=10,
+        [(-0.18, 0.105, 0.06), (-0.11, 0.145, -0.06), (0.0, 0.155, -0.10), (0.11, 0.145, -0.06), (0.18, 0.105, 0.06)],
+        [0.036, 0.044, 0.048, 0.044, 0.036], UV_CLOAK, segs=10,
     )
-    mb.add_sphere(0.0, 0.132, -0.045, 0.145, 0.068, 0.115, UV_CLOAK, rings=10, segs=18)
-    mb.add_torus(0.0, 0.125, -0.02, 0.115, 0.024, UV_CLOAK, major_segs=18, minor_segs=8, tilt_x=0.35)
-    mb.add_torus(0.0, 0.125, 0.095, 0.042, 0.011, UV_GOLD, major_segs=20, minor_segs=8)
-    mb.add_tube([(-0.048, 0.130, 0.095), (0.048, 0.130, 0.095)], [0.006, 0.005], UV_GOLD, segs=6)
-    mb.add_sphere(0.0, 0.132, 0.095, 0.022, 0.018, 0.022, UV_EMERALD, rings=8, segs=12)
+    # Subtle braided gold trim piping along front fold edge
+    mb.add_tube(
+        [(-0.22, 0.072, 0.14), (-0.08, 0.095, 0.16), (0.08, 0.095, 0.15), (0.21, 0.068, 0.12)],
+        [0.012, 0.014, 0.014, 0.012], UV_GOLD, segs=8,
+    )
+    # Ornate bronze-and-emerald fibula cloak brooch resting prominently on top
+    mb.add_torus(0.0, 0.142, 0.065, 0.048, 0.012, UV_GOLD, major_segs=20, minor_segs=8)
+    mb.add_tube([(-0.056, 0.148, 0.065), (0.058, 0.148, 0.065)], [0.007, 0.005], UV_GOLD, segs=6)
+    mb.add_sphere(0.0, 0.152, 0.065, 0.025, 0.018, 0.025, UV_EMERALD, rings=8, segs=12)
     mb.write_glb(out_path, atlases)
 
 
 def build_armor(out_path: Path, atlases, body_uv, trim_uv, pauldron_uv):
-    """Anatomically sculpted medieval cuirass / armor tunic (Leather, Plate, Dragon Scale)."""
+    """Anatomically sculpted medieval cuirass with median chest keel, segmented waist faulds/tassets,
+    multi-lame curved pauldrons, gorget collar, leather belt & buckle, and dragon-scale plates."""
     mb = ItemMeshBuilder()
-    # Sculpted breastplate loft (tapered waist, broad domed chest)
+    # Sculpted cuirass breastplate + flared waist fauld loft
     cuirass_rings = []
-    for y, rx, rz in [
-        (0.00, 0.195, 0.145),
-        (0.11, 0.168, 0.132),
-        (0.24, 0.192, 0.162),
-        (0.38, 0.225, 0.168),
-        (0.49, 0.175, 0.135),
+    for y, rx, rz, keel_amt in [
+        (0.00, 0.218, 0.158, 0.05),
+        (0.08, 0.200, 0.146, 0.06),
+        (0.16, 0.172, 0.132, 0.08),
+        (0.28, 0.204, 0.168, 0.14),
+        (0.40, 0.232, 0.174, 0.16),
+        (0.49, 0.184, 0.138, 0.08),
     ]:
         ring = []
-        for s in range(20):
-            a = 2.0 * math.pi * s / 20
+        for s in range(24):
+            a = 2.0 * math.pi * s / 24
             ca, sa = math.cos(a), math.sin(a)
-            keel = 1.0 + (0.08 if sa > 0 else 0.0) * (sa ** 2)
-            ring.append((ca * rx, y, sa * rz * keel))
+            keel = 1.0 + (keel_amt if sa > 0 else 0.0) * (sa ** 3)
+            pect = 1.0 + (0.04 if (y > 0.26 and y < 0.44 and sa > 0.2) else 0.0) * math.sin(ca * math.pi) ** 2
+            ring.append((ca * rx * pect, y, sa * rz * keel))
         cuirass_rings.append(ring)
     mb.add_loft(cuirass_rings, body_uv, closed_u=True, cap_start=True, cap_end=True)
 
-    # Waist belt + gold buckle
-    mb.add_torus(0, 0.115, 0, 0.175, 0.024, trim_uv, major_segs=22, minor_segs=8)
-    mb.add_box(-0.048, 0.075, 0.155, 0.048, 0.155, 0.205, UV_GOLD)
-    # Layered shoulder pauldrons
-    mb.add_sphere(-0.245, 0.425, 0.0, 0.115, 0.105, 0.135, pauldron_uv, rings=10, segs=16)
-    mb.add_sphere(0.245, 0.425, 0.0, 0.115, 0.105, 0.135, pauldron_uv, rings=10, segs=16)
-    mb.add_torus(-0.245, 0.375, 0.0, 0.110, 0.014, UV_GOLD, major_segs=18, minor_segs=6)
-    mb.add_torus(0.245, 0.375, 0.0, 0.110, 0.014, UV_GOLD, major_segs=18, minor_segs=6)
-    # Gorget collar
-    mb.add_torus(0, 0.495, 0, 0.132, 0.028, trim_uv, major_segs=20, minor_segs=8)
+    # Segmented armored waist faulds / hip tassets (3 overlapping bands)
+    for fi, fy in enumerate((0.12, 0.07, 0.02)):
+        mb.add_torus(0.0, fy, 0.0, 0.178 + fi * 0.016, 0.018, trim_uv if fi == 0 else body_uv, major_segs=22, minor_segs=7)
+
+    # Crossed chest baldric strap hugging cleanly outside the breastplate keel + ornate belt buckle
+    mb.add_tube([(-0.155, 0.47, 0.155), (0.0, 0.31, 0.215), (0.145, 0.165, 0.165)], [0.022, 0.024, 0.022], UV_DARK_LEATHER, segs=8)
+    mb.add_torus(0, 0.162, 0, 0.180, 0.022, UV_DARK_LEATHER, major_segs=24, minor_segs=8)
+    mb.add_box(-0.048, 0.122, 0.162, 0.048, 0.200, 0.206, UV_GOLD)
+    mb.add_box(-0.026, 0.140, 0.198, 0.026, 0.182, 0.214, UV_IRON)
+
+    # Multi-lame sculpted curved pauldrons (3 layered overlapping plates per shoulder, not round balls!)
+    for side in (-1.0, 1.0):
+        for li, (dx, dy, sr, lr) in enumerate(((0.225, 0.455, 0.118, 0.068), (0.262, 0.398, 0.108, 0.058), (0.285, 0.345, 0.095, 0.048))):
+            mb.add_sphere(side * dx, dy, 0.0, sr, lr, sr * 1.15, pauldron_uv if li == 0 else body_uv, rings=8, segs=16)
+            mb.add_torus(side * dx, dy - lr * 0.42, 0.0, sr * 0.92, 0.011, UV_GOLD, major_segs=18, minor_segs=6, tilt_z=side * 0.32)
+
+    # High riveted gorget collar + shoulder clasps
+    mb.add_torus(0, 0.495, 0, 0.140, 0.028, trim_uv, major_segs=22, minor_segs=8)
+    mb.add_torus(0, 0.515, 0, 0.132, 0.012, UV_GOLD, major_segs=22, minor_segs=6)
+
+    # Overlapping sculpted dragon-scale plates & dorsal ridge when Dragon Scale Mail
+    if body_uv == UV_RUBY:
+        for row_i, sy in enumerate((0.21, 0.28, 0.35, 0.42)):
+            for col_i in range(-2, 3):
+                sa = col_i * 0.38 + (0.19 if row_i % 2 else 0.0)
+                sx = math.sin(sa) * 0.210
+                sz = math.cos(sa) * 0.205
+                mb.add_sphere(sx, sy, sz, 0.036, 0.032, 0.018, UV_GOLD if (row_i + col_i) % 2 == 0 else UV_RUBY, rings=6, segs=10)
     mb.write_glb(out_path, atlases)
 
 
@@ -1772,19 +1877,23 @@ def build_whip(out_path: Path, atlases):
 
 
 def build_flail(out_path: Path, atlases):
-    """Medieval spiked ball-and-chain flail resting along the ground."""
+    """Medieval spiked ball-and-chain flail with iron-banded oak haft and heavy spiked morningstar head."""
     mb = ItemMeshBuilder()
-    mb.add_tube([(-0.34, 0.045, 0.0), (0.04, 0.045, 0.0)], [0.022, 0.026], UV_OAK, segs=14)
-    mb.add_box(-0.32, 0.015, -0.030, -0.26, 0.075, 0.030, UV_IRON)
-    mb.add_box(0.00, 0.015, -0.032, 0.06, 0.075, 0.032, UV_IRON)
-    for i, (cx, cz) in enumerate([(0.10, 0.01), (0.15, 0.03), (0.20, 0.04)]):
-        mb.add_torus(cx, 0.045, cz, 0.024, 0.007, UV_IRON, major_segs=14, minor_segs=6, tilt_x=(1.2 if i % 2 else 0.2))
-    bx, by, bz = 0.30, 0.095, 0.05
-    mb.add_sphere(bx, by, bz, 0.078, 0.078, 0.078, UV_STEEL, rings=10, segs=16)
-    for sx, sy, sz in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, -1), (0.7, 0.7, 0), (-0.7, 0.7, 0)]:
+    mb.add_tube([(-0.36, 0.050, 0.0), (0.04, 0.050, 0.0)], [0.026, 0.032], UV_OAK, segs=16)
+    mb.add_torus(-0.33, 0.050, 0.0, 0.030, 0.010, UV_GOLD, major_segs=16, minor_segs=7, tilt_z=math.pi * 0.5)
+    mb.add_torus(-0.16, 0.050, 0.0, 0.030, 0.008, UV_DARK_LEATHER, major_segs=16, minor_segs=6, tilt_z=math.pi * 0.5)
+    mb.add_torus(0.03, 0.050, 0.0, 0.035, 0.012, UV_STEEL, major_segs=16, minor_segs=7, tilt_z=math.pi * 0.5)
+    for i, (cx, cz) in enumerate([(0.095, 0.01), (0.145, 0.03), (0.195, 0.045)]):
+        mb.add_torus(cx, 0.055, cz, 0.026, 0.008, UV_STEEL, major_segs=14, minor_segs=6, tilt_x=(1.2 if i % 2 else 0.2))
+    bx, by, bz = 0.295, 0.102, 0.055
+    mb.add_sphere(bx, by, bz, 0.084, 0.084, 0.084, UV_IRON, rings=12, segs=18)
+    mb.add_torus(bx, by, bz, 0.085, 0.010, UV_GOLD, major_segs=20, minor_segs=6)
+    for sx, sy, sz in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, -1), (0.7, 0.7, 0), (-0.7, 0.7, 0), (0.7, 0.5, 0.5), (-0.7, 0.5, -0.5)]:
+        nrm = math.sqrt(sx * sx + sy * sy + sz * sz)
+        sx, sy, sz = sx / nrm, sy / nrm, sz / nrm
         mb.add_tube(
-            [(bx + sx * 0.065, by + sy * 0.065, bz + sz * 0.065), (bx + sx * 0.135, by + sy * 0.135, bz + sz * 0.135)],
-            [0.018, 0.002],
+            [(bx + sx * 0.070, by + sy * 0.070, bz + sz * 0.070), (bx + sx * 0.148, by + sy * 0.148, bz + sz * 0.148)],
+            [0.019, 0.002],
             UV_MITHRIL,
             segs=8,
         )
@@ -1792,50 +1901,158 @@ def build_flail(out_path: Path, atlases):
 
 
 def build_robe(out_path: Path, atlases):
-    """Folded/draped cloth mage robe with embroidered gold sash and hood collar."""
+    """Draped hooded archmage robe with pleated flowing skirt, wide gold-trimmed sleeves,
+    folded V-lapels, embroidered sash, and arcane medallion clasp."""
     mb = ItemMeshBuilder()
-    mb.add_frustum_y(0.0, 0.0, 0.0, 0.34, 0.24, 0.14, UV_CLOAK, segs=18)
-    mb.add_frustum_y(0.0, 0.0, 0.34, 0.56, 0.14, 0.17, UV_CLOAK, segs=18)
-    mb.add_tube([(-0.15, 0.50, 0.0), (-0.28, 0.34, 0.02)], [0.065, 0.085], UV_CLOAK, segs=12)
-    mb.add_tube([(0.15, 0.50, 0.0), (0.28, 0.34, 0.02)], [0.065, 0.085], UV_CLOAK, segs=12)
-    mb.add_frustum_y(0.0, 0.0, 0.31, 0.37, 0.155, 0.155, UV_GOLD, segs=18)
-    mb.add_torus(0.0, 0.57, 0.0, 0.11, 0.036, UV_CLOAK, major_segs=18, minor_segs=8)
+    # Pleated flowing skirt & tapered waist/bodice loft
+    robe_rings = []
+    for y, rx, rz, pleat_amp in [
+        (0.00, 0.265, 0.215, 0.12),
+        (0.14, 0.215, 0.175, 0.09),
+        (0.29, 0.155, 0.128, 0.05),
+        (0.36, 0.148, 0.122, 0.03),
+        (0.49, 0.188, 0.144, 0.04),
+        (0.56, 0.155, 0.125, 0.03),
+    ]:
+        ring = []
+        for s in range(24):
+            a = 2.0 * math.pi * s / 24
+            pleat = 1.0 + pleat_amp * math.sin(a * 7.0)
+            ring.append((math.cos(a) * rx * pleat, y, math.sin(a) * rz * pleat))
+        robe_rings.append(ring)
+    mb.add_loft(robe_rings, UV_CLOAK, closed_u=True, cap_start=True, cap_end=True)
+
+    # Gold-hemmed flared wide wizard sleeves
+    for side in (-1.0, 1.0):
+        mb.add_tube(
+            [(side * 0.16, 0.50, 0.0), (side * 0.25, 0.40, 0.02), (side * 0.31, 0.28, 0.05)],
+            [0.068, 0.078, 0.096], UV_CLOAK, segs=14,
+        )
+        mb.add_torus(side * 0.31, 0.28, 0.05, 0.092, 0.012, UV_GOLD, major_segs=16, minor_segs=6, tilt_z=side * 0.45)
+
+    # Embroidered gold hem trim + vertical front stole + leather sash & arcane sapphire clasp
+    mb.add_torus(0.0, 0.018, 0.0, 0.242, 0.014, UV_GOLD, major_segs=26, minor_segs=6)
+    mb.add_box(-0.038, 0.02, 0.122, 0.038, 0.48, 0.156, UV_GOLD)
+    mb.add_torus(0.0, 0.34, 0.0, 0.154, 0.022, UV_DARK_LEATHER, major_segs=22, minor_segs=8)
+    mb.add_torus(0.0, 0.34, 0.154, 0.034, 0.009, UV_GOLD, major_segs=16, minor_segs=6, tilt_x=math.pi * 0.5)
+    mb.add_sphere(0.0, 0.34, 0.162, 0.022, 0.022, 0.014, UV_STARLIGHT, rings=8, segs=12)
+
+    # Folded hood & tall mystic collar draped over back
+    mb.add_torus(0.0, 0.56, -0.01, 0.118, 0.034, UV_CLOAK, major_segs=20, minor_segs=8, tilt_x=0.22)
+    mb.add_sphere(0.0, 0.54, -0.105, 0.115, 0.088, 0.095, UV_CLOAK, rings=10, segs=16)
     mb.write_glb(out_path, atlases)
 
 
 def build_gems(out_path: Path, atlases):
-    """Sparkling cluster of cut ruby, emerald and sapphire dungeon gemstones."""
+    """Brilliant-cut cluster of multi-faceted rubies, emeralds, sapphires & diamonds
+    set into a dark gilt treasure matrix with scattered cut jewels."""
     mb = ItemMeshBuilder()
+    # Dark gold-flecked rocky ore matrix base so gems catch specular highlights cleanly
+    mb.add_sphere(0.0, 0.030, 0.0, 0.21, 0.038, 0.19, UV_IRON, rings=8, segs=18)
+    mb.add_sphere(0.03, 0.042, -0.02, 0.14, 0.030, 0.13, UV_GOLD, rings=7, segs=14)
 
-    def _add_gem(cx: float, cy: float, cz: float, rx: float, ry: float, uv_rect):
-        mb.add_frustum_y(cx, cz, cy, cy + ry, rx, 0.0, uv_rect, segs=6, cap_bot=False, cap_top=False)
-        mb.add_frustum_y(cx, cz, cy - ry * 0.55, cy, 0.0, rx, uv_rect, segs=6, cap_bot=False, cap_top=False)
+    def _add_brilliant_crystal(cx: float, cy: float, cz: float, r: float, h: float, tilt_x: float, tilt_z: float, uv_rect):
+        # Razor-sharp 6-sided hexagonal gemstone spire (straight prism shaft + crisp pyramidal point)
+        segs = 6
+        prof = [
+            (0.00, r * 0.92),
+            (0.68, r * 0.96),
+            (1.00, 0.002),
+        ]
+        rings = []
+        ct_x, st_x = math.cos(tilt_x), math.sin(tilt_x)
+        ct_z, st_z = math.cos(tilt_z), math.sin(tilt_z)
+        for ft, rad in prof:
+            ring = []
+            ly = ft * h
+            for s in range(segs):
+                a = 2.0 * math.pi * s / segs
+                lx = math.cos(a) * rad
+                lz = math.sin(a) * rad
+                x1 = lx * ct_z - ly * st_z
+                y1 = lx * st_z + ly * ct_z
+                y2 = y1 * ct_x - lz * st_x
+                z2 = y1 * st_x + lz * ct_x
+                ring.append((cx + x1, cy + y2, cz + z2))
+            rings.append(ring)
+        mb.add_loft(rings, uv_rect, closed_u=True, cap_start=True, cap_end=False)
 
-    _add_gem(0.0, 0.09, 0.0, 0.095, 0.135, UV_RUBY)
-    _add_gem(-0.11, 0.065, 0.075, 0.072, 0.095, UV_EMERALD)
-    _add_gem(0.11, 0.065, 0.065, 0.075, 0.105, UV_STARLIGHT)
-    _add_gem(0.01, 0.055, -0.10, 0.065, 0.085, UV_GOLD)
-    mb.write_glb(out_path, atlases, crease_deg=25.0)
+    _add_brilliant_crystal(0.00, 0.028,  0.00, 0.064, 0.28,  0.06, -0.05, UV_RUBY)
+    _add_brilliant_crystal(-0.09, 0.024, 0.06, 0.052, 0.22,  0.26,  0.34, UV_EMERALD)
+    _add_brilliant_crystal(0.09, 0.024,  0.05, 0.056, 0.24,  0.22, -0.32, UV_STARLIGHT)
+    _add_brilliant_crystal(0.01, 0.022, -0.09, 0.048, 0.20, -0.30,  0.12, UV_GOLD)
+    _add_brilliant_crystal(-0.09, 0.018, -0.07, 0.040, 0.16, -0.28,  0.40, UV_STARLIGHT)
+    _add_brilliant_crystal(0.10, 0.018, -0.06, 0.038, 0.15, -0.26, -0.38, UV_RUBY)
+    # 3 sharp brilliant-cut octahedron jewels resting beside the crystal cluster
+    for gx, gz, guv in ((0.17, 0.11, UV_EMERALD), (-0.16, 0.10, UV_RUBY), (0.04, 0.16, UV_STARLIGHT)):
+        mb.add_frustum_y(gx, gz, 0.002, 0.034, 0.004, 0.048, guv, segs=6, cap_bot=False, cap_top=False)
+        mb.add_frustum_y(gx, gz, 0.034, 0.068, 0.048, 0.004, guv, segs=6, cap_bot=False, cap_top=False)
+    mb.write_glb(out_path, atlases, crease_deg=12.0)
 
 
 def build_bottle_drink(out_path: Path, atlases):
-    """Dark emerald-glass tavern wine/ale bottle with cork stopper & cream label."""
+    """Hand-blown curved emerald tavern wine bottle with cork, crimson wax seal & parchment label,
+    paired with a turned brass drinking goblet."""
     mb = ItemMeshBuilder()
-    mb.add_frustum_y(0.0, 0.0, 0.0, 0.22, 0.095, 0.092, UV_EMERALD, segs=18)
-    mb.add_frustum_y(0.0, 0.0, 0.22, 0.30, 0.092, 0.034, UV_EMERALD, segs=18)
-    mb.add_frustum_y(0.0, 0.0, 0.30, 0.40, 0.034, 0.032, UV_EMERALD, segs=16)
-    mb.add_frustum_y(0.0, 0.0, 0.39, 0.44, 0.028, 0.030, UV_YEW, segs=14)
-    mb.add_frustum_y(0.0, 0.0, 0.08, 0.18, 0.098, 0.097, UV_CREAM, segs=18, cap_bot=False, cap_top=False)
+    # Smoothly lofted hand-blown wine bottle profile (left of center)
+    bx = -0.065
+    bottle_rings = []
+    for y, r in [
+        (0.00, 0.088), (0.02, 0.095), (0.14, 0.098), (0.21, 0.092),
+        (0.25, 0.070), (0.29, 0.042), (0.36, 0.033), (0.40, 0.036), (0.415, 0.032),
+    ]:
+        ring = [(bx + math.cos(2.0 * math.pi * s / 22) * r, y, math.sin(2.0 * math.pi * s / 22) * r) for s in range(22)]
+        bottle_rings.append(ring)
+    mb.add_loft(bottle_rings, UV_EMERALD, closed_u=True, cap_start=True, cap_end=True)
+    # Glass lip ring, tapered cork & crimson wax seal collar
+    mb.add_torus(bx, 0.398, 0.0, 0.036, 0.007, UV_EMERALD, major_segs=18, minor_segs=6)
+    mb.add_frustum_y(bx, 0.0, 0.41, 0.46, 0.026, 0.029, UV_YEW, segs=16)
+    mb.add_frustum_y(bx, 0.0, 0.37, 0.415, 0.038, 0.035, UV_RUBY, segs=16, cap_bot=False, cap_top=False)
+    # Embossed parchment tavern label with red wax emblem
+    mb.add_frustum_y(bx, 0.0, 0.085, 0.195, 0.101, 0.100, UV_CREAM, segs=22, cap_bot=False, cap_top=False)
+    mb.add_sphere(bx, 0.14, 0.101, 0.022, 0.022, 0.008, UV_RUBY, rings=6, segs=10)
+
+    # Turned brass tavern goblet resting beside the bottle
+    gx, gz = 0.115, 0.035
+    gob_rings = []
+    for y, r in [
+        (0.00, 0.056), (0.018, 0.048), (0.035, 0.018), (0.095, 0.016),
+        (0.115, 0.028), (0.145, 0.062), (0.205, 0.072), (0.220, 0.075),
+    ]:
+        ring = [(gx + math.cos(2.0 * math.pi * s / 20) * r, y, gz + math.sin(2.0 * math.pi * s / 20) * r) for s in range(20)]
+        gob_rings.append(ring)
+    mb.add_loft(gob_rings, UV_GOLD, closed_u=True, cap_start=True, cap_end=True)
+    mb.add_torus(gx, 0.068, gz, 0.022, 0.007, UV_GOLD, major_segs=14, minor_segs=6)
+    mb.add_frustum_y(gx, gz, 0.19, 0.212, 0.064, 0.064, UV_RUBY, segs=18)
     mb.write_glb(out_path, atlases)
 
 
 def build_slime_mold(out_path: Path, atlases):
-    """Clustered glowing edible dungeon slime mold dome."""
+    """Lush organic bioluminescent dungeon slime-mold cluster with velvety green cushions,
+    glistening amber spore pearls, and damp mossy mat."""
     mb = ItemMeshBuilder()
-    mb.add_sphere(0.0, 0.075, 0.0, 0.16, 0.085, 0.15, UV_EMERALD, rings=10, segs=18)
-    mb.add_sphere(0.11, 0.055, 0.07, 0.095, 0.062, 0.09, UV_EMERALD, rings=8, segs=14)
-    mb.add_sphere(-0.10, 0.055, -0.06, 0.088, 0.058, 0.085, UV_GOLD, rings=8, segs=14)
-    mb.add_sphere(0.02, 0.145, 0.01, 0.052, 0.042, 0.052, UV_FLAME, rings=8, segs=12)
+    # Damp mossy base pad
+    mb.add_sphere(0.0, 0.024, 0.0, 0.24, 0.028, 0.22, UV_CLOAK, rings=8, segs=20)
+    # 7 sculpted organic undulating mold lobes
+    lobes = [
+        (0.00, 0.088,  0.00, 0.145, 0.095, 0.140, UV_EMERALD),
+        (0.12, 0.062,  0.06, 0.096, 0.068, 0.092, UV_EMERALD),
+        (-0.11, 0.064, 0.07, 0.092, 0.066, 0.088, UV_EMERALD),
+        (-0.08, 0.058, -0.10, 0.088, 0.062, 0.086, UV_CLOAK),
+        (0.09, 0.056, -0.09, 0.084, 0.060, 0.082, UV_EMERALD),
+        (0.02, 0.155,  0.01, 0.068, 0.056, 0.066, UV_GOLD),
+        (-0.06, 0.122, 0.04, 0.052, 0.046, 0.050, UV_GOLD),
+    ]
+    for lx, ly, lz, rx, ry, rz, uv in lobes:
+        mb.add_sphere(lx, ly, lz, rx, ry, rz, uv, rings=10, segs=16)
+    # Glowing amber spore pearls on tiny raised stalks
+    for si in range(7):
+        sa = si * (2.0 * math.pi / 7.0) + 0.3
+        sr = 0.09 + (si % 2) * 0.045
+        sx, sz = math.cos(sa) * sr, math.sin(sa) * sr
+        sy = 0.11 + (0.04 if si % 2 == 0 else 0.01)
+        mb.add_tube([(sx, sy - 0.04, sz), (sx * 1.08, sy + 0.045, sz * 1.08)], [0.012, 0.008], UV_CLOAK, segs=6)
+        mb.add_sphere(sx * 1.08, sy + 0.055, sz * 1.08, 0.022, 0.020, 0.022, UV_FLAME if si % 2 == 0 else UV_GOLD, rings=7, segs=10)
     mb.write_glb(out_path, atlases)
 
 

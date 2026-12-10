@@ -315,9 +315,10 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
          LowerItemName.Contains(TEXT("sapphire")) || LowerItemName.Contains(TEXT("rub")) ||
          LowerItemName.Contains(TEXT("emerald")) || LowerItemName.Contains(TEXT("diamond")));
     /* Flavor-colored Angband categories: Amulet(20), Ring(21), Staff(22), Wand(23), Rod(24),
-       Potion(26), Spellbooks(30..34), and Precious Gems (35). */
+       Potion(26), Mushroom(29), Spellbooks(30..34), and Precious Gems (35). */
     const bool bFlavorColored = (Tval == 20 || Tval == 21 || Tval == 22 || Tval == 23 ||
-        Tval == 24 || Tval == 26 || (Tval >= 30 && Tval <= 34) || bGemTreasure);
+        Tval == 24 || Tval == 26 || Tval == 29 || (Tval >= 30 && Tval <= 34) || bGemTreasure);
+    const bool bScrollItem = (Tval == 25);
     const bool bGoldItem = (Tval == 35);
 
     FLinearColor FlavorTint = (Attr >= 0) ? AngbandItemColorForAttr(Attr) : AccentGlowColor;
@@ -370,7 +371,7 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
     }
 
     /* Subtle floor glint & rarity beacon light so valuable loot stands out clearly in dark corridors */
-    bool bWantLight = bCatalogEmitLight || bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem || bFlavorColored || bGoldItem;
+    bool bWantLight = bCatalogEmitLight || bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem || bFlavorColored || bGoldItem || bScrollItem;
     float DesiredIntensity = bCatalogEmitLight ? 1.6f : 0.0f;
     float DesiredRadius = 200.0f;
     FLinearColor DesiredColor = AccentGlowColor;
@@ -402,8 +403,14 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
     else if (bFlavorColored)
     {
         DesiredColor = FlavorTint;
-        DesiredIntensity = (Tval == 26 || Tval == 21 || Tval == 20 || (Tval >= 30 && Tval <= 33)) ? 1.35f : 0.95f;
-        DesiredRadius = 175.0f;
+        DesiredIntensity = (Tval == 26 || Tval == 21 || Tval == 20 || (Tval >= 30 && Tval <= 33)) ? 1.45f : 1.05f;
+        DesiredRadius = 180.0f;
+    }
+    else if (bScrollItem)
+    {
+        DesiredColor = FLinearColor(0.96f, 0.84f, 0.56f);
+        DesiredIntensity = 0.72f;
+        DesiredRadius = 155.0f;
     }
 
     AccentGlowColor = DesiredColor;

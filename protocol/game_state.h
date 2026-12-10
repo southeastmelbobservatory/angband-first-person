@@ -43,6 +43,9 @@ typedef enum abfp_terrain_type {
 #define ABFP_ITEM_FLAG_AMMO       0x080u
 #define ABFP_ITEM_FLAG_QUIVER     0x100u
 #define ABFP_ITEM_FLAG_THROWABLE  0x200u
+#define ABFP_ITEM_FLAG_ARTIFACT   0x400u
+#define ABFP_ITEM_FLAG_EGO_MAGIC  0x800u
+#define ABFP_ITEM_FLAG_CURSED     0x1000u
 
 /* Spell capability bitflags exported on abfp_spell_entry.flags */
 #define ABFP_SPELL_FLAG_LEARNED   0x01u

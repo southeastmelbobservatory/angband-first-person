@@ -14,6 +14,17 @@ class UStaticMeshComponent;
 class AABFPDungeonActor;
 class UABFPVisualCatalog;
 
+struct FABFPCombatCallout
+{
+    FVector WorldLocation = FVector::ZeroVector;
+    FString Text;
+    FLinearColor Color = FLinearColor::White;
+    float Age = 0.0f;
+    float Duration = 1.05f;
+    float Scale = 1.05f;
+    bool bScreenCentered = false;
+};
+
 UCLASS(Config=Game, Blueprintable)
 class ANGBANDFIRSTPERSON_API AABFPFirstPersonPawn : public APawn
 {
@@ -51,6 +62,14 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     float GetDamageFlashAlpha() const { return FMath::Clamp(PlayerDamageFlashSeconds / 0.35f, 0.0f, 1.0f); }
+
+    const TArray<FABFPCombatCallout>& GetCombatCallouts() const { return CombatCallouts; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    float GetThreatIndicatorAlpha() const { return FMath::Clamp(ThreatIndicatorSeconds / 1.55f, 0.0f, 1.0f); }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    float GetThreatWorldYaw() const { return ThreatWorldYaw; }
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     bool IsHelpVisible() const { return bShowHelpOverlay; }
@@ -178,6 +197,9 @@ private:
     void TurnRight();
     void ToggleRun();
     void InteractForward();
+    void PrimaryContextAction();
+    void MenuScrollUp();
+    void MenuScrollDown();
     void WaitTurn();
     void GoUp();
     void GoDown();
@@ -256,6 +278,8 @@ private:
     void TryDemoInteract(int32 DX, int32 DY);
     void AddStatusMessage(const FString& Text);
     void AppendMessages(const TArray<FABFPMessage>& NewMessages);
+    void AddCombatCallout(const FVector& WorldLoc, const FString& Text, const FLinearColor& Color,
+        float Duration = 1.05f, float Scale = 1.05f, bool bScreenCentered = false);
     static FString DirectionCommandName(const TCHAR* Prefix, int32 DX, int32 DY);
     static float YawForGridDelta(int32 DX, int32 DY);
     static bool IsSolidWallForRun(EABFPTerrain Terrain);
@@ -319,6 +343,9 @@ private:
     float ReconnectRetrySeconds = 0.0f;
     float InitialConnectGraceSeconds = 0.0f;
     float PlayerDamageFlashSeconds = 0.0f;
+    float ThreatIndicatorSeconds = 0.0f;
+    float ThreatWorldYaw = 0.0f;
+    TArray<FABFPCombatCallout> CombatCallouts;
     float NewCharConfirmSeconds = 0.0f;
     float DeleteSaveConfirmSeconds = 0.0f;
     int32 DeleteSaveConfirmIndex = INDEX_NONE;

@@ -186,7 +186,7 @@ static void test_loopback_round_trip(void)
     assert(strstr(response, "\"player_stats\":[31,45,7,1234,12,20,0,500,500,18,0,88]") != NULL);
     assert(strstr(response, "\"messages\":[[2,\"You open the \\\"oak\\\" door.\"]]") != NULL);
     assert(strstr(response, "\"inventory\":[[0,\"a\",0,") != NULL);
-    assert(strstr(response, "\"shop\":{\"is_home\":false,\"name\":\"General Store\",\"owner\":\"Bilbo\"") != NULL);
+    assert(strstr(response, "\"shop\":{\"is_home\":false,\"no_selling\":false,\"name\":\"General Store\",\"owner\":\"Bilbo\"") != NULL);
     assert(strstr(response, "\"saves\":[[\"Aragorn\",\"Aragorn, L4 Half-Orc Paladin, at DL1\",1,0]]") != NULL);
     assert(strstr(response, "\"level_map\":[10,5,3,2,\"3cbdf\"]") != NULL);
     assert(strstr(response, "\"initial\":true") != NULL);

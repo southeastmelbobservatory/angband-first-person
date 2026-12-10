@@ -17,6 +17,7 @@ import html as html_lib
 import importlib.util
 import json
 import math
+import re
 import struct
 import subprocess
 import urllib.request
@@ -639,20 +640,28 @@ ANGBAND_COLORS = {
 def compute_variant_scale(name: str, is_unique: bool) -> float:
     """Exact Python mirror of ABFPCreatureActor.cpp ComputeVariantScaleMul()."""
     lo = name.lower()
+    def _has_word(w: str) -> bool:
+        return bool(re.search(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", lo))
     mul = 1.0
-    if any(k in lo for k in ("small ", "baby ", "little ", "scruffy ", "tiny ")):
+    if any(_has_word(k) for k in ("small", "baby", "little", "scruffy", "tiny")):
         mul = 0.75
-    elif any(k in lo for k in ("young ", "novice ", "apprentice", "acolyte", "filthy ", "pitiful")):
+    elif any(_has_word(k) for k in ("young", "novice", "apprentice", "acolyte", "filthy", "pitiful")):
         mul = 0.88
-    elif any(k in lo for k in ("ancient ", "great ", "greater ", "elder ", "grand master", "archlich", "wyrm")):
+    elif any(_has_word(k) for k in ("ancient", "great", "greater", "elder", "grand master", "archlich", "wyrm")):
         mul = 1.22
-    elif any(k in lo for k in ("uruk", "captain", "chieftain", "chief", "king", "lord", "master ")):
+    elif any(_has_word(k) for k in ("uruk", "captain", "chieftain", "chief", "king", "lord", "master")):
         mul = 1.13
-    elif any(k in lo for k in ("large ", "mature ", "cave ", "veteran")):
+    elif any(_has_word(k) for k in ("large", "mature", "cave", "veteran")):
         mul = 1.09
+    if any(_has_word(k) for k in ("hobbit", "halfling", "gnome")):
+        mul *= 0.78
+    elif any(_has_word(k) for k in ("dwarf", "dwarven")) or "stonefoot" in lo:
+        mul *= 0.86
+    elif "pseudo-dragon" in lo or "pseudodragon" in lo:
+        mul *= 0.84
     if is_unique:
         mul *= 1.10
-    return round(max(0.66, min(1.44, mul)), 2)
+    return round(max(0.62, min(1.44, mul)), 2)
 
 
 def build_interactive_html(

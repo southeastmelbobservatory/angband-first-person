@@ -902,6 +902,15 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         LanternElapsed = FMath::Fmod(LanternElapsed, 6283.1853f);
     }
     PlayerDamageFlashSeconds = FMath::Max(0.0f, PlayerDamageFlashSeconds - DeltaSeconds);
+    ThreatIndicatorSeconds = FMath::Max(0.0f, ThreatIndicatorSeconds - DeltaSeconds);
+    for (int32 CalloutIdx = CombatCallouts.Num() - 1; CalloutIdx >= 0; --CalloutIdx)
+    {
+        CombatCallouts[CalloutIdx].Age += DeltaSeconds;
+        if (CombatCallouts[CalloutIdx].Age >= CombatCallouts[CalloutIdx].Duration)
+        {
+            CombatCallouts.RemoveAtSwap(CalloutIdx);
+        }
+    }
     AttackSwingSeconds = FMath::Max(0.0f, AttackSwingSeconds - DeltaSeconds);
     SpellCastFlashSeconds = FMath::Max(0.0f, SpellCastFlashSeconds - DeltaSeconds);
     CameraTrauma = FMath::Max(0.0f, CameraTrauma - DeltaSeconds * 3.4f);
@@ -1103,6 +1112,8 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         FABFPSnapshot AuthoritativeSnapshot;
         if (NetworkClient.PollSnapshot(AuthoritativeSnapshot))
         {
+            const float CalloutCellSize = Dungeon ? Dungeon->CellSize : 400.0f;
+            const int32 PrevPlayerHP = CurrentSnapshot.PlayerHitPoints;
             for (const FABFPEvent& Event : AuthoritativeSnapshot.Events)
             {
                 if (Event.Type == EABFPEventType::Damage && Event.TargetId == 1)
@@ -1112,10 +1123,99 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                     CameraKickPitch = -2.8f;
                     CameraKickRoll = ((Event.Turn & 1) == 0 ? 1.0f : -1.0f) * 3.4f;
                     OnPlayerDamaged(Event.Value);
+                    if (Event.Value > 0)
+                    {
+                        AddCombatCallout(
+                            FVector::ZeroVector,
+                            FString::Printf(TEXT("-%d HP"), Event.Value),
+                            FLinearColor(1.0f, 0.28f, 0.24f, 1.0f),
+                            1.05f,
+                            1.18f,
+                            true);
+                    }
+
+                    /* Determine attacker bearing for directional hit chevron:
+                       prefer message-matched attacker, else nearest awake monster. */
+                    bool bFoundAttacker = false;
+                    int32 AttackerDX = 0;
+                    int32 AttackerDY = 0;
+                    for (const FABFPMessage& Msg : AuthoritativeSnapshot.Messages)
+                    {
+                        const FString LowMsg = Msg.Text.ToLower();
+                        const bool bIsEnemyAttackMsg =
+                            LowMsg.Contains(TEXT("hits you")) || LowMsg.Contains(TEXT("bites you")) ||
+                            LowMsg.Contains(TEXT("claws you")) || LowMsg.Contains(TEXT("stings you")) ||
+                            LowMsg.Contains(TEXT("touches you")) || LowMsg.Contains(TEXT("gazes at you")) ||
+                            LowMsg.Contains(TEXT("crushes you")) || LowMsg.Contains(TEXT("breathes")) ||
+                            LowMsg.Contains(TEXT("casts")) || LowMsg.Contains(TEXT("shoots")) ||
+                            LowMsg.Contains(TEXT("fires")) || LowMsg.Contains(TEXT("spits")) ||
+                            LowMsg.Contains(TEXT("scratches you"));
+                        if (!bIsEnemyAttackMsg) continue;
+                        for (const FABFPEntity& Ent : AuthoritativeSnapshot.Entities)
+                        {
+                            if (Ent.Type != EABFPEntityType::Monster || Ent.HitPoints <= 0 || Ent.Name.IsEmpty()) continue;
+                            if (LowMsg.Contains(Ent.Name.ToLower()))
+                            {
+                                AttackerDX = Ent.X - AuthoritativeSnapshot.PlayerX;
+                                AttackerDY = Ent.Y - AuthoritativeSnapshot.PlayerY;
+                                if (AttackerDX != 0 || AttackerDY != 0)
+                                {
+                                    bFoundAttacker = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (bFoundAttacker) break;
+                    }
+                    if (!bFoundAttacker)
+                    {
+                        int32 BestThreatScore = MAX_int32;
+                        for (const FABFPEntity& Ent : AuthoritativeSnapshot.Entities)
+                        {
+                            if (Ent.Type != EABFPEntityType::Monster || Ent.HitPoints <= 0) continue;
+                            if ((Ent.VariantId & ABFPMonsterStatusFlags::Asleep) != 0) continue;
+                            const int32 DX = Ent.X - AuthoritativeSnapshot.PlayerX;
+                            const int32 DY = Ent.Y - AuthoritativeSnapshot.PlayerY;
+                            if (DX == 0 && DY == 0) continue;
+                            const int32 Cheb = FMath::Max(FMath::Abs(DX), FMath::Abs(DY));
+                            const int32 Score = Cheb * 100 + DX * DX + DY * DY;
+                            if (Score < BestThreatScore)
+                            {
+                                BestThreatScore = Score;
+                                AttackerDX = DX;
+                                AttackerDY = DY;
+                                bFoundAttacker = true;
+                            }
+                        }
+                    }
+                    if (bFoundAttacker)
+                    {
+                        ThreatWorldYaw = YawForGridDelta(AttackerDX, AttackerDY);
+                        ThreatIndicatorSeconds = 1.55f;
+                    }
+
                     if (LoadedVisualCatalog && LoadedVisualCatalog->PlayerHitSound)
                     {
                         UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->PlayerHitSound);
                     }
+                }
+                else if (Event.Type == EABFPEventType::Damage && Event.TargetId != 1 && Event.Value > 0)
+                {
+                    const float Jitter = static_cast<float>((CombatCallouts.Num() % 5) - 2) * 14.0f;
+                    const FVector HitWorldPos(
+                        Event.ToX * CalloutCellSize + Jitter,
+                        Event.ToY * CalloutCellSize - Jitter * 0.5f,
+                        152.0f);
+                    const FLinearColor HitCol = (Event.Value >= 15)
+                        ? FLinearColor(1.0f, 0.56f, 0.16f, 1.0f)
+                        : FLinearColor(1.0f, 0.84f, 0.28f, 1.0f);
+                    AddCombatCallout(
+                        HitWorldPos,
+                        FString::Printf(TEXT("-%d"), Event.Value),
+                        HitCol,
+                        1.05f,
+                        (Event.Value >= 15) ? 1.24f : 1.08f,
+                        false);
                 }
                 else if (Event.Type == EABFPEventType::Spell && Event.SubjectId == 1)
                 {
@@ -1126,9 +1226,21 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                     PlayPlayerAttackSwing();
                     CameraTrauma = FMath::Max(CameraTrauma, 0.22f);
                 }
-                else if (Event.Type == EABFPEventType::Death && Event.TargetId != 1)
+                else if (Event.Type == EABFPEventType::Death && Event.SubjectId != 1 &&
+                         Event.TargetId != 1 && !AuthoritativeSnapshot.bPlayerDead)
                 {
                     CameraTrauma = FMath::Max(CameraTrauma, 0.34f);
+                    const FVector SlainPos(
+                        Event.ToX * CalloutCellSize,
+                        Event.ToY * CalloutCellSize,
+                        204.0f);
+                    AddCombatCallout(
+                        SlainPos,
+                        TEXT("SLAIN!"),
+                        FLinearColor(1.0f, 0.90f, 0.30f, 1.0f),
+                        1.25f,
+                        1.22f,
+                        false);
                 }
             }
 
@@ -1138,6 +1250,38 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                 AuthoritativeSnapshot.DungeonDepth != CurrentSnapshot.DungeonDepth;
             const int32 PrevGold = CurrentSnapshot.PlayerGold;
             const int32 PrevLevel = CurrentSnapshot.PlayerLevel;
+            if (!bFirstState && !bExitedBirth && !bLevelChanged &&
+                !AuthoritativeSnapshot.Birth.bActive && !AuthoritativeSnapshot.bPlayerDead &&
+                AuthoritativeSnapshot.PlayerHitPoints >= PrevPlayerHP + 4)
+            {
+                bool bHealActionMsg = false;
+                for (const FABFPMessage& Msg : AuthoritativeSnapshot.Messages)
+                {
+                    const FString Low = Msg.Text.ToLower();
+                    if (Low.Contains(TEXT("feel better")) || Low.Contains(TEXT("healed")) ||
+                        Low.Contains(TEXT("restored")) || Low.Contains(TEXT("quaff")) ||
+                        Low.Contains(TEXT("cast")))
+                    {
+                        bHealActionMsg = true;
+                        break;
+                    }
+                }
+                if (bHealActionMsg)
+                {
+                    AddCombatCallout(
+                        FVector::ZeroVector,
+                        FString::Printf(TEXT("+%d HP"), AuthoritativeSnapshot.PlayerHitPoints - PrevPlayerHP),
+                        FLinearColor(0.32f, 0.96f, 0.54f, 1.0f),
+                        1.10f,
+                        1.14f,
+                        true);
+                }
+            }
+            if (bLevelChanged || bExitedBirth)
+            {
+                CombatCallouts.Reset();
+                ThreatIndicatorSeconds = 0.0f;
+            }
             AppendMessages(AuthoritativeSnapshot.Messages);
             if (!bFirstState && !bExitedBirth && !AuthoritativeSnapshot.Birth.bActive && LoadedVisualCatalog)
             {
@@ -1797,6 +1941,9 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     }
     PlayerInputComponent->BindKey(EKeys::L, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleMonsterLore);
     PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, this, &AABFPFirstPersonPawn::QuickEscape);
+    PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AABFPFirstPersonPawn::PrimaryContextAction);
+    PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AABFPFirstPersonPawn::MenuScrollUp);
+    PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AABFPFirstPersonPawn::MenuScrollDown);
 }
 
 FIntPoint AABFPFirstPersonPawn::GetFacingGridDelta() const
@@ -1935,6 +2082,25 @@ void AABFPFirstPersonPawn::AppendMessages(const TArray<FABFPMessage>& NewMessage
     {
         MessageHistory.RemoveAt(0, MessageHistory.Num() - MaxHistory);
     }
+}
+
+void AABFPFirstPersonPawn::AddCombatCallout(const FVector& WorldLoc, const FString& Text,
+    const FLinearColor& Color, float Duration, float Scale, bool bScreenCentered)
+{
+    if (Text.IsEmpty()) return;
+    if (CombatCallouts.Num() >= 18)
+    {
+        CombatCallouts.RemoveAt(0);
+    }
+    FABFPCombatCallout Entry;
+    Entry.WorldLocation = WorldLoc;
+    Entry.Text = Text;
+    Entry.Color = Color;
+    Entry.Age = 0.0f;
+    Entry.Duration = FMath::Max(0.25f, Duration);
+    Entry.Scale = Scale;
+    Entry.bScreenCentered = bScreenCentered;
+    CombatCallouts.Add(MoveTemp(Entry));
 }
 
 TArray<int32> AABFPFirstPersonPawn::GetMenuInventoryIndices(bool bEquippedOnly) const
@@ -3745,6 +3911,38 @@ void AABFPFirstPersonPawn::InteractForward()
     }
 
     const FIntPoint Delta = GetFacingGridDelta();
+    const FABFPCell* AheadCell = (Delta.X != 0 || Delta.Y != 0)
+        ? FindCellAt(CurrentSnapshot.PlayerX + Delta.X, CurrentSnapshot.PlayerY + Delta.Y)
+        : nullptr;
+    const bool bInteractableAhead = AheadCell && (
+        AheadCell->Terrain == EABFPTerrain::Door ||
+        AheadCell->Terrain == EABFPTerrain::DoorOpen ||
+        AheadCell->Terrain == EABFPTerrain::Trap ||
+        AheadCell->Terrain == EABFPTerrain::Rubble ||
+        AheadCell->Terrain == EABFPTerrain::Shop);
+
+    if (!bInteractableAhead)
+    {
+        if (FindEntityAt(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY, EABFPEntityType::Object) != nullptr)
+        {
+            AutoPickup();
+            return;
+        }
+        if (const FABFPCell* UnderfootCell = FindCellAt(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY))
+        {
+            if (UnderfootCell->Terrain == EABFPTerrain::StairsDown)
+            {
+                GoDown();
+                return;
+            }
+            if (UnderfootCell->Terrain == EABFPTerrain::StairsUp)
+            {
+                GoUp();
+                return;
+            }
+        }
+    }
+
     if (Delta.X == 0 && Delta.Y == 0) return;
 
     if (bLiveMode)
@@ -3754,6 +3952,101 @@ void AABFPFirstPersonPawn::InteractForward()
     }
 
     TryDemoInteract(Delta.X, Delta.Y);
+}
+
+void AABFPFirstPersonPawn::PrimaryContextAction()
+{
+    if (ActiveMenu != EABFPMenuMode::None || bExpandedMinimap || bFreeLooking) return;
+    if (CurrentSnapshot.bPlayerDead || CurrentSnapshot.Birth.bActive) return;
+    if (bIsRunning)
+    {
+        StopRunning();
+        return;
+    }
+
+    const FIntPoint Delta = GetFacingGridDelta();
+    const int32 AheadX = CurrentSnapshot.PlayerX + Delta.X;
+    const int32 AheadY = CurrentSnapshot.PlayerY + Delta.Y;
+
+    /* 1. Melee attack creature standing directly ahead */
+    if ((Delta.X != 0 || Delta.Y != 0) &&
+        FindEntityAt(AheadX, AheadY, EABFPEntityType::Monster) != nullptr)
+    {
+        MoveRelative(FVector2D(1.0f, 0.0f));
+        return;
+    }
+
+    /* 2. Open shop or interact with door / trap / rubble directly ahead */
+    if (CurrentSnapshot.Shop.bActive)
+    {
+        ToggleShop();
+        return;
+    }
+    if (const FABFPCell* AheadCell = FindCellAt(AheadX, AheadY))
+    {
+        if (AheadCell->Terrain == EABFPTerrain::Door ||
+            AheadCell->Terrain == EABFPTerrain::Trap ||
+            AheadCell->Terrain == EABFPTerrain::Rubble ||
+            AheadCell->Terrain == EABFPTerrain::Shop)
+        {
+            InteractForward();
+            return;
+        }
+    }
+
+    /* 3. Pick up item directly underfoot */
+    if (FindEntityAt(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY, EABFPEntityType::Object) != nullptr)
+    {
+        AutoPickup();
+        return;
+    }
+
+    /* 4. Fire equipped launcher at aimed visible monster with clear line of fire */
+    if (CurrentSnapshot.bHasLauncher)
+    {
+        const FABFPEntity* AimTarget = GetActiveRangedTarget(nullptr);
+        if (AimTarget && HasClearLineOfFireTo(AimTarget->X, AimTarget->Y))
+        {
+            bool bHasAmmo = false;
+            for (const FABFPInventoryItem& InvItem : CurrentSnapshot.Inventory)
+            {
+                if (!InvItem.bEquipped && (InvItem.Flags & (ABFPItemFlags::Ammo | ABFPItemFlags::Quiver)) != 0)
+                {
+                    bHasAmmo = true;
+                    break;
+                }
+            }
+            if (bHasAmmo)
+            {
+                QuickFire();
+                return;
+            }
+        }
+    }
+}
+
+void AABFPFirstPersonPawn::MenuScrollUp()
+{
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation)
+    {
+        MoveForward();
+    }
+    else if (ActiveMenu != EABFPMenuMode::None)
+    {
+        MoveMenuSelection(-1);
+    }
+}
+
+void AABFPFirstPersonPawn::MenuScrollDown()
+{
+    if (ActiveMenu == EABFPMenuMode::CharacterCreation)
+    {
+        MoveBackward();
+    }
+    else if (ActiveMenu != EABFPMenuMode::None)
+    {
+        MoveMenuSelection(1);
+    }
 }
 
 void AABFPFirstPersonPawn::WaitTurn()

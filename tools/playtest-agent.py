@@ -2691,7 +2691,8 @@ class PlaytestBot:
             # Early heavy/poisonous foes to step past when still low HP
             fragile_avoid_melee = (
                 "naga", "orc captain", "uruk", "rattlesnake", "copperhead", "spider", "centipede",
-                "spotted mushroom", "purple mushroom",
+                "spotted mushroom", "purple mushroom", "mamba", "scorpion", "harpy",
+                "orc shaman", "dark elf", "ogre", "hill orc",
             )
             deep_avoid_melee = (
                 "tiger", "panther", "sabre-tooth", "grizzly", "bear", "griffon", "hippogriff",
@@ -2900,8 +2901,11 @@ class PlaytestBot:
                     cand = f"READ {idx}"
                     if not eq and (flags & ITEM_FLAG_SCROLL) and "deep descent" in name.lower() and self._can_try(cand, turn_now):
                         return cand
-            # Don't rush a squishy Lv-1 hero into DL 2 before grabbing Lv 2 (~34+ HP) on DL 1
-            if depth == 1 and max_hp <= 24 and int(pstats[2]) < 2 and mem.turns_spent < 220 and mem.stagnant_turns < 45:
+            # Don't rush an under-leveled squishy hero deeper before building safe HP/level
+            hero_lv_now = int(pstats[2])
+            if depth == 1 and max_hp <= 24 and hero_lv_now < 2 and mem.turns_spent < 220 and mem.stagnant_turns < 45:
+                explored_enough = False
+            elif 2 <= depth <= 6 and max_hp < depth * 12 and hero_lv_now < depth + 1 and mem.turns_spent < 180 and mem.stagnant_turns < 35:
                 explored_enough = False
             # Also don't step into danger when standing right next to a dangerous ranged/breathing enemy: step away!
             if depth >= 6 and dangerous_coords and hp_ratio < 0.72 and cur not in mem.down_stairs:

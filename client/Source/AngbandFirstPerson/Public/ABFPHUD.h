@@ -24,6 +24,7 @@ private:
     void DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawStatusPills(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot, float PanelX, float TopY, float PanelW);
     void DrawCompassBar(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+    void DrawCombatFeedback(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawEventBanner(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawMessageLog(const AABFPFirstPersonPawn* Pawn);

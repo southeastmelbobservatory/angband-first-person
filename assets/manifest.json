@@ -782,6 +782,7 @@
         "wisp",
         "phantom",
         "shade",
+        "poltergeist",
         "ossë",
         "herald of ulmo"
       ],
@@ -888,7 +889,6 @@
       "rigged": true,
       "keywords": [
         "vampire",
-        "poltergeist",
         "nightwalker"
       ],
       "scale": [
@@ -1170,7 +1170,7 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.667,
         1.0
       ]
     },
@@ -1268,7 +1268,7 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.5,
         1.0
       ]
     },
@@ -1304,7 +1304,7 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.667,
         1.0
       ]
     },
@@ -1371,7 +1371,7 @@
       "tint_uv_rect": [
         0.0,
         0.0,
-        1.0,
+        0.667,
         1.0
       ]
     },
@@ -1790,6 +1790,36 @@
       "source": "procedural"
     },
     {
+      "id": "abfp_scorpion",
+      "source": "procedural",
+      "dest": "creatures/abfp_scorpion.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Scorpion",
+      "rigged": false,
+      "keywords": [
+        "scorpion"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "target_height_cm": 118,
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.333,
+        1.0
+      ],
+      "hit_sound": "imp_hurt",
+      "death_sound": "imp_death",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "cc0_spider",
       "source": "procedural",
       "dest": "creatures/abfp_cave_spider.glb",
@@ -1803,8 +1833,7 @@
         "tarantula",
         "widow",
         "spinner",
-        "weaver",
-        "scorpion"
+        "weaver"
       ],
       "scale": [
         1.0,
@@ -1828,6 +1857,43 @@
       ]
     },
     {
+      "id": "abfp_harpy",
+      "source": "procedural",
+      "dest": "creatures/abfp_harpy.glb",
+      "unreal_dest": "/Game/Assets/Creatures/Harpy",
+      "rigged": false,
+      "keywords": [
+        "harpy",
+        "siren",
+        "erinys"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "location_offset": [
+        0,
+        0,
+        48
+      ],
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "target_height_cm": 185,
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "hit_sound": "imp_hurt",
+      "death_sound": "imp_death",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "cc0_vampire_bat",
       "dest": "creatures/abfp_bat.glb",
       "unreal_dest": "/Game/Assets/Creatures/Bat",
@@ -1835,8 +1901,7 @@
       "keywords": [
         "bat",
         "doombat",
-        "bird",
-        "harpy"
+        "bird"
       ],
       "scale": [
         1.0,
@@ -1874,6 +1939,7 @@
       "keywords": [
         "baby",
         "young dragon",
+        "pseudo-dragon",
         "pseudodragon",
         "hatchling"
       ],
@@ -2099,8 +2165,7 @@
         "uglúk",
         "ugluk",
         "lugdush",
-        "golfimbul",
-        "mughash"
+        "golfimbul"
       ]
     },
     {
@@ -2623,6 +2688,40 @@
       "source": "procedural"
     },
     {
+      "id": "abfp_umber_hulk",
+      "source": "procedural",
+      "dest": "creatures/abfp_umber_hulk.glb",
+      "unreal_dest": "/Game/Assets/Creatures/UmberHulk",
+      "rigged": false,
+      "keywords": [
+        "umber hulk",
+        "hulk",
+        "umber",
+        "xorn",
+        "xaren"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotation_offset": [
+        0,
+        -90,
+        0
+      ],
+      "target_height_cm": 248,
+      "tint_uv_rect": [
+        0.0,
+        0.0,
+        0.25,
+        1.0
+      ],
+      "hit_sound": "brute_hurt",
+      "death_sound": "brute_death",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "cc0_stone_golem",
       "url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/stone-golem/rigged/stone-golem-rigged.glb",
       "dest": "creatures/stone_golem_rigged.glb",
@@ -2631,10 +2730,6 @@
       "keywords": [
         "golem",
         "colbran",
-        "xorn",
-        "xaren",
-        "hulk",
-        "umber",
         "statue",
         "automaton",
         "pukelman",
@@ -4359,9 +4454,9 @@
         "sling"
       ],
       "scale": [
-        1.15,
-        1.15,
-        1.15
+        1.45,
+        1.45,
+        1.45
       ],
       "location_offset": [
         0,
