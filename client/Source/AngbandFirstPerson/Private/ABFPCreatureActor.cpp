@@ -1071,6 +1071,11 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         Lower.Contains(TEXT("hippogriff")) || Lower.Contains(TEXT("manticore")) ||
         Lower.Contains(TEXT("chimaera")) || Lower.Contains(TEXT("gorgimaera")) ||
         Lower.Contains(TEXT("vrock")) || Lower.Contains(TEXT("pazuzu")) ||
+        Lower.Contains(TEXT("pit fiend")) || Lower.Contains(TEXT("glabrezu")) ||
+        Lower.Contains(TEXT("nalfeshnee")) || Lower.Contains(TEXT("hezrou")) ||
+        Lower.Contains(TEXT("osyluth")) || Lower.Contains(TEXT("horned reaper")) ||
+        Lower.Contains(TEXT("greater demon")) || Lower.Contains(TEXT("major demon")) ||
+        Lower.Contains(TEXT("demon lord")) ||
         Lower.Contains(TEXT("neekerbreeker")) || Lower.Contains(TEXT("wasp")) ||
         ContainsWholeWord(Lower, TEXT("bee")) || Lower.Contains(TEXT("hornet")) ||
         Lower.Contains(TEXT("mosquito")) || ContainsWholeWord(Lower, TEXT("moth")) ||
@@ -1107,7 +1112,7 @@ void AABFPCreatureActor::SetCreatureAppearance(const FString& Name, int32 KindId
         Lower.Contains(TEXT("tentacle"));
     bStationaryFloraSpecies = Lower.Contains(TEXT("mold")) || Lower.Contains(TEXT("mushroom")) ||
         Lower.Contains(TEXT("shrieker")) || Lower.Contains(TEXT("spore")) ||
-        Lower.Contains(TEXT("statue"));
+        Lower.Contains(TEXT("quylthulg")) || Lower.Contains(TEXT("statue"));
     bHoppingSpecies = Lower.Contains(TEXT("frog")) || Lower.Contains(TEXT("toad")) ||
         ContainsWholeWord(Lower, TEXT("flea")) || Lower.Contains(TEXT("rabbit")) ||
         ContainsWholeWord(Lower, TEXT("hare"));

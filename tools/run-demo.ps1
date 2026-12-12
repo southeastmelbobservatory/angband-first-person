@@ -32,7 +32,13 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 if (-not $ProjectPath) {
-    $ProjectPath = Join-Path $RepoRoot "client\AngbandFirstPerson.uproject"
+    $Client58Proj = Join-Path $RepoRoot "client 5.8\AngbandFirstPerson.uproject"
+    if (Test-Path $Client58Proj) {
+        $ProjectPath = $Client58Proj
+    }
+    else {
+        $ProjectPath = Join-Path $RepoRoot "client\AngbandFirstPerson.uproject"
+    }
 }
 $ProjectPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
 

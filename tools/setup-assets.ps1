@@ -7,10 +7,16 @@ param(
     [string]$ProjectPath = "",
 
     [Parameter(Mandatory = $false)]
-    [switch]$AutoImport
+    [switch]$AutoImport,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$ForceReimport
 )
 
 $ErrorActionPreference = "Stop"
+if ($ForceReimport) {
+    $AutoImport = $true
+}
 
 $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 $FetchScript = Join-Path $PSScriptRoot "fetch-assets.py"
@@ -39,12 +45,19 @@ if (-not $AutoImport) {
 }
 
 if (-not $ProjectPath) {
-    $ProjectPath = Join-Path $RepoRoot "client\AngbandFirstPerson.uproject"
+    $Client58Proj = Join-Path $RepoRoot "client 5.8\AngbandFirstPerson.uproject"
+    if (Test-Path $Client58Proj) {
+        $ProjectPath = $Client58Proj
+    }
+    else {
+        $ProjectPath = Join-Path $RepoRoot "client\AngbandFirstPerson.uproject"
+    }
 }
 $ProjectPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
 if (-not (Test-Path $ProjectPath)) {
     throw "Unreal project was not found: $ProjectPath"
 }
+Write-Host "Target Unreal project: $ProjectPath" -ForegroundColor Cyan
 
 if (-not $EngineRoot) {
     $EpicGamesRoot = Join-Path $env:ProgramFiles "Epic Games"

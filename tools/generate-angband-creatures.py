@@ -1193,25 +1193,68 @@ def gen_reared_cobra(out_path: Path):
 
 
 def gen_gelatinous_cube(out_path: Path):
+    """Iconic D&D / Angband Gelatinous Cube: shimmering beveled aqua-emerald protoplasm cube
+    with rippling gel walls, pooling ooze skirt, and clearly visible trapped dungeon remains
+    (human skull, ribcage bones, rusty steel broadsword, and scattered gold coins)."""
     tex = make_pbr_atlas_pngs([
-        ((0.22, 0.74, 0.66), (0.64, 0.98, 0.92), "bubbles", 0.06, 0.05, 2.8),  # 0: Glossy rippling aqua gel
-        ((0.86, 0.80, 0.68), (0.58, 0.52, 0.42), "mottle",  0.62, 0.0,  2.2),  # 1: Trapped bleached bones/skull
+        ((0.16, 0.72, 0.64), (0.62, 0.99, 0.92), "bubbles", 0.05, 0.08, 3.0),  # 0: Glassy rippling emerald-aqua gel (tintable)
+        ((0.92, 0.87, 0.75), (0.58, 0.52, 0.42), "rings",   0.52, 0.0,  2.4),  # 1: Bleached victim skull & ribcage bones
+        ((0.46, 0.50, 0.56), (0.22, 0.24, 0.28), "chitin",  0.26, 0.84, 2.4),  # 2: Trapped steel broadsword & dark sockets
+        ((0.96, 0.78, 0.20), (0.62, 0.44, 0.08), "mottle",  0.22, 0.88, 2.0),  # 3: Suspended gold coins & sword pommel
     ])
-    mb = MeshBuilder(2)
-    def cube_deform(x, y, z, fu, fv):
-        m = (abs(x) ** 6 + abs(y) ** 6 + abs(z) ** 6) ** (1.0 / 6.0)
-        if m > 1e-5:
-            s = 0.66 / m
-            x, y, z = x * s, y * s, z * s
-        ripple = 1.0 + 0.035 * math.sin(fu * math.pi * 8.0 + fv * math.pi * 6.0)
-        return (x * ripple, y * ripple, z * ripple)
+    mb = MeshBuilder(4)
 
-    mb.add_ellipsoid((0.0, 0.66, 0.0), (0.66, 0.66, 0.66), band=0, seg_u=30, seg_v=22, deform_fn=cube_deform)
-    # Partially embedded bleached skull & bone fragments emerging near the gelatinous walls
-    mb.add_ellipsoid((0.18, 0.82, 0.58), (0.16, 0.18, 0.14), band=1, seg_u=16, seg_v=12, rot_xyz=(0.2, -0.3, 0.15))
-    mb.add_tube([(-0.48, 0.42, 0.56), (-0.18, 0.56, 0.60)], [0.042, 0.038], band=1, radial_seg=8)
-    mb.add_tube([(0.56, 0.36, -0.22), (0.60, 0.62, 0.16)], [0.038, 0.040], band=1, radial_seg=8)
-    mb.export_glb(out_path, tex)
+    # Crisp beveled quivering protoplasm cube (power-10 super-cube with organic surface ripples)
+    def cube_deform(x, y, z, fu, fv):
+        m = (abs(x) ** 10 + abs(y) ** 10 + abs(z) ** 10) ** 0.10
+        if m > 1e-5:
+            s = 0.72 / m
+            x, y, z = x * s, y * s, z * s
+        # Slight sagging bulge near floor + glossy vertical gel ripples
+        sag = 1.0 + max(0.0, -y) * 0.14
+        ripple = 1.0 + 0.028 * math.sin(fu * math.pi * 10.0 + y * 5.0) * math.cos(fv * math.pi * 6.0)
+        return (x * sag * ripple, y * (1.0 + 0.02 * math.sin(fu * math.pi * 8.0)), z * sag * ripple)
+
+    mb.add_ellipsoid((0.0, 0.74, 0.0), (0.72, 0.72, 0.72), band=0, seg_u=34, seg_v=24, deform_fn=cube_deform)
+
+    # Oozing basal puddle lobes spreading around Y=0
+    for k in range(8):
+        ang = (k / 8.0) * 2.0 * math.pi + 0.25
+        ca, sa = math.cos(ang), math.sin(ang)
+        mb.add_ellipsoid((ca * 0.76, 0.08, sa * 0.76), (0.24, 0.085, 0.20), band=0, seg_u=14, seg_v=8, rot_xyz=(0.0, -ang, 0.0))
+
+    # Suspended Human Skull pressed dramatically into front-right gelatinous face (+Z)
+    mb.add_ellipsoid((0.16, 0.94, 0.64), (0.17, 0.19, 0.15), band=1, seg_u=18, seg_v=14, rot_xyz=(0.15, -0.22, 0.12))
+    mb.add_ellipsoid((0.16, 0.77, 0.68), (0.11, 0.08, 0.10), band=1, seg_u=14, seg_v=10, rot_xyz=(0.15, -0.22, 0.12))
+    for side in (-1.0, 1.0):
+        mb.add_ellipsoid((0.16 + side * 0.065, 0.95, 0.76), (0.038, 0.036, 0.024), band=2, seg_u=10, seg_v=8)
+    mb.add_ellipsoid((0.16, 0.87, 0.77), (0.022, 0.032, 0.020), band=2, seg_u=8, seg_v=6)  # Nasal hollow
+
+    # Trapped Ribcage & Femur bones emerging near front-left and side faces
+    for ri in range(4):
+        ry = 0.44 + ri * 0.095
+        mb.add_tube(
+            [(-0.56, ry, 0.58), (-0.36, ry + 0.04, 0.71), (-0.16, ry - 0.01, 0.66)],
+            [0.026, 0.028, 0.022], band=1, radial_seg=7,
+        )
+    mb.add_tube([(0.64, 0.34, -0.26), (0.71, 0.62, 0.12)], [0.038, 0.036], band=1, radial_seg=8)
+    mb.add_ellipsoid((0.64, 0.33, -0.27), (0.055, 0.055, 0.055), band=1, seg_u=10, seg_v=8)
+    mb.add_ellipsoid((0.71, 0.63, 0.13), (0.055, 0.055, 0.055), band=1, seg_u=10, seg_v=8)
+
+    # Trapped Steel Broadsword skewering diagonally across upper-left corner!
+    mb.add_tube([(-0.62, 1.24, 0.42), (-0.28, 1.04, 0.66), (0.04, 0.84, 0.74)], [(0.022, 0.058), (0.020, 0.052), (0.008, 0.014)], band=2, radial_seg=8)
+    mb.add_tube([(-0.70, 1.14, 0.34), (-0.54, 1.34, 0.50)], [0.032, 0.032], band=3, radial_seg=8)  # Crossguard
+    mb.add_tube([(-0.62, 1.24, 0.42), (-0.82, 1.36, 0.28)], [0.030, 0.028], band=2, radial_seg=8)  # Grip
+    mb.add_ellipsoid((-0.84, 1.37, 0.26), (0.048, 0.048, 0.048), band=3, seg_u=10, seg_v=8)        # Gold pommel
+
+    # Gleaming suspended gold coins embedded near all visible walls
+    for cx, cy, cz, ry in (
+        (-0.34, 0.24, 0.72, 0.2), (0.44, 0.46, 0.71, -0.3), (0.38, 1.22, 0.66, 0.4),
+        (-0.71, 0.76, 0.18, 1.4), (0.71, 0.96, -0.14, 1.5), (0.05, 1.41, 0.20, 0.1),
+    ):
+        mb.add_ellipsoid((cx, cy, cz), (0.068, 0.068, 0.018), band=3, seg_u=12, seg_v=6, rot_xyz=(0.3, ry, 0.2))
+
+    mb.export_glb(out_path, tex, normal_scale=1.15)
 
 
 def gen_cave_spider(out_path: Path):
@@ -1715,135 +1758,184 @@ def gen_ape(out_path: Path):
 
 
 def gen_minotaur(out_path: Path):
-    """Sculpted Towering Minotaur / Dungeon Bull Beast: hulking shaggy-maned bipedal bull-warrior
-    with broad bovine head, sweeping curved bone war-horns, brass nose-ring, ember eyes & hooves."""
+    """Sculpted Towering Minotaur / Baphomet Labyrinth Warrior: hulking shaggy-maned bipedal bull-brute
+    with riveted leather chest harness, spiked war-belt, wide ridged bone war-horns, brass nose-ring,
+    burning ember eyes, cloven hooves, and a colossal double-bladed bronze-iron Labrys greataxe."""
     tex = make_pbr_atlas_pngs([
-        ((0.40, 0.22, 0.12), (0.22, 0.11, 0.06), "fur",    0.76, 0.0,  3.2),  # 0: Shaggy muscular bull hide (tintable)
-        ((0.18, 0.12, 0.10), (0.34, 0.24, 0.18), "mottle", 0.52, 0.10, 2.2),  # 1: Dark snout, hooves & leather belt
+        ((0.46, 0.25, 0.14), (0.24, 0.12, 0.06), "fur",    0.74, 0.0,  3.4),  # 0: Shaggy muscular bull hide (tintable)
+        ((0.20, 0.13, 0.10), (0.38, 0.26, 0.18), "mottle", 0.54, 0.12, 2.4),  # 1: Leather harness, snout, hooves & kilt
         ((0.98, 0.42, 0.06), (0.26, 0.04, 0.02), "eye",    0.05, 0.0,  1.8),  # 2: Burning ember eyes
-        ((0.92, 0.86, 0.72), (0.64, 0.56, 0.42), "rings",  0.30, 0.06, 2.2),  # 3: Curved ivory war-horns & brass ring
+        ((0.94, 0.88, 0.72), (0.64, 0.54, 0.38), "rings",  0.28, 0.12, 2.4),  # 3: Curved ivory war-horns & brass trim
+        ((0.56, 0.52, 0.48), (0.26, 0.24, 0.22), "chitin", 0.24, 0.86, 2.8),  # 4: Forged Labrys axe blades & shoulder plate
     ])
-    mb = MeshBuilder(4)
+    mb = MeshBuilder(5)
 
-    # Towering muscular humanoid-bull torso + massive hunchback shoulder ridge + belt
-    mb.add_ellipsoid((0.0, 1.36, 0.02), (0.46, 0.44, 0.34), band=0, seg_u=26, seg_v=20)
-    mb.add_ellipsoid((0.0, 1.66, -0.06), (0.34, 0.24, 0.28), band=0, seg_u=20, seg_v=14)  # Bull hump
-    mb.add_ellipsoid((0.0, 0.94, 0.0), (0.34, 0.24, 0.28), band=1, seg_u=20, seg_v=14)   # Waist / loincloth
+    # Broad V-taper muscular bull torso + shaggy dorsal mane ridge + riveted war-belt & battle-kilt
+    mb.add_ellipsoid((0.0, 1.42, 0.02), (0.50, 0.46, 0.36), band=0, seg_u=26, seg_v=20)
+    mb.add_ellipsoid((0.0, 1.74, -0.06), (0.38, 0.26, 0.30), band=0, seg_u=20, seg_v=14)  # Shaggy neck hump
+    mb.add_ellipsoid((0.0, 0.96, 0.00), (0.36, 0.22, 0.30), band=1, seg_u=20, seg_v=14)   # Armored waist belt
+    # Leather battle-kilt panels + brass belt buckle + diagonal chest baldric strap
+    mb.add_ellipsoid((0.0, 0.98, 0.29), (0.11, 0.10, 0.05), band=3, seg_u=12, seg_v=8)
+    for k in (-2, -1, 0, 1, 2):
+        kx = k * 0.14
+        mb.add_tube([(kx, 0.94, 0.24), (kx * 1.1, 0.62, 0.28)], [(0.075, 0.028), (0.065, 0.022)], band=1, radial_seg=7)
+    mb.add_tube([(-0.44, 1.72, 0.18), (0.0, 1.36, 0.36), (0.34, 0.98, 0.24)], [0.068, 0.072, 0.064], band=1, radial_seg=8)
+    # Asymmetrical spiked iron gladiator pauldron on right shoulder (-X)
+    mb.add_ellipsoid((-0.56, 1.66, 0.02), (0.24, 0.20, 0.26), band=4, seg_u=16, seg_v=12)
+    mb.add_tube([(-0.62, 1.78, 0.02), (-0.82, 2.02, -0.02)], [0.065, 0.014], band=3, radial_seg=7)
 
-    # Massive lowering bull head & broad squared bovine muzzle (+Z)
-    mb.add_ellipsoid((0.0, 1.72, 0.26), (0.24, 0.24, 0.26), band=0, seg_u=22, seg_v=16, rot_xyz=(0.24, 0.0, 0.0))
-    mb.add_tube([(0.0, 1.66, 0.38), (0.0, 1.56, 0.58), (0.0, 1.50, 0.72)], [(0.18, 0.17), (0.16, 0.15), (0.14, 0.11)], band=1, radial_seg=14)
-    # Brass nose ring hanging beneath nostrils
+    # Massive raging bull head & broad flared bovine muzzle (+Z)
+    mb.add_ellipsoid((0.0, 1.80, 0.26), (0.26, 0.25, 0.28), band=0, seg_u=22, seg_v=16, rot_xyz=(0.24, 0.0, 0.0))
+    mb.add_tube([(0.0, 1.74, 0.38), (0.0, 1.64, 0.60), (0.0, 1.58, 0.76)], [(0.19, 0.18), (0.17, 0.15), (0.16, 0.12)], band=1, radial_seg=14)
+    # Heavy furrowed brow ridge
+    mb.add_ellipsoid((0.0, 1.88, 0.44), (0.22, 0.07, 0.10), band=0, seg_u=16, seg_v=8)
+    # Thick gleaming brass nose ring hanging beneath flared nostrils
     ring_pts = []
     for k in range(13):
         ang = (k / 12.0) * 2.0 * math.pi
-        ring_pts.append((math.cos(ang) * 0.075, 1.43 + math.sin(ang) * 0.075, 0.74))
-    mb.add_tube(ring_pts, 0.016, band=3, radial_seg=6, cap_ends=False)
+        ring_pts.append((math.cos(ang) * 0.085, 1.49 + math.sin(ang) * 0.085, 0.78))
+    mb.add_tube(ring_pts, 0.020, band=3, radial_seg=6, cap_ends=False)
 
     # Tufted bull tail (-Z)
-    mb.add_tube([(0.0, 0.88, -0.26), (0.06, 0.62, -0.44), (0.12, 0.38, -0.52)], [0.048, 0.032, 0.020], band=0, radial_seg=7)
-    mb.add_ellipsoid((0.13, 0.34, -0.54), (0.055, 0.085, 0.055), band=1, seg_u=10, seg_v=8)
+    mb.add_tube([(0.0, 0.90, -0.28), (0.08, 0.62, -0.48), (0.16, 0.36, -0.56)], [0.052, 0.034, 0.022], band=0, radial_seg=7)
+    mb.add_ellipsoid((0.17, 0.32, -0.58), (0.062, 0.095, 0.062), band=1, seg_u=10, seg_v=8)
 
     for side in (-1.0, 1.0):
-        # Wide sweeping curved bone war-horns!
+        # Huge sweeping ridged bone war-horns curving out, forward, and high!
         horn_pts = [
-            (side * 0.18, 1.82, 0.24),
-            (side * 0.42, 1.90, 0.28),
-            (side * 0.62, 2.04, 0.42),
-            (side * 0.56, 2.24, 0.58),
+            (side * 0.20, 1.92, 0.24),
+            (side * 0.48, 2.02, 0.28),
+            (side * 0.70, 2.18, 0.46),
+            (side * 0.62, 2.44, 0.66),
         ]
-        mb.add_tube(horn_pts, [0.088, 0.070, 0.046, 0.010], band=3, radial_seg=12)
-        # Flared bovine ears & fierce ember eyes
-        mb.add_ellipsoid((side * 0.26, 1.72, 0.20), (0.11, 0.052, 0.055), band=0, seg_u=12, seg_v=8, rot_xyz=(0.0, 0.0, side * 0.22))
-        mb.add_ellipsoid((side * 0.155, 1.72, 0.42), (0.042, 0.040, 0.040), band=2, seg_u=12, seg_v=10, eye_front_uv=True)
+        mb.add_tube(horn_pts, [0.098, 0.078, 0.052, 0.012], band=3, radial_seg=12)
+        mb.add_ellipsoid((side * 0.28, 1.80, 0.18), (0.12, 0.055, 0.058), band=0, seg_u=12, seg_v=8, rot_xyz=(0.0, 0.0, side * 0.22))
+        mb.add_ellipsoid((side * 0.165, 1.80, 0.44), (0.044, 0.040, 0.040), band=2, seg_u=12, seg_v=10, eye_front_uv=True)
 
-        # Hulking muscular arms & clenched fists
-        mb.add_ellipsoid((side * 0.48, 1.54, 0.02), (0.20, 0.20, 0.20), band=0, seg_u=16, seg_v=12)
+        # Hulking muscular arms & iron bracers
+        mb.add_ellipsoid((side * 0.52, 1.60, 0.02), (0.21, 0.21, 0.21), band=0, seg_u=16, seg_v=12)
+        hand_pt = (-0.54, 1.02, 0.48) if side < 0 else (0.56, 0.92, 0.40)
+        mb.add_tube([(side * 0.52, 1.54, 0.02), (side * 0.64, 1.22, 0.16), hand_pt], [0.165, 0.145, 0.125], band=0, radial_seg=12)
+        mb.add_ellipsoid((hand_pt[0], hand_pt[1], hand_pt[2] + 0.04), (0.12, 0.12, 0.13), band=1, seg_u=12, seg_v=10)
+
+        # Digitigrade muscular bull legs & cloven hooves planted solidly at Y = 0
         mb.add_tube(
-            [(side * 0.48, 1.48, 0.02), (side * 0.58, 1.12, 0.10), (side * 0.52, 0.80, 0.32)],
-            [0.16, 0.14, 0.12], band=0, radial_seg=12,
+            [(side * 0.24, 0.90, 0.0), (side * 0.28, 0.54, 0.12), (side * 0.26, 0.24, -0.06), (side * 0.26, 0.06, 0.04)],
+            [0.19, 0.15, 0.105, 0.11], band=0, radial_seg=12,
         )
-        mb.add_ellipsoid((side * 0.52, 0.76, 0.38), (0.12, 0.12, 0.13), band=1, seg_u=12, seg_v=10)
+        mb.add_ellipsoid((side * 0.26, 0.05, 0.08), (0.12, 0.065, 0.14), band=1, seg_u=12, seg_v=8)
 
-        # Digitigrade hooved bull legs planted solidly at Y = 0
-        mb.add_tube(
-            [(side * 0.22, 0.86, 0.0), (side * 0.26, 0.52, 0.10), (side * 0.24, 0.24, -0.06), (side * 0.24, 0.06, 0.04)],
-            [0.18, 0.14, 0.10, 0.105], band=0, radial_seg=12,
-        )
-        mb.add_ellipsoid((side * 0.24, 0.05, 0.07), (0.11, 0.06, 0.13), band=1, seg_u=12, seg_v=8)
+    # Colossal Double-Bladed Labrys Greataxe gripped in right hand (-X)!
+    mb.add_tube([(-0.56, 0.12, 0.40), (-0.52, 2.28, 0.58)], [0.048, 0.054], band=1, radial_seg=10)
+    mb.add_ellipsoid((-0.52, 2.02, 0.56), (0.11, 0.18, 0.11), band=3, seg_u=12, seg_v=8)  # Brass socket collar
+    for bside in (-1.0, 1.0):
+        # Sweeping crescent double-axe cheek blades in YZ/XZ plane
+        blade_rows = []
+        for ir in range(4):
+            fr = ir / 3.0
+            row = []
+            for ic in range(4):
+                fc = ic / 3.0
+                bz = 0.56 + bside * (0.10 + fc * 0.44)
+                by = 2.02 + (fr - 0.5) * (0.28 + fc * 0.42)
+                bx = -0.52 + math.sin(fr * math.pi) * 0.02
+                row.append((bx, by, bz))
+            blade_rows.append(row if bside > 0 else list(reversed(row)))
+        mb.add_wing_panel(blade_rows, thickness=0.048, band=4)
+    mb.add_tube([(-0.52, 2.18, 0.57), (-0.52, 2.52, 0.60)], [0.055, 0.010], band=4, radial_seg=7)  # Top finial spike
 
-    mb.export_glb(out_path, tex, normal_scale=1.15)
+    mb.export_glb(out_path, tex, normal_scale=1.18)
 
 
 def gen_ent(out_path: Path):
-    """Sculpted Ancient Ent / Old Man Willow / Shambling Mound: deeply fissured gnarled bark trunk
-    and splayed roots, crooked grasping branch-arms, glowing hollow eyes, and lush mossy crown foliage."""
+    """Sculpted Ancient Tolkien Oak-Ent / Huorn / Old Man Willow: wide splayed knotted roots,
+    deeply fissured twisting oak trunk with bark face hollows, mossy beard, blazing deep-set
+    woodland eyes, gnarled crooked branch-arms, and multi-forked leafy oak crown."""
     tex = make_pbr_atlas_pngs([
-        ((0.30, 0.21, 0.13), (0.14, 0.10, 0.06), "bark",   0.88, 0.0, 3.8),  # 0: Deep fissured ancient bark (tintable)
-        ((0.18, 0.42, 0.14), (0.36, 0.58, 0.18), "spots",  0.76, 0.0, 3.0),  # 1: Mossy forest canopy foliage
-        ((0.96, 0.78, 0.16), (0.48, 0.92, 0.22), "eye",    0.08, 0.0, 1.8),  # 2: Glowing woodland amber/emerald eyes
+        ((0.34, 0.23, 0.13), (0.15, 0.10, 0.06), "bark",   0.88, 0.0, 4.0),  # 0: Deep fissured ancient oak bark (tintable)
+        ((0.18, 0.44, 0.13), (0.38, 0.62, 0.18), "spots",  0.76, 0.0, 3.2),  # 1: Layered forest foliage & draping moss
+        ((0.98, 0.80, 0.18), (0.48, 0.94, 0.22), "eye",    0.06, 0.0, 1.8),  # 2: Deep-set ancient woodland amber eyes
+        ((0.14, 0.10, 0.06), (0.22, 0.16, 0.10), "bark",   0.92, 0.0, 3.4),  # 3: Dark gnarled bark hollows & heartwood
     ])
-    mb = MeshBuilder(3)
+    mb = MeshBuilder(4)
 
-    # Gnarled twisted central trunk rising from broad flared roots
+    # Fluted twisted gnarled trunk (thick main bole + twisting bark ribs)
     trunk_pts = [
-        (0.00, 0.18,  0.00),
-        (0.04, 0.62, -0.03),
-        (-0.03, 1.12, 0.02),
-        (0.02, 1.64,  0.04),
-        (0.00, 2.08, -0.02),
+        ( 0.00, 0.24,  0.00),
+        ( 0.06, 0.72, -0.04),
+        (-0.04, 1.24,  0.03),
+        ( 0.03, 1.74,  0.05),
+        (-0.02, 2.18, -0.03),
     ]
-    trunk_rads = [(0.44, 0.40), (0.36, 0.34), (0.38, 0.35), (0.42, 0.36), (0.30, 0.28)]
-    mb.add_tube(trunk_pts, trunk_rads, band=0, radial_seg=16)
+    trunk_rads = [(0.48, 0.44), (0.36, 0.34), (0.42, 0.36), (0.46, 0.38), (0.32, 0.28)]
+    mb.add_tube(trunk_pts, trunk_rads, band=0, radial_seg=18)
+    # 5 spiraling vertical bark buttresses wrapping the trunk for craggy silhouette
+    for k in range(5):
+        a0 = (k / 5.0) * 2.0 * math.pi + 0.2
+        rib_pts = []
+        for si in range(5):
+            ft = si / 4.0
+            ang = a0 + ft * 0.65
+            rad = 0.38 - ft * 0.06 + (0.08 if si == 0 else 0.0)
+            rib_pts.append((math.cos(ang) * rad, 0.22 + ft * 1.82, math.sin(ang) * rad))
+        mb.add_tube(rib_pts, [0.16, 0.12, 0.11, 0.10, 0.05], band=0, radial_seg=7)
 
-    # 6 splayed twisted root-legs anchoring firmly on Y = 0
-    for k in range(6):
-        ang = (k / 6.0) * 2.0 * math.pi + 0.35
+    # 7 heavy gnarled splayed root-legs clutching the floor at Y = 0
+    for k in range(7):
+        ang = (k / 7.0) * 2.0 * math.pi + 0.18
         ca, sa = math.cos(ang), math.sin(ang)
         mb.add_tube(
-            [(ca * 0.24, 0.48, sa * 0.24), (ca * 0.54, 0.22, sa * 0.54), (ca * 0.80, 0.03, sa * 0.80)],
-            [0.18, 0.13, 0.05], band=0, radial_seg=9,
+            [(ca * 0.24, 0.56, sa * 0.24), (ca * 0.58, 0.28, sa * 0.58), (ca * 0.92, 0.03, sa * 0.92)],
+            [0.20, 0.14, 0.055], band=0, radial_seg=9,
         )
 
-    # Bark brow ridge, gaping bark beard/maw, and glowing hollow eyes facing +Z
-    mb.add_ellipsoid((0.0, 1.66, 0.36), (0.28, 0.08, 0.12), band=0, seg_u=16, seg_v=10)
-    mb.add_ellipsoid((0.0, 1.24, 0.32), (0.22, 0.18, 0.14), band=1, seg_u=16, seg_v=10)  # Mossy beard
-    for side in (-1.0, 1.0):
-        mb.add_ellipsoid((side * 0.14, 1.54, 0.36), (0.062, 0.056, 0.052), band=2, seg_u=14, seg_v=10, eye_front_uv=True)
+    # Craggy bark face: heavy overhanging gnarled brows, dark hollow sockets, long tangled moss beard (+Z)
+    mb.add_ellipsoid((0.0, 1.72, 0.38), (0.34, 0.095, 0.16), band=0, seg_u=16, seg_v=10)
+    mb.add_ellipsoid((0.0, 1.56, 0.34), (0.26, 0.11, 0.12), band=3, seg_u=14, seg_v=8)   # Dark eye hollow
+    mb.add_ellipsoid((0.0, 1.36, 0.37), (0.16, 0.065, 0.10), band=3, seg_u=12, seg_v=8)  # Bark mouth hollow
+    for bi in (-2, -1, 0, 1, 2):
+        bx = bi * 0.085
+        mb.add_tube([(bx, 1.32, 0.36), (bx * 1.15, 1.06, 0.42), (bx * 1.05, 0.80 - (2 - abs(bi)) * 0.08, 0.38)], [0.065, 0.048, 0.016], band=1, radial_seg=7)
 
-        # Crooked gnarled reaching branch-arms (+ forked twig fingers)
+    for side in (-1.0, 1.0):
+        mb.add_ellipsoid((side * 0.14, 1.58, 0.42), (0.056, 0.046, 0.044), band=2, seg_u=14, seg_v=10, eye_front_uv=True)
+
+        # Asymmetric gnarled crooked oak-bough arms reaching powerfully forward + forked twig fingers
         arm_pts = [
-            (side * 0.34, 1.68, 0.02),
-            (side * 0.72, 1.78, 0.14),
-            (side * 0.96, 1.54, 0.44),
-            (side * 0.84, 1.38, 0.74),
+            (side * 0.38, 1.76, 0.02),
+            (side * 0.80, 1.92 if side > 0 else 1.74, 0.16),
+            (side * 1.08, 1.62 if side > 0 else 1.44, 0.48),
+            (side * 0.94, 1.44 if side > 0 else 1.24, 0.82),
         ]
-        mb.add_tube(arm_pts, [0.16, 0.12, 0.095, 0.062], band=0, radial_seg=10)
-        for fi, (dx, dy, dz) in enumerate(((0.16, 0.18, 0.24), (0.02, -0.06, 0.28), (-0.12, 0.12, 0.22))):
+        mb.add_tube(arm_pts, [0.18, 0.135, 0.105, 0.070], band=0, radial_seg=10)
+        tip = arm_pts[-1]
+        for dx, dy, dz in ((0.18, 0.22, 0.28), (0.04, 0.04, 0.34), (-0.12, -0.14, 0.26), (-0.16, 0.16, 0.22)):
+            mb.add_tube([tip, (tip[0] + side * dx, tip[1] + dy, tip[2] + dz)], [0.045, 0.010], band=0, radial_seg=6)
+
+        # Exposed twisted bough antlers shooting high out of crown & shoulders
+        for ba, bh, bz in ((0.62, 2.78, 0.10), (0.94, 2.54, -0.14), (0.42, 2.94, -0.22)):
             mb.add_tube(
-                [(side * 0.84, 1.38, 0.74), (side * (0.84 + dx), 1.38 + dy, 0.74 + dz)],
-                [0.044, 0.012], band=0, radial_seg=6,
+                [(side * 0.18, 2.02, -0.02), (side * (ba * 0.65), 2.38, bz * 0.5), (side * ba, bh, bz)],
+                [0.12, 0.075, 0.024], band=0, radial_seg=8,
             )
 
-        # Crown branches spreading upward into the canopy
-        mb.add_tube(
-            [(side * 0.16, 1.98, -0.02), (side * 0.46, 2.34, 0.04), (side * 0.62, 2.60, -0.06)],
-            [0.13, 0.085, 0.040], band=0, radial_seg=8,
-        )
-
-    # Rich clustered forest foliage tufts crowning head, shoulders & upper boughs
+    # Organic uneven wind-sculpted oak foliage boughs (flattened layered leaf clouds, NOT round lollipop balls!)
     foliage_clusters = [
-        ( 0.00, 2.48,  0.00, 0.56, 0.40, 0.52),
-        (-0.48, 2.42,  0.10, 0.42, 0.34, 0.40),
-        ( 0.50, 2.40, -0.06, 0.44, 0.34, 0.40),
-        ( 0.04, 2.68, -0.14, 0.42, 0.32, 0.40),
-        (-0.56, 1.92, -0.04, 0.28, 0.20, 0.26),
-        ( 0.56, 1.90,  0.04, 0.28, 0.20, 0.26),
+        ( 0.00, 2.52,  0.04, 0.58, 0.24, 0.48),
+        (-0.62, 2.44,  0.14, 0.46, 0.22, 0.38),
+        ( 0.68, 2.40, -0.08, 0.48, 0.22, 0.40),
+        ( 0.14, 2.78, -0.16, 0.42, 0.20, 0.38),
+        (-0.34, 2.72,  0.18, 0.36, 0.18, 0.34),
+        (-0.76, 1.98,  0.04, 0.34, 0.16, 0.28),
+        ( 0.78, 2.02,  0.12, 0.32, 0.16, 0.28),
     ]
+    def leaf_deform(x, y, z, fu, fv):
+        n = 1.0 + 0.16 * math.sin(fu * math.pi * 10.0) * math.cos(fv * math.pi * 6.0)
+        return (x * n, y * (0.9 + 0.15 * math.sin(fu * math.pi * 6.0)), z * n)
     for fx, fy, fz, rx, ry, rz in foliage_clusters:
-        mb.add_ellipsoid((fx, fy, fz), (rx, ry, rz), band=1, seg_u=18, seg_v=14)
+        mb.add_ellipsoid((fx, fy, fz), (rx, ry, rz), band=1, seg_u=18, seg_v=12, deform_fn=leaf_deform)
 
-    mb.export_glb(out_path, tex, normal_scale=1.2)
+    mb.export_glb(out_path, tex, normal_scale=1.25)
 
 
 def gen_naga(out_path: Path):
@@ -1915,67 +2007,94 @@ def gen_naga(out_path: Path):
 
 
 def gen_spirit(out_path: Path):
-    """Sculpted Hovering Elemental Spirit / Spectral Ghost: billowing hooded shroud tapering
-    into a swirling ectoplasmic tail, dark hollow cowl, blazing spectral eyes, outstretched
-    ethereal arms, and 3 orbiting glowing spirit wisps."""
+    """Sculpted Haunting Spectral Wraith / Banshee / Ghost / Dread: gaunt flowing tattered burial
+    shroud trailing into wind-whipped ectoplasmic ribbons, deep dark pointed hood over a wailing
+    gaunt spectral visage with burning pale eye-pinpricks, and outstretched skeletal spectral claws."""
     tex = make_pbr_atlas_pngs([
-        ((0.46, 0.76, 0.94), (0.20, 0.42, 0.68), "mottle", 0.24, 0.08, 2.6),  # 0: Spectral shroud & wisps (tintable)
-        ((0.05, 0.06, 0.10), (0.14, 0.18, 0.28), "mottle", 0.68, 0.0,  2.0),  # 1: Deep hollow shadow inside hood
-        ((0.98, 0.92, 0.44), (0.42, 0.94, 1.00), "eye",    0.04, 0.0,  1.4),  # 2: Blazing spectral eyes & wisp cores
+        ((0.62, 0.84, 0.98), (0.24, 0.44, 0.68), "mottle", 0.30, 0.06, 2.8),  # 0: Tattered spectral shroud (tintable)
+        ((0.04, 0.05, 0.09), (0.12, 0.16, 0.26), "mottle", 0.72, 0.0,  2.0),  # 1: Abyssal hood void & wailing mouth
+        ((0.90, 0.98, 1.00), (0.36, 0.92, 1.00), "bubbles", 0.04, 0.08, 1.2), # 2: Piercing icy spectral eyes & pale visage
+        ((0.76, 0.86, 0.94), (0.42, 0.56, 0.70), "rings",  0.42, 0.0,  2.4),  # 3: Gaunt skeletal hands & ribcage wisps
     ])
-    mb = MeshBuilder(3)
+    mb = MeshBuilder(4)
 
-    # Swirling tapered spectral tail rising from hover height into billowing ghostly torso
+    # Tall gaunt S-curved spectral torso tapering gracefully into a curling wispy tail (no stubby blob!)
     body_pts = [
-        ( 0.06, 0.14, -0.26),
-        (-0.08, 0.38, -0.14),
-        ( 0.04, 0.68, -0.04),
-        ( 0.00, 1.04,  0.02),
-        ( 0.00, 1.38,  0.04),
-        ( 0.00, 1.62,  0.06),
+        ( 0.10, 0.08, -0.58),
+        (-0.08, 0.32, -0.34),
+        ( 0.04, 0.72, -0.14),
+        ( 0.00, 1.18, -0.02),
+        ( 0.00, 1.56,  0.06),
+        ( 0.00, 1.82,  0.10),
     ]
     body_rads = [
-        (0.035, 0.035),
-        (0.14, 0.14),
-        (0.27, 0.24),
-        (0.36, 0.30),
-        (0.38, 0.28),
-        (0.24, 0.22),
+        (0.025, 0.025),
+        (0.11, 0.10),
+        (0.24, 0.20),
+        (0.26, 0.20),
+        (0.32, 0.22),
+        (0.18, 0.16),
     ]
-    mb.add_tube(body_pts, body_rads, band=0, radial_seg=18)
+    mb.add_tube(body_pts, body_rads, band=0, radial_seg=20)
 
-    # Billowing ragged cape tendrils trailing behind the lower shroud
-    for k, (ox, oz, len_y) in enumerate(((-0.28, -0.16, 0.52), (0.26, -0.18, 0.56), (0.0, -0.28, 0.46))):
-        mb.add_tube(
-            [(ox, 1.02, oz), (ox * 1.25, 0.64, oz - 0.12), (ox * 1.10, 0.64 - len_y * 0.65, oz - 0.26)],
-            [0.12, 0.075, 0.014], band=0, radial_seg=8,
-        )
+    # Sweeping double-sided wind-whipped tattered burial shroud billowing backward
+    shroud_rows = []
+    for ir in range(5):
+        fr = ir / 4.0
+        row = []
+        for ic in range(7):
+            fc = (ic / 6.0) * 2.0 - 1.0
+            sx = fc * (0.34 + fr * 0.42)
+            tatter = math.sin(ic * 2.4) * 0.14 * fr
+            sy = 1.66 - fr * 1.48 + tatter
+            sz = -0.10 - fr * 0.56 - (1.0 - fc * fc) * 0.12 * fr
+            row.append((sx, sy, sz))
+        shroud_rows.append(row)
+    mb.add_wing_panel(shroud_rows, thickness=0.032, band=0)
 
-    # Deep pointed spectral hood & dark shadowy face void facing +Z
-    mb.add_ellipsoid((0.0, 1.72, 0.06), (0.26, 0.28, 0.28), band=0, seg_u=22, seg_v=16)
-    mb.add_tube([(0.0, 1.88, -0.04), (0.0, 2.02, -0.22), (0.0, 1.94, -0.40)], [0.16, 0.095, 0.020], band=0, radial_seg=10)
-    mb.add_ellipsoid((0.0, 1.70, 0.22), (0.18, 0.20, 0.12), band=1, seg_u=18, seg_v=12)  # Shadow face hollow
+    # Additional flowing tattered veil ribbons & wispy hair trails
+    for ox, oy, oz, dx, dy, dz in (
+        (-0.28, 1.24, -0.10, -0.16, -0.82, -0.44),
+        ( 0.28, 1.26, -0.10,  0.18, -0.86, -0.42),
+        (-0.16, 1.68, -0.12, -0.22, -0.44, -0.48),
+        ( 0.16, 1.68, -0.12,  0.22, -0.46, -0.46),
+        ( 0.00, 1.72, -0.16,  0.04, -0.58, -0.52),
+    ):
+        mb.add_tube([(ox, oy, oz), (ox + dx * 0.5, oy + dy * 0.5, oz + dz * 0.5), (ox + dx, oy + dy, oz + dz)], [0.068, 0.042, 0.008], band=0, radial_seg=7)
+
+    # Deep pointed hooded cowl framing a shadowy hollow face with gaunt spectral brow & wailing mouth (+Z)
+    mb.add_ellipsoid((0.0, 1.94, 0.06), (0.24, 0.28, 0.28), band=0, seg_u=22, seg_v=16)
+    mb.add_tube([(0.0, 2.08, -0.06), (0.0, 2.22, -0.28), (0.0, 2.06, -0.52)], [0.15, 0.09, 0.016], band=0, radial_seg=10)
+    mb.add_ellipsoid((0.0, 1.91, 0.20), (0.18, 0.22, 0.14), band=1, seg_u=18, seg_v=12)  # Deep shadow cowl interior
+    # Gaunt shadowed narrow spectral cheekbones & haunting hollow wail
+    mb.add_ellipsoid((0.0, 1.94, 0.27), (0.095, 0.145, 0.075), band=3, seg_u=16, seg_v=12)
+    mb.add_ellipsoid((0.0, 1.83, 0.33), (0.034, 0.058, 0.028), band=1, seg_u=12, seg_v=8)  # Narrow wailing mouth
+
+    # Subtle skeletal spectral ribs visible on gaunt chest
+    for ri in (-1, 0, 1):
+        ry = 1.38 + ri * 0.10
+        mb.add_tube([(-0.18, ry, 0.14), (0.0, ry - 0.02, 0.23), (0.18, ry, 0.14)], [0.020, 0.022, 0.020], band=3, radial_seg=6)
 
     for side in (-1.0, 1.0):
-        # Piercing spectral eyes gleaming out of the hood
-        mb.add_ellipsoid((side * 0.078, 1.73, 0.31), (0.038, 0.034, 0.032), band=2, seg_u=12, seg_v=10, eye_front_uv=True)
-        # Draped ghostly sleeves reaching menacingly forward (+Z) with tapering spectral claws
+        # Recessed dark hollows with piercing icy-cyan glowing slit eyes
+        mb.add_ellipsoid((side * 0.048, 1.97, 0.325), (0.032, 0.024, 0.018), band=1, seg_u=10, seg_v=8)
+        mb.add_ellipsoid((side * 0.048, 1.97, 0.342), (0.022, 0.011, 0.012), band=2, seg_u=10, seg_v=8)
+
+        # Long draped tattered sleeves reaching hauntingly forward with skeletal outstretched claws
         mb.add_tube(
-            [(side * 0.30, 1.44, 0.04), (side * 0.46, 1.28, 0.28), (side * 0.34, 1.26, 0.64)],
-            [(0.12, 0.15), (0.11, 0.16), (0.065, 0.075)], band=0, radial_seg=10,
+            [(side * 0.28, 1.58, 0.04), (side * 0.44, 1.40, 0.30), (side * 0.30, 1.44, 0.68)],
+            [(0.10, 0.16), (0.09, 0.20), (0.045, 0.055)], band=0, radial_seg=10,
         )
+        # Hanging torn sleeve drapes
+        mb.add_tube([(side * 0.42, 1.34, 0.32), (side * 0.46, 0.96, 0.24)], [0.065, 0.012], band=0, radial_seg=6)
+        mb.add_ellipsoid((side * 0.30, 1.44, 0.70), (0.048, 0.042, 0.060), band=3, seg_u=10, seg_v=8)
         for fi in (-1, 0, 1):
             mb.add_tube(
-                [(side * 0.34 + fi * 0.025, 1.26, 0.64), (side * 0.34 + fi * 0.045, 1.23 - abs(fi) * 0.02, 0.80)],
-                [0.020, 0.005], band=0, radial_seg=5,
+                [(side * 0.30 + fi * 0.026, 1.44, 0.74), (side * 0.30 + fi * 0.048, 1.42 - abs(fi) * 0.03, 0.94)],
+                [0.016, 0.004], band=3, radial_seg=5,
             )
 
-    # 3 orbiting luminous spirit wisps around the torso
-    for wx, wy, wz in ((-0.54, 1.56, 0.14), (0.56, 1.08, 0.20), (0.12, 1.98, 0.26)):
-        mb.add_ellipsoid((wx, wy, wz), (0.072, 0.072, 0.072), band=2, seg_u=12, seg_v=10)
-        mb.add_tube([(wx, wy, wz), (wx * 0.92, wy - 0.16, wz - 0.12)], [0.045, 0.008], band=0, radial_seg=6)
-
-    mb.export_glb(out_path, tex, normal_scale=1.05)
+    mb.export_glb(out_path, tex, normal_scale=1.12)
 
 
 def gen_beholder(out_path: Path):
@@ -2268,89 +2387,108 @@ def gen_hydra(out_path: Path):
 
 
 def gen_archlich(out_path: Path):
-    """Sculpted Archlich / Master Lich / Witch-King (DL 40-90): hovering tattered royal-violet
-    shrouded undead monarch with bleached horned skull, blazing soul-fire sockets, floating
-    7-spiked dread crown, soul-orb scepter, and orbiting glowing phylactery gem."""
+    """Sculpted Tolkien Nazgul / Witch-King / Archlich Sovereign (DL 40-90): dramatic flared
+    tattered sovereign war-robes, gothic spiked blackened-iron pauldrons, tall 7-spired Witch-King
+    crown over deep shadowed hood & blazing spectral eye-slits, skull-topped necro-staff, and
+    wicked jagged Morgul longsword."""
     tex = make_pbr_atlas_pngs([
-        ((0.24, 0.10, 0.38), (0.09, 0.04, 0.16), "mottle", 0.66, 0.06, 3.0),  # 0: Tattered sovereign robes (tintable)
-        ((0.88, 0.84, 0.74), (0.56, 0.50, 0.42), "rings",  0.44, 0.0,  2.6),  # 1: Bleached skull, ribcage & claws
-        ((0.76, 0.58, 0.18), (0.30, 0.22, 0.10), "chitin", 0.24, 0.80, 2.6),  # 2: Antiqued gold-iron crown & scepter
-        ((0.20, 0.96, 0.76), (0.76, 1.00, 0.94), "bubbles", 0.05, 0.08, 1.4),  # 3: Blazing necromantic soul-fire
+        ((0.20, 0.12, 0.28), (0.08, 0.05, 0.12), "mottle", 0.70, 0.06, 3.2),  # 0: Flared tattered Nazgul robes (tintable)
+        ((0.88, 0.84, 0.74), (0.52, 0.46, 0.38), "rings",  0.42, 0.0,  2.6),  # 1: Bleached skull jaw, ribs & skeletal claws
+        ((0.36, 0.38, 0.44), (0.14, 0.15, 0.18), "chitin", 0.24, 0.86, 2.8),  # 2: Blackened gothic iron crown, armor & Morgul blade
+        ((0.22, 0.98, 0.80), (0.78, 1.00, 0.95), "bubbles", 0.04, 0.08, 1.4),  # 3: Blazing necromantic soul-fire
     ])
     mb = MeshBuilder(4)
 
-    # Hovering tattered sovereign robe tapering into spectral mist tendrils
+    # Flared gothic war-robe silhouette (wide sweeping hem, cinched armored waist, broad chest)
     robe_pts = [
-        (0.00, 0.18, -0.10),
-        (0.00, 0.54, -0.04),
-        (0.00, 0.98,  0.00),
-        (0.00, 1.40,  0.02),
-        (0.00, 1.72,  0.02),
+        (0.00, 0.06, -0.06),
+        (0.00, 0.56, -0.02),
+        (0.00, 1.06,  0.00),
+        (0.00, 1.46,  0.02),
+        (0.00, 1.76,  0.02),
     ]
-    robe_rads = [(0.16, 0.14), (0.36, 0.30), (0.40, 0.32), (0.44, 0.30), (0.28, 0.24)]
-    mb.add_tube(robe_pts, robe_rads, band=0, radial_seg=20)
-    # Ragged drifting hem tatters trailing behind & around lower robe
-    for k in range(6):
-        ang = (k / 6.0) * 2.0 * math.pi + 0.3
-        rx = math.cos(ang) * 0.34
-        rz = math.sin(ang) * 0.28 - 0.06
+    robe_rads = [(0.56, 0.44), (0.44, 0.34), (0.30, 0.24), (0.44, 0.30), (0.28, 0.24)]
+    mb.add_tube(robe_pts, robe_rads, band=0, radial_seg=22)
+
+    # Sculpted vertical fabric folds & tattered strips around the flared hem
+    for k in range(8):
+        ang = (k / 8.0) * 2.0 * math.pi + 0.2
+        ca, sa = math.cos(ang), math.sin(ang)
         mb.add_tube(
-            [(rx, 0.72, rz), (rx * 1.18, 0.36, rz - 0.10), (rx * 1.05, 0.08, rz - 0.18)],
-            [0.085, 0.048, 0.012], band=0, radial_seg=7,
+            [(ca * 0.28, 1.04, sa * 0.22), (ca * 0.46, 0.50, sa * 0.36 - 0.04), (ca * 0.58, 0.04, sa * 0.46 - 0.08)],
+            [0.09, 0.095, 0.04], band=0, radial_seg=7,
         )
 
-    # High armored shoulder mantle + exposed bleached ribcage sternum
-    mb.add_ellipsoid((0.0, 1.54, 0.16), (0.22, 0.26, 0.12), band=1, seg_u=16, seg_v=12)
+    # Sweeping double-sided tattered outer mantle billowing behind shoulders
+    cloak_rows = []
+    for ir in range(5):
+        fr = ir / 4.0
+        row = []
+        for ic in range(7):
+            fc = (ic / 6.0) * 2.0 - 1.0
+            cx = fc * (0.46 + fr * 0.44)
+            cy = 1.78 - fr * 1.66 + math.sin(ic * 2.2) * 0.08 * fr
+            cz = -0.22 - fr * 0.34 - (1.0 - fc * fc) * 0.12 * fr
+            row.append((cx, cy, cz))
+        cloak_rows.append(row)
+    mb.add_wing_panel(cloak_rows, thickness=0.036, band=0)
+
+    # Armored gothic iron gorget, waist girdle & exposed bleached sternum ribs
+    mb.add_ellipsoid((0.0, 1.08, 0.00), (0.33, 0.12, 0.26), band=2, seg_u=18, seg_v=10)
+    mb.add_ellipsoid((0.0, 1.54, 0.16), (0.22, 0.24, 0.13), band=2, seg_u=16, seg_v=12)
     for ri in (-1, 0, 1):
         ry = 1.44 + ri * 0.10
-        mb.add_tube([(-0.18, ry, 0.22), (0.0, ry - 0.02, 0.29), (0.18, ry, 0.22)], [0.022, 0.026, 0.022], band=1, radial_seg=6)
-    for side in (-1.0, 1.0):
-        mb.add_ellipsoid((side * 0.44, 1.66, 0.00), (0.20, 0.16, 0.22), band=0, seg_u=16, seg_v=12)
-        mb.add_ellipsoid((side * 0.46, 1.70, 0.04), (0.18, 0.07, 0.18), band=2, seg_u=14, seg_v=8)
+        mb.add_tube([(-0.18, ry, 0.22), (0.0, ry - 0.02, 0.30), (0.18, ry, 0.22)], [0.022, 0.026, 0.022], band=1, radial_seg=6)
 
-    # Deep sweeping cowl + grinning skeletal skull + blazing soul-fire eye sockets
-    mb.add_ellipsoid((0.0, 1.94, -0.02), (0.30, 0.34, 0.32), band=0, seg_u=22, seg_v=16)
-    mb.add_tube([(0.0, 2.12, -0.14), (0.0, 2.24, -0.34), (0.0, 2.08, -0.50)], [0.16, 0.09, 0.020], band=0, radial_seg=10)
-    mb.add_ellipsoid((0.0, 1.94, 0.14), (0.17, 0.20, 0.19), band=1, seg_u=20, seg_v=14)  # Cranium
-    mb.add_ellipsoid((0.0, 1.76, 0.20), (0.11, 0.08, 0.12), band=1, seg_u=14, seg_v=10)  # Jawbone
+    # Sharp twin-tiered gothic spiked iron shoulder pauldrons
     for side in (-1.0, 1.0):
-        mb.add_ellipsoid((side * 0.068, 1.97, 0.30), (0.038, 0.032, 0.030), band=3, seg_u=12, seg_v=10, eye_front_uv=True)
+        mb.add_ellipsoid((side * 0.48, 1.72, 0.02), (0.24, 0.18, 0.24), band=2, seg_u=16, seg_v=12, rot_xyz=(0.0, 0.0, -side * 0.28))
+        mb.add_tube([(side * 0.54, 1.82, 0.02), (side * 0.76, 2.12, -0.04)], [0.072, 0.012], band=2, radial_seg=7)
 
-    # Hovering 7-spiked Gold-Iron Dread Crown floating majestically over brow
+    # Deep pointed Nazgul hood, shadowed face void, skeletal jaw & blazing cyan eyes (+Z)
+    mb.add_ellipsoid((0.0, 1.98, 0.00), (0.28, 0.32, 0.30), band=0, seg_u=22, seg_v=16)
+    mb.add_tube([(0.0, 2.14, -0.14), (0.0, 2.26, -0.38), (0.0, 2.08, -0.58)], [0.16, 0.095, 0.018], band=0, radial_seg=10)
+    mb.add_ellipsoid((0.0, 1.96, 0.15), (0.165, 0.20, 0.18), band=1, seg_u=18, seg_v=14)
+    mb.add_ellipsoid((0.0, 1.78, 0.21), (0.105, 0.075, 0.115), band=1, seg_u=14, seg_v=10)
+    for side in (-1.0, 1.0):
+        mb.add_ellipsoid((side * 0.068, 1.99, 0.31), (0.040, 0.028, 0.026), band=3, seg_u=12, seg_v=8, eye_front_uv=True)
+
+    # Tall 7-spired Witch-King Blackened Iron Crown framing the hooded brow!
     crown_pts = []
-    for k in range(15):
-        ang = (k / 14.0) * 2.0 * math.pi
-        crown_pts.append((math.cos(ang) * 0.24, 2.26, math.sin(ang) * 0.24 + 0.08))
-    mb.add_tube(crown_pts, 0.032, band=2, radial_seg=8, cap_ends=False)
+    for k in range(17):
+        ang = (k / 16.0) * 2.0 * math.pi
+        crown_pts.append((math.cos(ang) * 0.24, 2.20, math.sin(ang) * 0.24 + 0.06))
+    mb.add_tube(crown_pts, 0.036, band=2, radial_seg=8, cap_ends=False)
     for k in range(7):
         ang = (k / 7.0) * 2.0 * math.pi - math.pi * 0.5
         sx = math.cos(ang) * 0.24
-        sz = math.sin(ang) * 0.24 + 0.08
-        sh = 0.24 if k == 0 else (0.19 if k in (1, 6) else 0.15)
-        mb.add_tube([(sx, 2.27, sz), (sx * 1.12, 2.27 + sh, sz * 1.05)], [0.028, 0.006], band=2, radial_seg=6)
+        sz = math.sin(ang) * 0.24 + 0.06
+        sh = 0.42 if k == 0 else (0.34 if k in (1, 6) else 0.24)
+        mb.add_tube([(sx, 2.21, sz), (sx * 1.08, 2.21 + sh, sz * 1.04)], [0.036, 0.007], band=2, radial_seg=6)
 
-    # Right skeletal arm (-X) clutching a towering Soul-Orb Rune Scepter
-    mb.add_tube([(-0.42, 1.60, 0.04), (-0.64, 1.36, 0.26), (-0.58, 1.46, 0.56)], [0.10, 0.075, 0.055], band=0, radial_seg=9)
-    mb.add_ellipsoid((-0.58, 1.46, 0.58), (0.062, 0.058, 0.072), band=1, seg_u=10, seg_v=8)
-    mb.add_tube([(-0.58, 0.24, 0.54), (-0.58, 2.18, 0.62)], [0.032, 0.036], band=2, radial_seg=10)
-    # 4 curved golden-iron prongs cradling blazing soul crystal at top of scepter
-    mb.add_ellipsoid((-0.58, 2.34, 0.63), (0.115, 0.135, 0.115), band=3, seg_u=16, seg_v=12)
+    # Right arm (-X) wielding a towering Runic Soul-Orb Necro-Staff
+    mb.add_tube([(-0.46, 1.64, 0.04), (-0.70, 1.38, 0.26), (-0.64, 1.48, 0.56)], [(0.11, 0.15), (0.10, 0.16), (0.055, 0.065)], band=0, radial_seg=10)
+    mb.add_ellipsoid((-0.64, 1.48, 0.58), (0.068, 0.062, 0.078), band=1, seg_u=10, seg_v=8)
+    mb.add_tube([(-0.64, 0.14, 0.52), (-0.64, 2.22, 0.62)], [0.036, 0.040], band=2, radial_seg=10)
+    mb.add_ellipsoid((-0.64, 2.40, 0.63), (0.13, 0.15, 0.13), band=3, seg_u=16, seg_v=12)
     for k in range(4):
         ang = k * (math.pi * 0.5) + 0.4
-        px, pz = math.cos(ang) * 0.14, math.sin(ang) * 0.14
-        mb.add_tube(
-            [(-0.58, 2.16, 0.62), (-0.58 + px, 2.32, 0.63 + pz), (-0.58 + px * 0.65, 2.50, 0.63 + pz * 0.65)],
-            [0.024, 0.020, 0.007], band=2, radial_seg=6,
-        )
+        px, pz = math.cos(ang) * 0.16, math.sin(ang) * 0.16
+        mb.add_tube([(-0.64, 2.20, 0.62), (-0.64 + px, 2.38, 0.63 + pz), (-0.64 + px * 0.65, 2.58, 0.63 + pz * 0.65)], [0.026, 0.020, 0.007], band=2, radial_seg=6)
 
-    # Left skeletal arm (+X) gesturing forward beneath an orbiting glowing Phylactery crystal
-    mb.add_tube([(0.42, 1.60, 0.04), (0.64, 1.40, 0.28), (0.52, 1.44, 0.62)], [0.10, 0.075, 0.055], band=0, radial_seg=9)
-    mb.add_ellipsoid((0.52, 1.44, 0.64), (0.060, 0.055, 0.070), band=1, seg_u=10, seg_v=8)
-    # Floating faceted Phylactery + twin gilded containment bands
-    mb.add_ellipsoid((0.52, 1.72, 0.68), (0.095, 0.14, 0.095), band=3, seg_u=12, seg_v=10)
-    mb.add_ellipsoid((0.52, 1.72, 0.68), (0.125, 0.028, 0.125), band=2, seg_u=14, seg_v=8, rot_xyz=(0.35, 0.0, 0.25))
+    # Left arm (+X) wielding a jagged wicked Morgul Longsword forward!
+    mb.add_tube([(0.46, 1.64, 0.04), (0.72, 1.40, 0.28), (0.58, 1.44, 0.62)], [(0.11, 0.15), (0.10, 0.16), (0.055, 0.065)], band=0, radial_seg=10)
+    mb.add_ellipsoid((0.58, 1.44, 0.64), (0.066, 0.060, 0.075), band=1, seg_u=10, seg_v=8)
+    mb.add_tube([(0.58, 1.32, 0.62), (0.58, 1.56, 0.66)], [0.028, 0.030], band=2, radial_seg=8)
+    mb.add_ellipsoid((0.58, 1.56, 0.67), (0.14, 0.036, 0.045), band=2, seg_u=12, seg_v=6)  # Spiked guard
+    mb.add_tube(
+        [(0.58, 1.58, 0.68), (0.56, 1.94, 0.86), (0.58, 2.32, 1.02), (0.58, 2.62, 1.14)],
+        [(0.018, 0.062), (0.016, 0.054), (0.012, 0.036), (0.004, 0.008)], band=2, radial_seg=8,
+    )
+    # Glowing necromantic rune core along sword fuller
+    mb.add_tube([(0.58, 1.66, 0.72), (0.58, 2.18, 0.96)], [0.014, 0.008], band=3, radial_seg=6)
 
-    mb.export_glb(out_path, tex, normal_scale=1.16)
+    mb.export_glb(out_path, tex, normal_scale=1.18)
 
 
 def gen_morgoth(out_path: Path):
@@ -2529,168 +2667,938 @@ def gen_scorpion(out_path: Path):
 
 
 def gen_harpy(out_path: Path):
-    """Mythological Winged Harpy (White Harpy, Black Harpy, Siren, Erinys):
-    sculpted feminine upper torso & fierce visage, wind-swept hair, broad feathered avian wings,
-    fanned tail feathers, and wickedly curved bird-of-prey talons."""
+    """Mythological / D&D Winged Harpy (White Harpy, Black Harpy, Siren, Erinys):
+    sculpted fierce feminine head with tousled dark hair & brow, slender humanoid upper torso,
+    majestic arched eagle-vulture wings built with overlapping curved primary & secondary feathers,
+    fanned feathered tail, feathered avian hips, and curved golden bird-of-prey talons."""
     tex = make_pbr_atlas_pngs([
-        ((0.76, 0.78, 0.84), (0.48, 0.50, 0.58), "feathers", 0.36, 0.08, 3.2),  # 0: Feathered wings, plumes & tail (tintable)
-        ((0.84, 0.72, 0.64), (0.68, 0.56, 0.48), "mottle",   0.46, 0.0,  2.0),  # 1: Pale humanoid skin (torso & face)
-        ((0.18, 0.14, 0.16), (0.08, 0.06, 0.08), "fur",      0.56, 0.06, 2.6),  # 2: Wild wind-swept dark hair
-        ((0.86, 0.66, 0.18), (0.48, 0.34, 0.10), "scales",   0.26, 0.20, 2.2),  # 3: Golden raptor talons & eyes
+        ((0.84, 0.85, 0.88), (0.52, 0.54, 0.60), "feathers", 0.34, 0.06, 3.4),  # 0: Feathered avian wings, plumes & tail (tintable)
+        ((0.86, 0.72, 0.62), (0.66, 0.52, 0.44), "mottle",   0.46, 0.0,  1.8),  # 1: Humanoid pale skin (face, neck, torso, arms)
+        ((0.14, 0.10, 0.12), (0.06, 0.04, 0.06), "fur",      0.52, 0.06, 2.8),  # 2: Wild wind-swept dark hair & brows
+        ((0.88, 0.66, 0.18), (0.46, 0.32, 0.08), "scales",   0.26, 0.20, 2.4),  # 3: Golden scaled raptor legs, talons & eyes
     ])
     mb = MeshBuilder(4)
 
-    # Humanoid torso leaning forward in predatory hover (+Z)
-    mb.add_ellipsoid((0.0, 1.02, 0.02), (0.20, 0.24, 0.16), band=1, seg_u=22, seg_v=16, rot_xyz=(0.18, 0.0, 0.0))
-    mb.add_ellipsoid((0.0, 0.76, -0.02), (0.16, 0.17, 0.14), band=0, seg_u=20, seg_v=14)
-    # Feathered avian lower hips & plumed belly
-    mb.add_ellipsoid((0.0, 0.62, -0.06), (0.21, 0.20, 0.22), band=0, seg_u=22, seg_v=16, rot_xyz=(-0.22, 0.0, 0.0))
-    # Neck & fierce humanoid head
-    mb.add_tube([(0.0, 1.22, 0.05), (0.0, 1.36, 0.09)], [0.078, 0.072], band=1, radial_seg=12)
-    mb.add_ellipsoid((0.0, 1.48, 0.11), (0.155, 0.185, 0.165), band=1, seg_u=22, seg_v=16)
-    # Sharp brow & chin
-    mb.add_ellipsoid((0.0, 1.36, 0.20), (0.070, 0.065, 0.075), band=1, seg_u=14, seg_v=10)
-    # Wild wind-swept hair crown & streaming locks (-Z)
-    mb.add_ellipsoid((0.0, 1.56, 0.05), (0.175, 0.145, 0.175), band=2, seg_u=18, seg_v=14)
-    for hi in range(7):
-        ha = (hi - 3) * 0.34
+    # Slender sculpted predatory feminine upper torso leaning forward in hover (+Z)
+    mb.add_ellipsoid((0.0, 1.10, 0.04), (0.19, 0.21, 0.14), band=1, seg_u=22, seg_v=16, rot_xyz=(0.16, 0.0, 0.0))
+    mb.add_ellipsoid((0.0, 0.88, 0.01), (0.145, 0.15, 0.12), band=1, seg_u=20, seg_v=14)
+    # Feathered vulture-shawl collar wrapping shoulders & feathered lower hips transitioning smoothly to avian rump
+    mb.add_ellipsoid((0.0, 1.24, -0.02), (0.24, 0.085, 0.17), band=0, seg_u=20, seg_v=12)
+    mb.add_ellipsoid((0.0, 0.68, -0.04), (0.19, 0.19, 0.22), band=0, seg_u=22, seg_v=16, rot_xyz=(-0.24, 0.0, 0.0))
+
+    # Graceful neck & expressive fierce sculpted face (forehead, nose, cheekbones, chin, brows)
+    mb.add_tube([(0.0, 1.26, 0.06), (0.0, 1.40, 0.10)], [0.068, 0.062], band=1, radial_seg=12)
+    mb.add_ellipsoid((0.0, 1.54, 0.12), (0.135, 0.165, 0.150), band=1, seg_u=22, seg_v=16)
+    mb.add_ellipsoid((0.0, 1.41, 0.19), (0.062, 0.062, 0.068), band=1, seg_u=14, seg_v=10)  # Sculpted chin
+    mb.add_ellipsoid((0.0, 1.52, 0.265), (0.022, 0.036, 0.026), band=1, seg_u=10, seg_v=8)  # Nose bridge
+    mb.add_ellipsoid((0.0, 1.44, 0.242), (0.042, 0.016, 0.018), band=2, seg_u=10, seg_v=6)  # Fierce open snarl
+    # Voluminous wind-swept tousled dark hair streaming dramatically backward
+    mb.add_ellipsoid((0.0, 1.62, 0.06), (0.165, 0.14, 0.17), band=2, seg_u=20, seg_v=14)
+    for hi in range(9):
+        ha = (hi - 4) * 0.26
         hx = math.sin(ha) * 0.15
+        hy_off = -abs(hi - 4) * 0.025
         mb.add_tube(
-            [(hx, 1.54, 0.02), (hx * 1.4, 1.44 - abs(hi - 3) * 0.03, -0.18), (hx * 1.8, 1.24, -0.38)],
-            [0.055, 0.044, 0.016], band=2, radial_seg=7,
+            [(hx, 1.62 + hy_off, 0.04), (hx * 1.45, 1.52 + hy_off, -0.18), (hx * 1.9, 1.26 + hy_off, -0.44)],
+            [0.052, 0.040, 0.012], band=2, radial_seg=7,
         )
 
-    # Fanned avian tail feathers (-Z)
-    tail_rows = []
-    for ri in range(3):
-        fv = ri / 2.0
-        row = []
-        for ci in range(5):
-            fu = (ci / 4.0) * 2.0 - 1.0
-            row.append((fu * (0.13 + fv * 0.28), 0.56 - fv * 0.18, -0.22 - fv * 0.46 + abs(fu) * 0.08))
-        tail_rows.append(row)
-    mb.add_wing_panel(tail_rows, thickness=0.042, band=0)
+    # Layered fanned avian tail feathers curving gracefully behind (-Z)
+    for ti in range(7):
+        ft = (ti - 3) / 3.0
+        mb.add_tube(
+            [(ft * 0.08, 0.62, -0.20), (ft * 0.24, 0.50, -0.46), (ft * 0.36, 0.36, -0.74)],
+            [(0.046, 0.014), (0.056, 0.012), (0.024, 0.006)], band=0, radial_seg=6,
+        )
 
     for side in (-1.0, 1.0):
-        # Glowing golden predatory eyes
-        mb.add_ellipsoid((side * 0.065, 1.50, 0.255), (0.030, 0.024, 0.024), band=3, seg_u=12, seg_v=8, eye_front_uv=True)
+        # Fierce slanted brow ridge + keen predatory golden eyes (recessed, realistic scale!)
+        mb.add_tube([(side * 0.028, 1.56, 0.255), (side * 0.095, 1.585, 0.235)], [0.014, 0.011], band=2, radial_seg=6)
+        mb.add_ellipsoid((side * 0.058, 1.55, 0.248), (0.022, 0.016, 0.018), band=3, seg_u=12, seg_v=8, eye_front_uv=True)
 
-        # Broad swept feathered wings emerging cleanly from shoulder blades (full majestic avian chord!)
+        # Majestic sweeping eagle-vulture feathered wings (arched carpal wrist + layered primary/secondary blades!)
         lead = [
-            (side * 0.18, 1.18,  0.02),
-            (side * 0.56, 1.48,  0.08),
-            (side * 0.98, 1.68,  0.00),
-            (side * 1.36, 1.62, -0.14),
-            (side * 1.66, 1.44, -0.30),
+            (side * 0.16, 1.24,  0.00),
+            (side * 0.52, 1.58,  0.10),
+            (side * 0.96, 1.82,  0.02),
+            (side * 1.38, 1.72, -0.16),
+            (side * 1.72, 1.46, -0.34),
         ]
         trail = [
-            (side * 0.16, 0.74, -0.20),
-            (side * 0.54, 0.88, -0.34),
-            (side * 0.92, 1.02, -0.42),
-            (side * 1.24, 1.06, -0.44),
-            (side * 1.50, 1.02, -0.42),
+            (side * 0.14, 0.80, -0.18),
+            (side * 0.50, 0.96, -0.30),
+            (side * 0.90, 1.12, -0.38),
+            (side * 1.26, 1.16, -0.40),
+            (side * 1.54, 1.10, -0.38),
         ]
+        # Sculpted leading wing-arm bone ridge
+        mb.add_tube(lead, [0.072, 0.060, 0.048, 0.036, 0.020], band=0, radial_seg=8)
         rows = []
-        for ri in range(4):
-            fv = ri / 3.0
+        for ri in range(5):
+            fv = ri / 4.0
             row = []
             for ci in range(5):
                 lx, ly, lz = lead[ci]
                 tx, ty, tz = trail[ci]
-                camber = math.sin(fv * math.pi) * 0.10
+                camber = math.sin(fv * math.pi) * 0.11
                 row.append((lx + (tx - lx) * fv, ly + (ty - ly) * fv + camber, lz + (tz - lz) * fv))
             rows.append(row if side > 0 else list(reversed(row)))
-        mb.add_wing_panel(rows, thickness=0.072, band=0)
+        mb.add_wing_panel(rows, thickness=0.058, band=0)
 
-        # Splayed primary wing-tip feathers + feathered shoulder mantle
-        mb.add_ellipsoid((side * 0.24, 1.16, -0.02), (0.14, 0.10, 0.14), band=0, seg_u=14, seg_v=10)
-        for fy, fz, flen in ((1.46, -0.24, 0.30), (1.34, -0.34, 0.28), (1.22, -0.40, 0.24), (1.10, -0.42, 0.20)):
+        # 8 broad curved overlapping primary & secondary flight-feather blades fanning cleanly off trailing edge
+        for fi in range(8):
+            ff = fi / 7.0  # 0=inner secondary, 1=outer wingtip primary
+            bx = side * (0.34 + ff * 1.28)
+            by = 1.00 + math.sin(ff * math.pi * 0.85) * 0.36 + ff * 0.24
+            bz = -0.22 - ff * 0.18
+            flen = 0.28 + ff * 0.22
+            out_dx = side * (0.06 + ff * 0.34)
+            out_dy = -0.22 + ff * 0.12
+            out_dz = -0.20 - (1.0 - ff) * 0.08
             mb.add_tube(
-                [(side * 1.48, fy, fz), (side * (1.48 + flen), fy - 0.05, fz - 0.10)],
-                [(0.042, 0.018), (0.014, 0.006)], band=0, radial_seg=6,
+                [(bx, by, bz), (bx + out_dx * 0.6, by + out_dy * 0.55, bz + out_dz * 0.6), (bx + out_dx, by + out_dy, bz + out_dz)],
+                [(0.062, 0.018), (0.052, 0.014), (0.016, 0.005)], band=0, radial_seg=6,
             )
-        # Clawed harpy hands reaching forward along inner wing-arm
+
+        # Slender clawed harpy arms reaching menacingly forward (+Z)
         mb.add_tube(
-            [(side * 0.20, 1.08, 0.06), (side * 0.34, 0.92, 0.22), (side * 0.28, 0.84, 0.40)],
-            [0.062, 0.050, 0.042], band=1, radial_seg=9,
+            [(side * 0.19, 1.16, 0.06), (side * 0.34, 0.98, 0.24), (side * 0.26, 0.92, 0.44)],
+            [0.058, 0.046, 0.036], band=1, radial_seg=10,
         )
         for ci in (-1, 0, 1):
             mb.add_tube(
-                [(side * 0.28 + ci * 0.025, 0.84, 0.40), (side * 0.28 + ci * 0.035, 0.77, 0.50)],
-                [0.016, 0.004], band=3, radial_seg=5,
+                [(side * 0.26 + ci * 0.022, 0.92, 0.44), (side * 0.26 + ci * 0.034, 0.84, 0.56)],
+                [0.014, 0.004], band=3, radial_seg=5,
             )
 
-        # Feathered avian thighs + golden scaled legs & 3 grasping raptor talons
-        mb.add_ellipsoid((side * 0.14, 0.46, -0.02), (0.105, 0.15, 0.115), band=0, seg_u=14, seg_v=10)
+        # Tapered feathered raptor thighs + golden scaled bird legs & 4 curved grasping talons
+        mb.add_tube([(side * 0.13, 0.62, -0.02), (side * 0.15, 0.42, -0.04)], [0.095, 0.062], band=0, radial_seg=10)
         mb.add_tube(
-            [(side * 0.14, 0.36, -0.02), (side * 0.16, 0.20, -0.08), (side * 0.15, 0.06, 0.02)],
-            [0.056, 0.036, 0.032], band=3, radial_seg=8,
+            [(side * 0.15, 0.42, -0.04), (side * 0.17, 0.22, -0.10), (side * 0.15, 0.07, 0.03)],
+            [0.050, 0.034, 0.030], band=3, radial_seg=9,
         )
-        for ta in (-0.42, 0.0, 0.42):
+        for ta in (-0.45, 0.0, 0.45):
             mb.add_tube(
-                [(side * 0.15, 0.06, 0.02), (side * 0.15 + math.sin(ta) * 0.09, 0.00, 0.02 + math.cos(ta) * 0.15)],
-                [0.022, 0.005], band=3, radial_seg=6,
+                [
+                    (side * 0.15, 0.07, 0.03),
+                    (side * 0.15 + math.sin(ta) * 0.07, 0.04, 0.03 + math.cos(ta) * 0.11),
+                    (side * 0.15 + math.sin(ta) * 0.09, -0.01, 0.03 + math.cos(ta) * 0.17),
+                ],
+                [0.020, 0.014, 0.004], band=3, radial_seg=6,
+            )
+        # Rear raptor dewclaw
+        mb.add_tube([(side * 0.15, 0.07, 0.02), (side * 0.15, 0.01, -0.10)], [0.018, 0.004], band=3, radial_seg=5)
+
+    mb.export_glb(out_path, tex, normal_scale=1.20)
+
+
+def gen_umber_hulk(out_path: Path):
+    """Authentic D&D Monster Manual Umber Hulk / Xorn / Xaren: massive dark-chitin beetle-armored
+    subterranean brute with high cranial crest, twitching antennae, 4 glowing eyes (2 large outer
+    pale-blue compound eyes + 2 inner emerald eyes), massive serrated curved ivory pincer-mandibles,
+    layered carapace back plates, and colossal triple-clawed tunneling arms."""
+    tex = make_pbr_atlas_pngs([
+        ((0.30, 0.20, 0.14), (0.14, 0.09, 0.06), "chitin", 0.28, 0.20, 3.8),  # 0: Dark glossy umber chitin armor (tintable)
+        ((0.52, 0.42, 0.30), (0.34, 0.26, 0.18), "scales", 0.56, 0.06, 2.8),  # 1: Lighter yellowish-tan chest & underhide
+        ((0.44, 0.88, 1.00), (0.18, 0.96, 0.52), "eye",    0.04, 0.08, 1.8),  # 2: Quadruple glowing pale-blue/green eyes
+        ((0.92, 0.86, 0.72), (0.58, 0.50, 0.38), "rings",  0.26, 0.12, 2.4),  # 3: Huge serrated ivory mandibles & digging claws
+    ])
+    mb = MeshBuilder(4)
+
+    # Massive hunched armored torso with distinct lighter scaled chest & overlapping dark dorsal carapace shells
+    mb.add_ellipsoid((0.0, 1.08, 0.04), (0.56, 0.52, 0.44), band=1, seg_u=26, seg_v=18)
+    mb.add_ellipsoid((0.0, 0.64, -0.02), (0.44, 0.32, 0.38), band=1, seg_u=22, seg_v=14)
+    # 4 tiered curved overlapping beetle-carapace plates wrapping back & shoulders
+    for py, pz, rx, ry, rz in (
+        (1.58, -0.06, 0.56, 0.22, 0.34),
+        (1.30, -0.22, 0.66, 0.26, 0.36),
+        (0.98, -0.28, 0.60, 0.24, 0.34),
+        (0.68, -0.26, 0.48, 0.20, 0.30),
+    ):
+        mb.add_ellipsoid((0.0, py, pz), (rx, ry, rz), band=0, seg_u=24, seg_v=12, rot_xyz=(0.28, 0.0, 0.0))
+
+    # Heavy crested armored head jutting forward (+Z) with high cranial ridge & gaping dark maw
+    mb.add_ellipsoid((0.0, 1.52, 0.32), (0.34, 0.27, 0.34), band=0, seg_u=24, seg_v=16)
+    mb.add_ellipsoid((0.0, 1.76, 0.28), (0.14, 0.13, 0.28), band=0, seg_u=16, seg_v=10)  # Iconic cranial crest ridge
+    mb.add_ellipsoid((0.0, 1.32, 0.46), (0.26, 0.15, 0.24), band=1, seg_u=20, seg_v=12)
+
+    for side in (-1.0, 1.0):
+        # 4 glowing confusion-gaze eyes: large outer compound eyes + smaller inner central eyes!
+        mb.add_ellipsoid((side * 0.22, 1.54, 0.55), (0.072, 0.062, 0.056), band=2, seg_u=14, seg_v=10, eye_front_uv=True)
+        mb.add_ellipsoid((side * 0.085, 1.58, 0.62), (0.044, 0.040, 0.036), band=2, seg_u=12, seg_v=8, eye_front_uv=True)
+
+        # Twitching segmented feeler antennae arching out from temples
+        mb.add_tube(
+            [(side * 0.24, 1.66, 0.44), (side * 0.46, 1.84, 0.60), (side * 0.62, 1.90, 0.78)],
+            [0.028, 0.018, 0.006], band=0, radial_seg=6,
+        )
+
+        # Massive curved serrated ivory pincer-mandibles with inner biting teeth!
+        mb.add_tube(
+            [(side * 0.20, 1.28, 0.50), (side * 0.40, 1.22, 0.78), (side * 0.32, 1.24, 1.02), (side * 0.10, 1.28, 1.12)],
+            [0.098, 0.082, 0.052, 0.014], band=3, radial_seg=10,
+        )
+        # Inner jagged serration teeth on each mandible
+        for tz, tr in ((0.76, 0.036), (0.92, 0.030)):
+            mb.add_tube([(side * 0.34, 1.24, tz), (side * 0.20, 1.24, tz + 0.04)], [tr, 0.008], band=3, radial_seg=5)
+
+        # Layered spiked carapace shoulder shields
+        mb.add_ellipsoid((side * 0.64, 1.44, 0.04), (0.30, 0.24, 0.34), band=0, seg_u=18, seg_v=14, rot_xyz=(0.0, 0.0, -side * 0.34))
+        mb.add_tube([(side * 0.70, 1.56, 0.04), (side * 0.96, 1.84, -0.06)], [0.095, 0.018], band=3, radial_seg=8)
+        mb.add_tube([(side * 0.62, 1.52, -0.14), (side * 0.86, 1.72, -0.26)], [0.070, 0.014], band=3, radial_seg=7)
+
+        # Heavy bowed gorilla-like armored arms & colossal triple iron-chitin tunneling claws
+        mb.add_tube(
+            [(side * 0.60, 1.28, 0.06), (side * 0.86, 0.90, 0.26), (side * 0.72, 0.54, 0.54)],
+            [0.22, 0.19, 0.17], band=0, radial_seg=12,
+        )
+        mb.add_ellipsoid((side * 0.70, 0.52, 0.58), (0.18, 0.15, 0.20), band=0, seg_u=14, seg_v=10)
+        for ci in (-1, 0, 1):
+            mb.add_tube(
+                [
+                    (side * 0.70 + ci * 0.082, 0.52, 0.70),
+                    (side * 0.68 + ci * 0.092, 0.44, 0.94),
+                    (side * 0.64 + ci * 0.086, 0.28, 1.06),
+                ],
+                [0.048, 0.032, 0.008], band=3, radial_seg=7,
+            )
+
+        # Thick armored pillar legs planted solidly at Y = 0
+        mb.add_tube(
+            [(side * 0.34, 0.56, -0.02), (side * 0.42, 0.28, 0.06), (side * 0.44, 0.05, 0.10)],
+            [0.21, 0.18, 0.17], band=0, radial_seg=12,
+        )
+        mb.add_ellipsoid((side * 0.44, 0.08, 0.15), (0.20, 0.09, 0.25), band=0, seg_u=14, seg_v=10)
+
+    mb.export_glb(out_path, tex, normal_scale=1.28)
+
+
+def gen_troll(out_path: Path):
+    """Sculpted Tolkien Cave / Stone / Forest / Olog-hai Troll (17 species): towering hunched
+    thick-hided muscular brute with scaly osteoderm back ridge, heavy jutting tusked jaw,
+    long ape-like scarred arms with iron wrist shackles, ragged leather loincloth, and a
+    massive stone-headed iron-banded war-club."""
+    tex = make_pbr_atlas_pngs([
+        ((0.40, 0.44, 0.34), (0.20, 0.24, 0.16), "scales", 0.72, 0.04, 3.8),  # 0: Craggy thick troll hide (tintable)
+        ((0.28, 0.20, 0.14), (0.16, 0.11, 0.08), "fur",    0.78, 0.0,  2.8),  # 1: Ragged leather loincloth, belt & club haft
+        ((0.44, 0.44, 0.46), (0.24, 0.24, 0.26), "bark",   0.64, 0.22, 3.6),  # 2: Cracked boulder club-head & iron shackles
+        ((0.96, 0.88, 0.68), (0.72, 0.32, 0.06), "rings",  0.24, 0.06, 2.2),  # 3: Jutting lower tusks, fingernails & fierce eyes
+    ])
+    mb = MeshBuilder(4)
+
+    # Heavy ape-like hunched barrel torso & broad sloping shoulders
+    mb.add_ellipsoid((0.0, 1.18, 0.02), (0.56, 0.50, 0.44), band=0, seg_u=26, seg_v=18, rot_xyz=(0.18, 0.0, 0.0))
+    mb.add_ellipsoid((0.0, 1.56, -0.06), (0.48, 0.30, 0.36), band=0, seg_u=22, seg_v=14)  # Massive hunched back
+    mb.add_ellipsoid((0.0, 0.78, 0.00), (0.44, 0.26, 0.36), band=1, seg_u=20, seg_v=12)   # Crude hide waist-wrap
+    # Hanging ragged leather loincloth strips
+    for k in (-2, -1, 0, 1, 2):
+        lx = k * 0.15
+        mb.add_tube([(lx, 0.76, 0.30), (lx * 1.08, 0.38, 0.32)], [(0.085, 0.03), (0.065, 0.02)], band=1, radial_seg=7)
+    # Craggy dorsal osteoderm bumps running down hunched spine
+    for dy, dz, sr in ((1.74, -0.22, 0.11), (1.50, -0.36, 0.13), (1.22, -0.40, 0.12), (0.94, -0.36, 0.10)):
+        mb.add_ellipsoid((0.0, dy, dz), (sr * 0.8, sr, sr * 1.1), band=0, seg_u=12, seg_v=8)
+
+    # Low brutal troll head sunk forward into shoulders: heavy beetled brow, broad flat nose, huge underbite jaw
+    mb.add_ellipsoid((0.0, 1.72, 0.28), (0.27, 0.26, 0.28), band=0, seg_u=22, seg_v=16)
+    mb.add_ellipsoid((0.0, 1.82, 0.44), (0.24, 0.08, 0.12), band=0, seg_u=16, seg_v=8)   # Heavy brow ridge
+    mb.add_ellipsoid((0.0, 1.55, 0.44), (0.23, 0.12, 0.19), band=0, seg_u=18, seg_v=12)  # Jutting underbite jaw
+    mb.add_ellipsoid((0.0, 1.69, 0.54), (0.09, 0.065, 0.07), band=0, seg_u=12, seg_v=8)  # Flat troll nose
+
+    for side in (-1.0, 1.0):
+        # Small deep-set fierce glowing eyes + big crooked pointed troll ears + jutting tusks
+        mb.add_ellipsoid((side * 0.105, 1.75, 0.51), (0.036, 0.028, 0.026), band=3, seg_u=12, seg_v=8)
+        mb.add_tube([(side * 0.24, 1.74, 0.26), (side * 0.40, 1.82, 0.18)], [0.065, 0.016], band=0, radial_seg=7)
+        mb.add_tube([(side * 0.11, 1.58, 0.57), (side * 0.13, 1.70, 0.62)], [0.036, 0.008], band=3, radial_seg=6)
+
+        # Long ape-like scarred muscular arms with iron wrist shackles
+        mb.add_ellipsoid((side * 0.58, 1.44, 0.02), (0.22, 0.22, 0.22), band=0, seg_u=16, seg_v=12)
+        hand_pt = (-0.64, 0.84, 0.52) if side < 0 else (0.64, 0.62, 0.36)
+        mb.add_tube([(side * 0.58, 1.38, 0.02), (side * 0.74, 1.00, 0.18), hand_pt], [0.18, 0.16, 0.14], band=0, radial_seg=12)
+        mb.add_ellipsoid((hand_pt[0], hand_pt[1] + 0.08, hand_pt[2] - 0.04), (0.155, 0.065, 0.155), band=2, seg_u=14, seg_v=8)  # Iron shackle
+        mb.add_ellipsoid((hand_pt[0], hand_pt[1], hand_pt[2] + 0.04), (0.14, 0.14, 0.15), band=0, seg_u=12, seg_v=10)
+
+        # Thick squat pillar legs & broad clawed troll feet planted on Y=0
+        mb.add_tube(
+            [(side * 0.28, 0.74, 0.0), (side * 0.34, 0.40, 0.08), (side * 0.34, 0.08, 0.06)],
+            [0.21, 0.18, 0.16], band=0, radial_seg=12,
+        )
+        mb.add_ellipsoid((side * 0.34, 0.07, 0.14), (0.18, 0.085, 0.24), band=0, seg_u=14, seg_v=8)
+
+    # Massive Moria Stone-Headed Iron-Banded War-Club gripped in right hand (-X)!
+    mb.add_tube([(-0.64, 0.44, 0.44), (-0.68, 1.72, 0.72)], [0.058, 0.074], band=1, radial_seg=10)
+    def rock_deform(x, y, z, fu, fv):
+        n = 1.0 + 0.12 * math.sin(fu * math.pi * 8.0 + fv * math.pi * 5.0)
+        return (x * n, y * n, z * n)
+    mb.add_ellipsoid((-0.70, 1.94, 0.78), (0.26, 0.36, 0.26), band=2, seg_u=18, seg_v=14, deform_fn=rock_deform)
+    # Iron binding straps & heavy stone spikes around club head
+    mb.add_ellipsoid((-0.70, 1.94, 0.78), (0.28, 0.06, 0.28), band=2, seg_u=16, seg_v=8)
+    for k in range(5):
+        ang = (k / 5.0) * 2.0 * math.pi
+        mb.add_tube([(-0.70 + math.cos(ang) * 0.22, 1.96, 0.78 + math.sin(ang) * 0.22), (-0.70 + math.cos(ang) * 0.38, 1.98, 0.78 + math.sin(ang) * 0.38)], [0.052, 0.012], band=2, radial_seg=6)
+
+    mb.export_glb(out_path, tex, normal_scale=1.24)
+
+
+def gen_giant(out_path: Path):
+    """Sculpted Towering Norse / D&D Armored Giant & Titan (Hill, Fire, Stone, Cloud, Storm Giants):
+    colossal broad-shouldered bearded warrior clad in riveted bronze-iron plate armor, horned war-helm,
+    thick fur mantle, banded battle-skirt, and wielding a colossal forged two-handed greatsword."""
+    tex = make_pbr_atlas_pngs([
+        ((0.46, 0.34, 0.26), (0.28, 0.19, 0.14), "mottle", 0.62, 0.04, 2.8),  # 0: Giant rugged skin & tunic (tintable)
+        ((0.36, 0.38, 0.44), (0.18, 0.19, 0.22), "chitin", 0.26, 0.84, 3.0),  # 1: Forged iron war-helm, pauldrons & greatsword
+        ((0.30, 0.20, 0.12), (0.16, 0.10, 0.06), "fur",    0.78, 0.0,  3.2),  # 2: Braided beard, shaggy fur mantle & boots
+        ((0.84, 0.64, 0.24), (0.46, 0.32, 0.10), "rings",  0.24, 0.82, 2.4),  # 3: Bronze rivets, belt clasp, sword hilt & horns
+    ])
+    mb = MeshBuilder(4)
+
+    # Colossal broad armored warrior torso + fur shoulder mantle + banded war-kilt
+    mb.add_ellipsoid((0.0, 1.56, 0.02), (0.56, 0.48, 0.36), band=1, seg_u=26, seg_v=18)  # Iron cuirass
+    mb.add_ellipsoid((0.0, 1.88, -0.04), (0.62, 0.18, 0.36), band=2, seg_u=22, seg_v=12) # Thick shaggy fur mantle
+    mb.add_ellipsoid((0.0, 1.08, 0.00), (0.44, 0.22, 0.32), band=2, seg_u=20, seg_v=12)  # Heavy leather war-belt
+    mb.add_ellipsoid((0.0, 1.10, 0.32), (0.13, 0.11, 0.05), band=3, seg_u=14, seg_v=8)   # Bronze belt medallion
+    for k in (-2, -1, 0, 1, 2):
+        kx = k * 0.17
+        mb.add_tube([(kx, 1.04, 0.26), (kx * 1.10, 0.64, 0.30)], [(0.088, 0.032), (0.072, 0.024)], band=1, radial_seg=7)
+
+    # Stern giant head, heavy brow, long twin-braided warrior beard & horned Norse war-helm (+Z)
+    mb.add_tube([(0.0, 1.94, 0.04), (0.0, 2.16, 0.08)], [0.20, 0.18], band=0, radial_seg=12)
+    mb.add_ellipsoid((0.0, 2.28, 0.14), (0.22, 0.25, 0.24), band=0, seg_u=22, seg_v=16)  # Head
+    mb.add_ellipsoid((0.0, 2.38, 0.12), (0.24, 0.17, 0.26), band=1, seg_u=22, seg_v=14)  # Iron war-helm dome
+    mb.add_ellipsoid((0.0, 2.28, 0.37), (0.045, 0.095, 0.045), band=1, seg_u=10, seg_v=8) # Nasal guard
+    # Full braided beard cascading over chest
+    mb.add_ellipsoid((0.0, 2.08, 0.32), (0.19, 0.16, 0.14), band=2, seg_u=16, seg_v=12)
+    for bside in (-1.0, 1.0):
+        mb.add_tube([(bside * 0.09, 2.02, 0.36), (bside * 0.11, 1.74, 0.40), (bside * 0.08, 1.48, 0.38)], [0.080, 0.062, 0.028], band=2, radial_seg=8)
+        mb.add_ellipsoid((bside * 0.09, 1.62, 0.39), (0.068, 0.032, 0.068), band=3, seg_u=10, seg_v=6)  # Beard clasp
+
+    for side in (-1.0, 1.0):
+        # Sweeping curved iron-bronze helmet horns
+        mb.add_tube(
+            [(side * 0.22, 2.40, 0.14), (side * 0.44, 2.54, 0.16), (side * 0.50, 2.78, 0.24)],
+            [0.070, 0.052, 0.012], band=3, radial_seg=10,
+        )
+        # Riveted layered shoulder pauldrons + muscular arms & armored gauntlets
+        mb.add_ellipsoid((side * 0.62, 1.84, 0.02), (0.26, 0.20, 0.26), band=1, seg_u=18, seg_v=12)
+        mb.add_ellipsoid((side * 0.64, 1.88, 0.04), (0.22, 0.06, 0.22), band=3, seg_u=14, seg_v=8)
+        hand_pt = (-0.64, 1.24, 0.54) if side < 0 else (0.68, 1.18, 0.44)
+        mb.add_tube([(side * 0.62, 1.74, 0.02), (side * 0.80, 1.40, 0.20), hand_pt], [0.17, 0.15, 0.13], band=0, radial_seg=12)
+        mb.add_ellipsoid((hand_pt[0], hand_pt[1], hand_pt[2] + 0.04), (0.13, 0.13, 0.14), band=1, seg_u=12, seg_v=10)
+
+        # Heavy armored pillar legs & fur-topped iron boots planted solidly at Y = 0
+        mb.add_tube(
+            [(side * 0.28, 1.00, 0.0), (side * 0.32, 0.54, 0.04), (side * 0.32, 0.08, 0.02)],
+            [0.21, 0.18, 0.15], band=1, radial_seg=12,
+        )
+        mb.add_ellipsoid((side * 0.32, 0.46, 0.04), (0.20, 0.09, 0.20), band=2, seg_u=14, seg_v=8)  # Fur boot cuff
+        mb.add_ellipsoid((side * 0.32, 0.07, 0.12), (0.16, 0.09, 0.24), band=2, seg_u=14, seg_v=8)
+
+    # Colossal Forged Two-Handed Greatsword held high in right hand (-X)!
+    mb.add_tube([(-0.64, 0.94, 0.50), (-0.64, 1.44, 0.58)], [0.046, 0.048], band=2, radial_seg=8)     # Leather grip
+    mb.add_ellipsoid((-0.64, 0.92, 0.49), (0.088, 0.088, 0.088), band=3, seg_u=12, seg_v=8)           # Bronze pommel
+    mb.add_tube([(-0.92, 1.44, 0.58), (-0.36, 1.44, 0.58)], [0.048, 0.048], band=3, radial_seg=8)     # Broad crossguard
+    mb.add_tube(
+        [(-0.64, 1.46, 0.58), (-0.64, 2.08, 0.66), (-0.64, 2.66, 0.72), (-0.64, 3.04, 0.76)],
+        [(0.036, 0.135), (0.032, 0.125), (0.024, 0.092), (0.008, 0.014)], band=1, radial_seg=8,
+    )
+
+    mb.export_glb(out_path, tex, normal_scale=1.20)
+
+
+def gen_ogre(out_path: Path):
+    """Sculpted Hulking Pot-Bellied Ogre (Ogre, Black Ogre, Cave Ogre, Ogre Mage):
+    heavy slouching pot-bellied brute with protruding lower tusks, thick neck & brow,
+    ragged fur shoulder-pelt, skull-buckled belt, and a massive iron-spiked oak club."""
+    tex = make_pbr_atlas_pngs([
+        ((0.46, 0.38, 0.28), (0.28, 0.22, 0.16), "mottle", 0.68, 0.0,  3.2),  # 0: Tough scarred ogre hide (tintable)
+        ((0.32, 0.21, 0.12), (0.16, 0.10, 0.06), "fur",    0.80, 0.0,  3.2),  # 1: Shaggy beast pelt, loincloth & oak club
+        ((0.92, 0.86, 0.72), (0.58, 0.50, 0.38), "rings",  0.34, 0.04, 2.4),  # 2: Tusks, belt skull & club bone-spikes
+        ((0.32, 0.34, 0.38), (0.14, 0.15, 0.18), "chitin", 0.30, 0.80, 2.6),  # 3: Iron club bands & heavy wrist guards
+    ])
+    mb = MeshBuilder(4)
+
+    # Heavy pot-bellied barrel torso with broad slouching shoulders
+    mb.add_ellipsoid((0.0, 1.06, 0.08), (0.56, 0.48, 0.50), band=0, seg_u=26, seg_v=18)  # Huge protruding belly
+    mb.add_ellipsoid((0.0, 1.48, -0.02), (0.50, 0.34, 0.38), band=0, seg_u=24, seg_v=16) # Broad upper chest
+    # Diagonal shaggy beast-pelt draped over left shoulder + heavy waist belt with trophy skull
+    mb.add_tube([(0.44, 1.72, 0.04), (0.04, 1.24, 0.44), (-0.42, 0.78, 0.24)], [0.16, 0.14, 0.12], band=1, radial_seg=9)
+    mb.add_ellipsoid((0.0, 0.74, 0.04), (0.52, 0.16, 0.46), band=1, seg_u=22, seg_v=10)
+    mb.add_ellipsoid((0.0, 0.76, 0.50), (0.13, 0.14, 0.10), band=2, seg_u=14, seg_v=10)  # Belt skull buckle
+    for k in (-2, -1, 0, 1, 2):
+        lx = k * 0.16
+        mb.add_tube([(lx, 0.70, 0.38), (lx * 1.08, 0.36, 0.40)], [(0.09, 0.03), (0.07, 0.02)], band=1, radial_seg=7)
+
+    # Brutal square ogre head, heavy sloping forehead, bulbous nose & huge tusked underbite (+Z)
+    mb.add_ellipsoid((0.0, 1.82, 0.16), (0.26, 0.27, 0.27), band=0, seg_u=22, seg_v=16)
+    mb.add_ellipsoid((0.0, 1.92, 0.32), (0.22, 0.075, 0.11), band=0, seg_u=16, seg_v=8)
+    mb.add_ellipsoid((0.0, 1.64, 0.32), (0.22, 0.12, 0.18), band=0, seg_u=18, seg_v=12)
+    mb.add_ellipsoid((0.0, 1.79, 0.42), (0.08, 0.065, 0.07), band=0, seg_u=12, seg_v=8)
+
+    for side in (-1.0, 1.0):
+        mb.add_ellipsoid((side * 0.095, 1.85, 0.39), (0.034, 0.026, 0.024), band=2, seg_u=10, seg_v=8)
+        mb.add_tube([(side * 0.11, 1.66, 0.44), (side * 0.13, 1.79, 0.49)], [0.038, 0.008], band=2, radial_seg=6)  # Lower tusks
+        mb.add_ellipsoid((side * 0.27, 1.82, 0.14), (0.07, 0.09, 0.05), band=0, seg_u=10, seg_v=8)                # Ears
+
+        # Thick club-wielding arms
+        mb.add_ellipsoid((side * 0.56, 1.48, 0.00), (0.22, 0.22, 0.22), band=0, seg_u=16, seg_v=12)
+        hand_pt = (-0.62, 0.94, 0.52) if side < 0 else (0.62, 0.78, 0.36)
+        mb.add_tube([(side * 0.56, 1.42, 0.00), (side * 0.74, 1.08, 0.18), hand_pt], [0.18, 0.155, 0.135], band=0, radial_seg=12)
+        mb.add_ellipsoid((hand_pt[0], hand_pt[1], hand_pt[2] + 0.04), (0.14, 0.14, 0.15), band=0, seg_u=12, seg_v=10)
+
+        # Heavy trunk-like legs & fur boots
+        mb.add_tube([(side * 0.30, 0.68, 0.0), (side * 0.34, 0.36, 0.06), (side * 0.34, 0.07, 0.06)], [0.22, 0.18, 0.16], band=0, radial_seg=12)
+        mb.add_ellipsoid((side * 0.34, 0.07, 0.14), (0.18, 0.09, 0.24), band=1, seg_u=14, seg_v=8)
+
+    # Massive Iron-Spiked Oak Tree-Trunk Club in right hand (-X)!
+    mb.add_tube([(-0.62, 0.60, 0.44), (-0.64, 1.40, 0.60), (-0.70, 2.22, 0.78)], [0.062, 0.11, 0.21], band=1, radial_seg=12)
+    mb.add_ellipsoid((-0.68, 1.94, 0.72), (0.21, 0.06, 0.21), band=3, seg_u=14, seg_v=8)
+    for k in range(6):
+        ang = (k / 6.0) * 2.0 * math.pi
+        cy = 1.82 + (k % 2) * 0.24
+        mb.add_tube([(-0.68 + math.cos(ang) * 0.17, cy, 0.74 + math.sin(ang) * 0.17), (-0.68 + math.cos(ang) * 0.34, cy + 0.04, 0.74 + math.sin(ang) * 0.34)], [0.042, 0.008], band=3, radial_seg=6)
+
+    mb.export_glb(out_path, tex, normal_scale=1.22)
+
+
+def gen_greater_demon(out_path: Path):
+    """Sculpted D&D Pit Fiend / Arch-Demon / Vrock / Glabrezu / Pazuzu (12 Major Demons):
+    towering crimson-ebony horned muscular fiend with sweeping ridged bull horns, fanged demonic
+    visage & blazing amber eyes, wide veined leathery demon wings, hooved digitigrade legs,
+    barbed whipping tail, and a jagged serrated obsidian-flame hellblade."""
+    tex = make_pbr_atlas_pngs([
+        ((0.62, 0.11, 0.09), (0.26, 0.04, 0.04), "scales", 0.44, 0.08, 3.4),  # 0: Muscular crimson demon hide (tintable)
+        ((0.20, 0.06, 0.07), (0.48, 0.10, 0.08), "wing",   0.42, 0.0,  2.8),  # 1: Sweeping veined leathery demon wings
+        ((0.18, 0.16, 0.18), (0.44, 0.38, 0.32), "rings",  0.28, 0.46, 3.0),  # 2: Dark ridged horns, hooves & serrated hellblade
+        ((1.00, 0.68, 0.10), (0.98, 0.28, 0.04), "eye",    0.04, 0.06, 1.8),  # 3: Blazing furnace eyes, fangs & hellblade runes
+    ])
+    mb = MeshBuilder(4)
+
+    # Broad V-taper muscular fiend torso + ribbed demon sternum + spiked dark-iron waist belt
+    mb.add_ellipsoid((0.0, 1.54, 0.04), (0.50, 0.44, 0.34), band=0, seg_u=26, seg_v=18)
+    mb.add_ellipsoid((0.0, 1.08, 0.00), (0.36, 0.24, 0.28), band=0, seg_u=20, seg_v=14)
+    mb.add_ellipsoid((0.0, 1.06, 0.00), (0.39, 0.10, 0.31), band=2, seg_u=18, seg_v=8)
+    # Barbed whipping demon tail curling menacingly behind (-Z)
+    mb.add_tube(
+        [(0.0, 1.02, -0.24), (0.18, 0.72, -0.62), (-0.12, 0.50, -0.98), (0.14, 0.66, -1.26)],
+        [0.11, 0.075, 0.048, 0.014], band=0, radial_seg=9,
+    )
+    mb.add_ellipsoid((0.15, 0.68, -1.30), (0.095, 0.04, 0.12), band=2, seg_u=10, seg_v=6)  # Arrowhead tail barb
+
+    # Fierce fanged demonic skull-head (+Z) with jutting brow, fangs & sweeping bull horns
+    mb.add_tube([(0.0, 1.88, 0.04), (0.0, 2.08, 0.12)], [0.18, 0.15], band=0, radial_seg=12)
+    mb.add_ellipsoid((0.0, 2.20, 0.18), (0.21, 0.23, 0.24), band=0, seg_u=22, seg_v=16)
+    mb.add_ellipsoid((0.0, 2.08, 0.34), (0.15, 0.10, 0.16), band=0, seg_u=16, seg_v=10)  # Fanged demonic jaw
+
+    for side in (-1.0, 1.0):
+        # Blazing amber eyes + fangs + massive curved bull horns
+        mb.add_ellipsoid((side * 0.09, 2.24, 0.38), (0.044, 0.030, 0.030), band=3, seg_u=12, seg_v=8, eye_front_uv=True)
+        mb.add_tube([(side * 0.08, 2.12, 0.44), (side * 0.08, 2.02, 0.46)], [0.022, 0.005], band=3, radial_seg=5)
+        mb.add_tube(
+            [(side * 0.15, 2.34, 0.16), (side * 0.42, 2.54, 0.10), (side * 0.56, 2.74, 0.24), (side * 0.44, 2.94, 0.36)],
+            [0.082, 0.064, 0.042, 0.010], band=2, radial_seg=10,
+        )
+
+        # Huge sweeping ribbed bat-like Pit Fiend wings spanning wide!
+        root = (side * 0.24, 1.76, -0.18)
+        elbow = (side * 0.80, 2.34, -0.40)
+        tip = (side * 1.56, 2.18, -0.54)
+        mb.add_tube([root, elbow, tip], [0.072, 0.056, 0.018], band=0, radial_seg=8)
+        for end_pt in ((side * 1.44, 1.60, -0.44), (side * 1.16, 1.14, -0.34), (side * 0.76, 0.92, -0.26)):
+            mb.add_tube([elbow, end_pt], [0.036, 0.012], band=0, radial_seg=6)
+        grid_rows = []
+        for ir in range(4):
+            fr = ir / 3.0
+            row = []
+            for ic in range(5):
+                fc = ic / 4.0
+                lx = side * (0.24 + fc * 1.30)
+                ly_top = 1.76 + math.sin(fc * math.pi * 0.82) * 0.60 + fc * 0.38
+                scallop = math.sin(fc * math.pi * 3.0) * 0.13 * fr
+                ly = ly_top - fr * (0.80 + 0.34 * fc) + scallop
+                lz = -0.18 - fc * 0.36 + fr * 0.09
+                row.append((lx, ly, lz))
+            grid_rows.append(row if side > 0 else list(reversed(row)))
+        mb.add_wing_panel(grid_rows, thickness=0.040, band=1)
+
+        # Muscular clawed arms & spiked vambraces
+        mb.add_ellipsoid((side * 0.50, 1.72, 0.04), (0.18, 0.18, 0.18), band=0, seg_u=14, seg_v=10)
+        hand_pt = (-0.64, 1.36, 0.56) if side < 0 else (0.62, 1.32, 0.58)
+        mb.add_tube([(side * 0.50, 1.66, 0.04), (side * 0.72, 1.36, 0.24), hand_pt], [0.145, 0.125, 0.105], band=0, radial_seg=10)
+        if side > 0:
+            for ci in (-1, 0, 1):
+                mb.add_tube([(hand_pt[0] + ci * 0.04, hand_pt[1], hand_pt[2] + 0.04), (hand_pt[0] + ci * 0.06, hand_pt[1] - 0.08, hand_pt[2] + 0.24)], [0.026, 0.005], band=2, radial_seg=6)
+
+        # Powerful digitigrade demon legs & cloven hooves at Y = 0
+        mb.add_tube(
+            [(side * 0.26, 1.00, 0.0), (side * 0.34, 0.62, 0.14), (side * 0.32, 0.30, -0.08), (side * 0.30, 0.06, 0.04)],
+            [0.18, 0.145, 0.10, 0.105], band=0, radial_seg=12,
+        )
+        mb.add_ellipsoid((side * 0.30, 0.05, 0.09), (0.125, 0.065, 0.16), band=2, seg_u=12, seg_v=8)
+
+    # Jagged Serrated Hellblade gripped in right hand (-X)!
+    mb.add_tube([(-0.64, 1.18, 0.52), (-0.64, 1.54, 0.60)], [0.036, 0.038], band=2, radial_seg=8)
+    mb.add_ellipsoid((-0.64, 1.54, 0.60), (0.16, 0.042, 0.060), band=2, seg_u=12, seg_v=8)
+    mb.add_tube(
+        [(-0.64, 1.56, 0.61), (-0.62, 1.98, 0.76), (-0.66, 2.38, 0.90), (-0.62, 2.74, 1.02)],
+        [(0.024, 0.10), (0.022, 0.092), (0.018, 0.072), (0.006, 0.010)], band=2, radial_seg=8,
+    )
+    mb.add_tube([(-0.64, 1.66, 0.65), (-0.64, 2.32, 0.88)], [0.020, 0.010], band=3, radial_seg=6)  # Glowing magma fuller
+
+    mb.export_glb(out_path, tex, normal_scale=1.20)
+
+
+def gen_kobold(out_path: Path):
+    """Authentic Angband Dog-Headed Kobold (Small Kobold, Kobold, Large Kobold, Mughash):
+    lean hunched canine-snouted cave scavenger with tall pointed jackal ears, piercing yellow eyes,
+    wiry snouted tail, ragged leather vest & pouch, jagged rusty dagger, and wooden buckler."""
+    tex = make_pbr_atlas_pngs([
+        ((0.46, 0.54, 0.32), (0.26, 0.32, 0.18), "fur",    0.72, 0.0,  3.0),  # 0: Wiry dog-faced kobold hide/fur (tintable)
+        ((0.36, 0.24, 0.14), (0.20, 0.13, 0.07), "mottle", 0.78, 0.0,  2.6),  # 1: Ragged leather vest, loincloth & wood buckler
+        ((0.98, 0.84, 0.16), (0.24, 0.12, 0.02), "eye",    0.06, 0.0,  1.6),  # 2: Bright cunning yellow eyes & fangs
+        ((0.52, 0.50, 0.48), (0.28, 0.22, 0.18), "chitin", 0.32, 0.78, 2.4),  # 3: Rusty iron dagger blade & buckler boss
+    ])
+    mb = MeshBuilder(4)
+
+    # Lean hunched predatory posture (+Z lean) with ragged leather jerkin
+    mb.add_ellipsoid((0.0, 0.78, 0.04), (0.22, 0.26, 0.19), band=1, seg_u=20, seg_v=14, rot_xyz=(0.28, 0.0, 0.0))
+    mb.add_ellipsoid((0.0, 0.52, -0.02), (0.19, 0.15, 0.17), band=1, seg_u=18, seg_v=12)
+    # Wiry tufted canine tail curving behind (-Z)
+    mb.add_tube([(0.0, 0.52, -0.18), (0.04, 0.44, -0.44), (0.10, 0.56, -0.64)], [0.052, 0.036, 0.016], band=0, radial_seg=8)
+
+    # Distinct Dog-Headed / Jackal Snout Head!
+    mb.add_tube([(0.0, 0.98, 0.08), (0.0, 1.12, 0.16)], [0.10, 0.09], band=0, radial_seg=10)
+    mb.add_ellipsoid((0.0, 1.22, 0.18), (0.16, 0.16, 0.18), band=0, seg_u=20, seg_v=14)
+    # Long tapered canine muzzle + dark wet nose tip + snarling lower jaw
+    mb.add_tube([(0.0, 1.18, 0.28), (0.0, 1.14, 0.44), (0.0, 1.13, 0.56)], [(0.11, 0.095), (0.085, 0.072), (0.055, 0.048)], band=0, radial_seg=12)
+    mb.add_ellipsoid((0.0, 1.14, 0.57), (0.044, 0.036, 0.034), band=1, seg_u=10, seg_v=8)  # Canine nose
+    mb.add_tube([(0.0, 1.10, 0.30), (0.0, 1.07, 0.48)], [(0.08, 0.04), (0.05, 0.03)], band=0, radial_seg=8)  # Snarling jaw
+
+    for side in (-1.0, 1.0):
+        # Tall pointed jackal ears swept upward & slightly back (unmistakable dog-kobold silhouette!)
+        mb.add_tube([(side * 0.11, 1.32, 0.14), (side * 0.19, 1.54, 0.06), (side * 0.22, 1.68, 0.02)], [(0.058, 0.032), (0.044, 0.022), (0.010, 0.008)], band=0, radial_seg=8)
+        # Keen cunning yellow eyes + small fangs
+        mb.add_ellipsoid((side * 0.085, 1.25, 0.32), (0.034, 0.030, 0.028), band=2, seg_u=12, seg_v=8, eye_front_uv=True)
+        mb.add_tube([(side * 0.048, 1.12, 0.48), (side * 0.048, 1.06, 0.49)], [0.014, 0.004], band=2, radial_seg=5)
+
+        # Wiry crouched arms
+        hand_pt = (-0.30, 0.68, 0.36) if side < 0 else (0.32, 0.72, 0.32)
+        mb.add_tube([(side * 0.22, 0.90, 0.08), (side * 0.34, 0.74, 0.18), hand_pt], [0.072, 0.058, 0.048], band=0, radial_seg=9)
+
+        # Agile digitigrade canine-hind legs planted solidly at Y = 0
+        mb.add_tube(
+            [(side * 0.13, 0.50, 0.0), (side * 0.15, 0.32, 0.10), (side * 0.15, 0.15, -0.05), (side * 0.15, 0.03, 0.04)],
+            [0.095, 0.075, 0.055, 0.058], band=0, radial_seg=10,
+        )
+        mb.add_ellipsoid((side * 0.15, 0.03, 0.08), (0.065, 0.035, 0.095), band=0, seg_u=10, seg_v=6)
+
+    # Jagged Rusty Cave Dagger in right hand (-X)
+    mb.add_tube([(-0.30, 0.64, 0.34), (-0.30, 0.76, 0.42)], [0.022, 0.024], band=1, radial_seg=7)
+    mb.add_ellipsoid((-0.30, 0.76, 0.42), (0.072, 0.022, 0.024), band=3, seg_u=10, seg_v=6)
+    mb.add_tube([(-0.30, 0.77, 0.43), (-0.28, 0.88, 0.66), (-0.30, 0.96, 0.84)], [(0.014, 0.046), (0.012, 0.038), (0.004, 0.008)], band=3, radial_seg=7)
+
+    # Crude Round Wooden Buckler on left forearm (+X)
+    mb.add_ellipsoid((0.36, 0.74, 0.38), (0.055, 0.22, 0.22), band=1, seg_u=16, seg_v=12, rot_xyz=(0.0, 0.38, 0.0))
+    mb.add_ellipsoid((0.39, 0.74, 0.42), (0.052, 0.075, 0.075), band=3, seg_u=12, seg_v=8, rot_xyz=(0.0, 0.38, 0.0))
+
+    mb.export_glb(out_path, tex, normal_scale=1.18)
+
+
+def gen_yeek(out_path: Path):
+    """Authentic Angband Timid Cave Yeek (Blue Yeek, Master Yeek, Boldor, Orfax):
+    diminutive strange furry hunchbacked humanoid with oversized nervous drooping ears,
+    pointed mole/shrew-like snout, wide anxious eyes, tattered hooded cave rags, and gnarled stick."""
+    tex = make_pbr_atlas_pngs([
+        ((0.40, 0.56, 0.74), (0.20, 0.32, 0.48), "fur",    0.78, 0.0,  3.2),  # 0: Shaggy yeek pelt (tintable: blue/brown/black)
+        ((0.42, 0.34, 0.24), (0.24, 0.18, 0.12), "mottle", 0.84, 0.0,  2.8),  # 1: Patched tattered cave rags & gnarled stick
+        ((0.98, 0.94, 0.58), (0.14, 0.12, 0.08), "eye",    0.05, 0.0,  1.6),  # 2: Wide anxious nocturnal eyes
+        ((0.72, 0.54, 0.50), (0.48, 0.34, 0.32), "mottle", 0.62, 0.0,  2.0),  # 3: Pinkish twitchy snout tip & paw pads
+    ])
+    mb = MeshBuilder(4)
+
+    # Small timid hunched furry body wrapped in tattered cave poncho/rags
+    mb.add_ellipsoid((0.0, 0.62, 0.02), (0.24, 0.26, 0.22), band=1, seg_u=20, seg_v=14, rot_xyz=(0.30, 0.0, 0.0))
+    mb.add_ellipsoid((0.0, 0.42, -0.02), (0.22, 0.16, 0.20), band=1, seg_u=18, seg_v=12)
+    # Tattered poncho hem flaps
+    for k in range(6):
+        ang = (k / 6.0) * 2.0 * math.pi + 0.3
+        ca, sa = math.cos(ang), math.sin(ang)
+        mb.add_tube([(ca * 0.20, 0.52, sa * 0.18), (ca * 0.24, 0.28, sa * 0.22)], [(0.075, 0.025), (0.045, 0.015)], band=1, radial_seg=6)
+
+    # Expressive furry Yeek head with pointed shrew-like twitching nose (+Z)
+    mb.add_ellipsoid((0.0, 0.96, 0.12), (0.19, 0.18, 0.19), band=0, seg_u=22, seg_v=16)
+    mb.add_tube([(0.0, 0.92, 0.24), (0.0, 0.89, 0.38), (0.0, 0.88, 0.47)], [0.095, 0.062, 0.032], band=0, radial_seg=10)
+    mb.add_ellipsoid((0.0, 0.88, 0.48), (0.036, 0.032, 0.032), band=3, seg_u=10, seg_v=8)  # Twitchy pink nose
+
+    for side in (-1.0, 1.0):
+        # Iconic huge oversized bat/goblin-like drooping twitchy Yeek ears!
+        mb.add_tube(
+            [(side * 0.16, 1.00, 0.10), (side * 0.36, 1.04, 0.04), (side * 0.50, 0.92, -0.02)],
+            [(0.068, 0.030), (0.056, 0.022), (0.014, 0.008)], band=0, radial_seg=8,
+        )
+        # Wide nervous nocturnal eyes
+        mb.add_ellipsoid((side * 0.088, 1.00, 0.27), (0.046, 0.044, 0.036), band=2, seg_u=14, seg_v=10, eye_front_uv=True)
+
+        # Skinny hunched arms clutching a gnarled cave-stick
+        hand_pt = (-0.28, 0.54, 0.34) if side < 0 else (0.26, 0.58, 0.30)
+        mb.add_tube([(side * 0.22, 0.72, 0.06), (side * 0.32, 0.60, 0.18), hand_pt], [0.065, 0.052, 0.044], band=0, radial_seg=9)
+        mb.add_ellipsoid((hand_pt[0], hand_pt[1], hand_pt[2] + 0.02), (0.048, 0.044, 0.054), band=3, seg_u=10, seg_v=8)
+
+        # Small bowed furry legs & oversized webbed cave feet at Y = 0
+        mb.add_tube([(side * 0.12, 0.38, 0.0), (side * 0.15, 0.20, 0.04), (side * 0.14, 0.03, 0.04)], [0.085, 0.068, 0.055], band=0, radial_seg=10)
+        mb.add_ellipsoid((side * 0.14, 0.03, 0.10), (0.072, 0.036, 0.115), band=3, seg_u=10, seg_v=6)
+
+    # Knobby gnarled cave-stick / club in right hand (-X)
+    mb.add_tube([(-0.28, 0.04, 0.30), (-0.28, 0.56, 0.35), (-0.32, 1.08, 0.42), (-0.26, 1.24, 0.46)], [0.026, 0.030, 0.036, 0.048], band=1, radial_seg=8)
+
+    mb.export_glb(out_path, tex, normal_scale=1.18)
+
+
+def gen_vampire(out_path: Path):
+    """Sculpted Aristocratic Gothic Vampire Lord (Vampire, Master/Elder/Lord Vampire, Thuringwethil):
+    tall regal pale-skinned undead noble with swept-back dark hair, burning crimson eyes & white
+    fangs, tailored dark gothic longcoat with silver trim, dramatic high-collared billowing
+    black-and-crimson velvet cloak, raised predatory claw hand, and slender silver rapier."""
+    tex = make_pbr_atlas_pngs([
+        ((0.14, 0.12, 0.18), (0.36, 0.06, 0.10), "mottle", 0.58, 0.10, 2.8),  # 0: Gothic coat & outer cloak (tintable)
+        ((0.56, 0.05, 0.08), (0.24, 0.02, 0.04), "mottle", 0.62, 0.04, 2.4),  # 1: Deep crimson velvet cloak lining & high collar
+        ((0.88, 0.85, 0.84), (0.64, 0.60, 0.62), "mottle", 0.44, 0.0,  1.8),  # 2: Aristocratic deathly-pale skin & fangs
+        ((0.98, 0.10, 0.10), (0.58, 0.02, 0.04), "eye",    0.05, 0.06, 1.6),  # 3: Burning crimson predator eyes
+        ((0.78, 0.82, 0.88), (0.42, 0.46, 0.54), "chitin", 0.18, 0.90, 2.2),  # 4: Polished silver rapier & gothic clasps
+    ])
+    mb = MeshBuilder(5)
+
+    # Tall regal slender gothic silhouette: tailored longcoat, belted waist & high boots
+    for side in (-1.0, 1.0):
+        mb.add_tube([(side * 0.14, 0.94, 0.0), (side * 0.15, 0.48, 0.02), (side * 0.15, 0.06, 0.02)], [0.115, 0.095, 0.082], band=0, radial_seg=10)
+        mb.add_ellipsoid((side * 0.15, 0.05, 0.09), (0.082, 0.055, 0.15), band=0, seg_u=12, seg_v=8)
+
+    # Tailored gothic longcoat torso + crimson waistcoat cravat + flared coat-tails
+    mb.add_ellipsoid((0.0, 1.38, 0.02), (0.28, 0.34, 0.20), band=0, seg_u=22, seg_v=16)
+    mb.add_ellipsoid((0.0, 1.40, 0.18), (0.13, 0.24, 0.07), band=1, seg_u=16, seg_v=12)  # Crimson waistcoat
+    mb.add_ellipsoid((0.0, 1.56, 0.21), (0.065, 0.09, 0.04), band=2, seg_u=12, seg_v=8)  # Pale silk cravat
+    mb.add_ellipsoid((0.0, 1.02, 0.00), (0.24, 0.12, 0.18), band=0, seg_u=18, seg_v=10)  # Belted waist
+    # Flared aristocratic longcoat panels
+    for side in (-1.0, 1.0):
+        mb.add_tube([(side * 0.18, 1.00, 0.06), (side * 0.24, 0.64, 0.04), (side * 0.28, 0.30, -0.02)], [(0.14, 0.06), (0.17, 0.06), (0.19, 0.04)], band=0, radial_seg=8)
+
+    # Iconic Dramatic High-Collared Billowing Vampire Cloak!
+    # Sweeping upturned bat-wing collar flaring high behind the pale head
+    collar_rows = []
+    for ir in range(4):
+        fr = ir / 3.0
+        row = []
+        for ic in range(7):
+            fc = (ic / 6.0) * 2.0 - 1.0
+            ang = fc * math.pi * 0.62
+            rad = 0.20 + fr * 0.16
+            cx = math.sin(ang) * rad
+            cz = -math.cos(ang) * rad * 0.85 + 0.04
+            cy = 1.62 + fr * (0.40 - abs(fc) * 0.12)
+            row.append((cx, cy, cz))
+        collar_rows.append(row)
+    mb.add_wing_panel(collar_rows, thickness=0.036, band=1)
+
+    # Wide billowing floor-length gothic cloak sweeping dramatically out behind shoulders
+    cloak_rows = []
+    for ir in range(5):
+        fr = ir / 4.0
+        row = []
+        for ic in range(7):
+            fc = (ic / 6.0) * 2.0 - 1.0
+            cx = fc * (0.36 + fr * 0.54)
+            cy = 1.66 - fr * 1.56 + math.sin(ic * 1.8) * 0.05 * fr
+            cz = -0.18 - fr * 0.42 - (1.0 - fc * fc) * 0.14 * fr
+            row.append((cx, cy, cz))
+        cloak_rows.append(row)
+    mb.add_wing_panel(cloak_rows, thickness=0.040, band=0)
+
+    # Pale chiseled noble head, swept-back widow's-peak dark hair, burning crimson eyes & fangs (+Z)
+    mb.add_tube([(0.0, 1.66, 0.04), (0.0, 1.78, 0.06)], [0.085, 0.078], band=2, radial_seg=12)
+    mb.add_ellipsoid((0.0, 1.90, 0.08), (0.145, 0.185, 0.160), band=2, seg_u=22, seg_v=16)
+    mb.add_ellipsoid((0.0, 1.76, 0.16), (0.075, 0.070, 0.080), band=2, seg_u=14, seg_v=10)  # Angular chin
+    mb.add_ellipsoid((0.0, 1.98, 0.04), (0.160, 0.135, 0.175), band=0, seg_u=20, seg_v=14)  # Swept-back dark hair
+    mb.add_tube([(0.0, 2.00, 0.18), (0.0, 1.95, 0.22)], [0.05, 0.015], band=0, radial_seg=6) # Widow's peak
+
+    for side in (-1.0, 1.0):
+        # Burning crimson predator eyes + sharp white vampire fangs + pointed aristocratic ears
+        mb.add_ellipsoid((side * 0.058, 1.92, 0.225), (0.026, 0.018, 0.018), band=3, seg_u=10, seg_v=8)
+        mb.add_tube([(side * 0.036, 1.81, 0.228), (side * 0.036, 1.76, 0.232)], [0.010, 0.003], band=2, radial_seg=5)
+        mb.add_tube([(side * 0.14, 1.90, 0.08), (side * 0.20, 1.95, 0.04)], [0.028, 0.008], band=2, radial_seg=6)
+        # Silver cloak shoulder clasps
+        mb.add_ellipsoid((side * 0.24, 1.62, 0.16), (0.055, 0.055, 0.035), band=4, seg_u=10, seg_v=8)
+
+        # Tailored sleeves: left hand (+X) raised in predatory claw gesture, right (-X) gripping rapier
+        if side > 0:
+            mb.add_tube([(0.30, 1.56, 0.02), (0.46, 1.38, 0.24), (0.36, 1.50, 0.52)], [0.095, 0.082, 0.065], band=0, radial_seg=10)
+            mb.add_ellipsoid((0.36, 1.50, 0.55), (0.055, 0.050, 0.068), band=2, seg_u=10, seg_v=8)
+            for ci in (-1, 0, 1):
+                mb.add_tube([(0.36 + ci * 0.025, 1.50, 0.60), (0.36 + ci * 0.042, 1.46, 0.72)], [0.014, 0.003], band=2, radial_seg=5)
+        else:
+            mb.add_tube([(-0.30, 1.56, 0.02), (-0.48, 1.28, 0.18), (-0.42, 1.22, 0.48)], [0.095, 0.082, 0.065], band=0, radial_seg=10)
+            mb.add_ellipsoid((-0.42, 1.22, 0.50), (0.056, 0.052, 0.066), band=2, seg_u=10, seg_v=8)
+
+    # Slender Ornate Silver Rapier extended menacingly forward in right hand (-X)!
+    mb.add_tube([(-0.42, 1.20, 0.42), (-0.42, 1.24, 0.56)], [0.022, 0.024], band=1, radial_seg=8)
+    mb.add_ellipsoid((-0.42, 1.24, 0.58), (0.085, 0.085, 0.055), band=4, seg_u=12, seg_v=8)  # Swept cup-hilt guard
+    mb.add_tube([(-0.42, 1.24, 0.60), (-0.40, 1.34, 1.18), (-0.38, 1.42, 1.62)], [0.024, 0.015, 0.005], band=4, radial_seg=7)
+
+    mb.export_glb(out_path, tex, normal_scale=1.16)
+
+
+def gen_mind_flayer(out_path: Path):
+    """Iconic D&D Mind Flayer / Illithid: tall slender psionic aberration in high-collared ornate
+    dark-violet robes, glistening mauve-purple bulbous octopus head, milky-white pupil-less glowing
+    eyes, 4 sinuous curling facial tentacles draping over chest, and spindly psionic hands."""
+    tex = make_pbr_atlas_pngs([
+        ((0.48, 0.30, 0.56), (0.28, 0.15, 0.36), "bubbles", 0.24, 0.04, 3.0),  # 0: Slimy mauve-purple Illithid skin & tentacles (tintable)
+        ((0.16, 0.10, 0.26), (0.07, 0.04, 0.13), "mottle",  0.64, 0.10, 2.8),  # 1: High-collared ornate deep-violet robes
+        ((0.96, 0.98, 1.00), (0.72, 0.88, 1.00), "bubbles", 0.04, 0.10, 1.2),  # 2: Glowing pupil-less milky-white eyes
+        ((0.66, 0.52, 0.78), (0.34, 0.22, 0.48), "rings",   0.26, 0.76, 2.4),  # 3: Silver-violet eldritch robe trim & sash
+    ])
+    mb = MeshBuilder(4)
+
+    # Tall sleek flared Illithid sorcerer robes reaching floor
+    robe_pts = [
+        (0.00, 0.04, -0.04),
+        (0.00, 0.54, -0.02),
+        (0.00, 1.04,  0.00),
+        (0.00, 1.44,  0.02),
+        (0.00, 1.72,  0.02),
+    ]
+    robe_rads = [(0.42, 0.34), (0.32, 0.26), (0.22, 0.19), (0.32, 0.22), (0.20, 0.18)]
+    mb.add_tube(robe_pts, robe_rads, band=1, radial_seg=22)
+    # Ornate eldritch vertical sash & waist girdle
+    mb.add_tube([(0.0, 1.56, 0.22), (0.0, 1.02, 0.20), (0.0, 0.20, 0.30)], [(0.08, 0.024), (0.085, 0.024), (0.10, 0.020)], band=3, radial_seg=8)
+    mb.add_ellipsoid((0.0, 1.04, 0.00), (0.25, 0.08, 0.22), band=3, seg_u=18, seg_v=8)
+
+    # Dramatic High Flared Alien Collar framing the octopus head!
+    collar_rows = []
+    for ir in range(4):
+        fr = ir / 3.0
+        row = []
+        for ic in range(7):
+            fc = (ic / 6.0) * 2.0 - 1.0
+            ang = fc * math.pi * 0.65
+            rad = 0.22 + fr * 0.22
+            cx = math.sin(ang) * rad
+            cz = -math.cos(ang) * rad * 0.85 + 0.02
+            cy = 1.66 + fr * (0.48 - abs(fc) * 0.14)
+            row.append((cx, cy, cz))
+        collar_rows.append(row)
+    mb.add_wing_panel(collar_rows, thickness=0.040, band=1)
+
+    # Iconic Bulbous Smooth Cephalopod / Octopus Head (+Z)
+    mb.add_tube([(0.0, 1.70, 0.04), (0.0, 1.84, 0.08)], [0.095, 0.088], band=0, radial_seg=12)
+    mb.add_ellipsoid((0.0, 2.00, 0.08), (0.22, 0.24, 0.26), band=0, seg_u=24, seg_v=18)   # Bulbous cranial dome
+    mb.add_ellipsoid((0.0, 2.08, -0.08), (0.20, 0.19, 0.22), band=0, seg_u=20, seg_v=14)  # Elongated rear octopus mantle
+    mb.add_ellipsoid((0.0, 1.84, 0.20), (0.14, 0.13, 0.15), band=0, seg_u=18, seg_v=12)   # Lower face & beak base
+
+    # 4 Unmistakable Long Sinuous Curling Facial Tentacles hanging & writhing forward!
+    tentacle_specs = [
+        (-0.085, 0.30, (-0.12, 1.72, 0.36), (-0.20, 1.50, 0.44), (-0.16, 1.24, 0.40), (-0.26, 1.12, 0.54)),
+        (-0.032, 0.32, (-0.05, 1.70, 0.39), (-0.08, 1.44, 0.50), (-0.02, 1.18, 0.46), (-0.10, 1.04, 0.58)),
+        ( 0.032, 0.32, ( 0.05, 1.70, 0.39), ( 0.10, 1.46, 0.48), ( 0.04, 1.20, 0.44), ( 0.12, 1.06, 0.56)),
+        ( 0.085, 0.30, ( 0.13, 1.72, 0.36), ( 0.22, 1.52, 0.42), ( 0.18, 1.26, 0.38), ( 0.28, 1.14, 0.52)),
+    ]
+    for tx, tz, p1, p2, p3, p4 in tentacle_specs:
+        mb.add_tube([(tx, 1.82, tz), p1, p2, p3, p4], [0.048, 0.042, 0.034, 0.024, 0.010], band=0, radial_seg=9)
+
+    for side in (-1.0, 1.0):
+        # Solid Glowing Milky-White Pupil-less Alien Eyes!
+        mb.add_ellipsoid((side * 0.11, 1.97, 0.29), (0.048, 0.036, 0.034), band=2, seg_u=14, seg_v=10)
+        # Sharp flared alien robe shoulder fins
+        mb.add_ellipsoid((side * 0.36, 1.66, 0.02), (0.18, 0.10, 0.20), band=3, seg_u=14, seg_v=8, rot_xyz=(0.0, 0.0, side * 0.32))
+        # Wide flowing sleeves + spindly long 3-fingered mauve psionic hands raised forward!
+        mb.add_tube(
+            [(side * 0.32, 1.56, 0.04), (side * 0.48, 1.38, 0.28), (side * 0.32, 1.46, 0.62)],
+            [(0.095, 0.14), (0.085, 0.18), (0.048, 0.055)], band=1, radial_seg=10,
+        )
+        mb.add_ellipsoid((side * 0.32, 1.46, 0.65), (0.050, 0.044, 0.068), band=0, seg_u=10, seg_v=8)
+        for fi in (-1, 0, 1):
+            mb.add_tube(
+                [(side * 0.32 + fi * 0.024, 1.46, 0.70), (side * 0.32 + fi * 0.045, 1.44 + (0.03 if fi == 0 else -0.02), 0.90)],
+                [0.015, 0.004], band=0, radial_seg=6,
             )
 
     mb.export_glb(out_path, tex, normal_scale=1.18)
 
 
-def gen_umber_hulk(out_path: Path):
-    """Hulking Subterranean Umber Hulk: massive armored insectoid carapace brute,
-    jagged shoulder plates, 4 glowing faceted confusion-gaze eyes, massive twin curved
-    scissor mandibles, and heavy triple-clawed tunneling forelimbs."""
+def gen_quylthulg(out_path: Path):
+    """Authentic Angband Quylthulg (10 species: Quylthulg, Nexus/Rotting/Demonic/Draconic/Emperor):
+    'a huge seething mass of flesh with rudimentary intelligence' — wide, undulating, stationary
+    bulbous fleshy eldritch mound covered in tumorous pulsing lobes, 3 toothy gaping maws,
+    writhing meaty summoning tendrils, and glowing arcane rift-orbs."""
     tex = make_pbr_atlas_pngs([
-        ((0.46, 0.34, 0.22), (0.28, 0.20, 0.13), "chitin", 0.34, 0.16, 3.4),  # 0: Heavy umber armored plates (tintable)
-        ((0.30, 0.24, 0.18), (0.18, 0.14, 0.10), "scales", 0.52, 0.08, 2.8),  # 1: Tough pebbled underhide & limbs
-        ((0.98, 0.86, 0.18), (0.86, 0.34, 0.06), "eye",    0.05, 0.06, 2.0),  # 2: Quadruple glowing amber eyes
-        ((0.76, 0.70, 0.58), (0.44, 0.38, 0.30), "bone",   0.28, 0.12, 2.2),  # 3: Ivory-chitin mandibles & claws
+        ((0.76, 0.46, 0.48), (0.44, 0.18, 0.24), "bubbles", 0.26, 0.04, 3.8),  # 0: Seething pulsing fleshy mass (tintable)
+        ((0.26, 0.06, 0.10), (0.56, 0.12, 0.18), "mottle",  0.34, 0.0,  2.8),  # 1: Gaping dark crimson maws & flesh crevices
+        ((0.94, 0.88, 0.72), (0.64, 0.56, 0.42), "rings",   0.28, 0.04, 2.2),  # 2: Jagged bone fangs ringing the maws
+        ((0.88, 0.38, 1.00), (0.32, 0.94, 1.00), "bubbles", 0.04, 0.12, 1.4),  # 3: Glowing arcane summoning rift-orbs
     ])
     mb = MeshBuilder(4)
 
-    # Massive hunched barrel torso & overlapping dorsal carapace plates
-    mb.add_ellipsoid((0.0, 1.05, 0.00), (0.58, 0.54, 0.48), band=1, seg_u=26, seg_v=18)
-    mb.add_ellipsoid((0.0, 0.62, -0.04), (0.46, 0.34, 0.40), band=1, seg_u=22, seg_v=14)
-    for py, pz, rx, ry in ((1.44, -0.14, 0.56, 0.20), (1.18, -0.26, 0.62, 0.24), (0.88, -0.28, 0.54, 0.22)):
-        mb.add_ellipsoid((0.0, py, pz), (rx, ry, 0.30), band=0, seg_u=22, seg_v=12, rot_xyz=(0.25, 0.0, 0.0))
+    # Undulating wide seething fleshy base dome resting heavily on Y=0
+    def flesh_deform(x, y, z, fu, fv):
+        lobe = 1.0 + 0.14 * math.sin(fu * math.pi * 8.0 + fv * math.pi * 4.0) + 0.08 * math.cos(fu * math.pi * 14.0 - fv * math.pi * 6.0)
+        flat_bot = y * 0.42 if y < 0.0 else y
+        return (x * lobe, flat_bot, z * lobe)
 
-    # Broad domed armored head sunk into massive hunched shoulders (+Z)
-    mb.add_ellipsoid((0.0, 1.48, 0.28), (0.34, 0.28, 0.32), band=0, seg_u=24, seg_v=16)
-    mb.add_ellipsoid((0.0, 1.30, 0.40), (0.28, 0.16, 0.24), band=1, seg_u=20, seg_v=12)
+    mb.add_ellipsoid((0.0, 0.52, 0.0), (0.84, 0.72, 0.82), band=0, seg_u=32, seg_v=22, deform_fn=flesh_deform)
+
+    # Tumorous clustered organic flesh lobes boiling across the mound
+    lobes = [
+        (-0.46, 0.44,  0.42, 0.34, 0.30, 0.32),
+        ( 0.48, 0.42,  0.38, 0.36, 0.28, 0.34),
+        (-0.52, 0.36, -0.34, 0.38, 0.28, 0.36),
+        ( 0.46, 0.40, -0.40, 0.36, 0.32, 0.34),
+        ( 0.04, 0.96, -0.10, 0.42, 0.34, 0.40),
+        (-0.30, 0.84,  0.20, 0.28, 0.24, 0.26),
+        ( 0.32, 0.82,  0.18, 0.26, 0.24, 0.26),
+        ( 0.00, 0.30,  0.66, 0.32, 0.22, 0.26),
+    ]
+    for lx, ly, lz, rx, ry, rz in lobes:
+        mb.add_ellipsoid((lx, ly, lz), (rx, ry, rz), band=0, seg_u=18, seg_v=14)
+
+    # 3 Gaping Toothy Maws (central front + two side-upper maws) ringed with jagged ivory teeth
+    for mx, my, mz, mr in ((0.0, 0.58, 0.74, 0.22), (-0.48, 0.68, 0.44, 0.15), (0.48, 0.66, 0.44, 0.15)):
+        mb.add_ellipsoid((mx, my, mz), (mr, mr * 0.78, mr * 0.48), band=1, seg_u=16, seg_v=10)
+        for ti in range(8):
+            ang = (ti / 8.0) * 2.0 * math.pi
+            tx = mx + math.cos(ang) * mr * 0.85
+            ty = my + math.sin(ang) * mr * 0.65
+            mb.add_tube([(tx, ty, mz + 0.04), (mx + math.cos(ang) * mr * 0.35, my + math.sin(ang) * mr * 0.25, mz + 0.10)], [0.026, 0.006], band=2, radial_seg=5)
+
+    # 8 Writhing Meaty Summoning Tendrils & Pulsing Arcane Rift-Orbs bursting from the flesh
+    for k in range(8):
+        ang = (k / 8.0) * 2.0 * math.pi + 0.35
+        ca, sa = math.cos(ang), math.sin(ang)
+        h_tip = 1.24 + (k % 3) * 0.22
+        mb.add_tube(
+            [
+                (ca * 0.46, 0.68, sa * 0.46),
+                (ca * 0.72, 0.96, sa * 0.72),
+                (ca * 0.88, h_tip, sa * 0.88),
+            ],
+            [0.095, 0.064, 0.022], band=0, radial_seg=8,
+        )
+        if k % 2 == 0:
+            mb.add_ellipsoid((ca * 0.52, 0.86 + (k % 3) * 0.10, sa * 0.52), (0.095, 0.095, 0.095), band=3, seg_u=12, seg_v=10)
+
+    mb.export_glb(out_path, tex, normal_scale=1.24)
+
+
+def gen_basilisk(out_path: Path):
+    """Authentic D&D Monster Manual 8-Legged Basilisk (Basilisk, Greater Basilisk):
+    heavy low-slung dark-scaled reptilian horror with bristling crest of sharp dorsal bone-spines,
+    powerful stone-crushing jaws, glowing toxic-emerald petrifying eyes, thick sweeping tail,
+    and 8 splayed clawed climbing legs."""
+    tex = make_pbr_atlas_pngs([
+        ((0.30, 0.36, 0.28), (0.14, 0.18, 0.13), "scales", 0.42, 0.10, 3.8),  # 0: Heavy dark pebbled basilisk scales (tintable)
+        ((0.46, 0.48, 0.36), (0.28, 0.30, 0.22), "rings",  0.54, 0.04, 2.6),  # 1: Armored belly scutes
+        ((0.86, 0.80, 0.64), (0.48, 0.42, 0.32), "rings",  0.30, 0.10, 2.4),  # 2: Bristling dorsal bone spines, fangs & claws
+        ((0.32, 1.00, 0.22), (0.94, 1.00, 0.32), "eye",    0.04, 0.08, 1.6),  # 3: Glowing toxic-green petrifying gaze eyes!
+    ])
+    mb = MeshBuilder(4)
+
+    # Heavy low-slung sprawling reptilian torso + sweeping curved tail (-Z curving +X)
+    spine_pts = [
+        ( 0.00, 0.56,  0.72),  # Neck base
+        ( 0.00, 0.54,  0.30),  # Fore-torso
+        ( 0.00, 0.52, -0.14),  # Mid-torso
+        ( 0.00, 0.44, -0.56),  # Haunches
+        ( 0.22, 0.34, -0.94),  # Sweeping tail base
+        ( 0.54, 0.26, -1.16),  # Sweeping tail mid
+        ( 0.72, 0.20, -1.04),  # Curled tail tip
+    ]
+    spine_rads = [(0.28, 0.24), (0.40, 0.32), (0.42, 0.34), (0.34, 0.28), (0.24, 0.20), (0.14, 0.12), (0.045, 0.045)]
+    mb.add_tube(spine_pts, spine_rads, band=0, radial_seg=16)
+    mb.add_ellipsoid((0.0, 0.36, 0.08), (0.34, 0.16, 0.60), band=1, seg_u=18, seg_v=10)  # Belly armor
+
+    # Heavy armored broad stone-crushing crocodilian head & snout (+Z)
+    mb.add_ellipsoid((0.0, 0.64, 0.94), (0.30, 0.24, 0.32), band=0, seg_u=20, seg_v=14)
+    mb.add_tube([(0.0, 0.62, 1.10), (0.0, 0.58, 1.44)], [(0.24, 0.16), (0.16, 0.11)], band=0, radial_seg=12)  # Upper jaw
+    mb.add_tube([(0.0, 0.48, 1.08), (0.0, 0.44, 1.38)], [(0.20, 0.09), (0.13, 0.07)], band=1, radial_seg=10)  # Lower jaw
+
+    # Iconic Bristling Dorsal Crest of 10 Bold Bone Spines running from head down the curved tail!
+    for si in range(10):
+        fs = si / 9.0
+        sz = 0.98 - fs * 1.98
+        sx = max(0.0, (fs - 0.65) * 1.4) * 0.4
+        sy = 0.82 - fs * 0.46
+        sh = 0.34 if si < 4 else (0.26 - fs * 0.10)
+        mb.add_tube([(sx, sy, sz), (sx, sy + sh, sz - 0.10)], [(0.048, 0.068), (0.010, 0.012)], band=2, radial_seg=6)
 
     for side in (-1.0, 1.0):
-        # 4 glowing faceted confusion-gaze eyes (2 large main + 2 outer secondary)
-        mb.add_ellipsoid((side * 0.13, 1.52, 0.54), (0.068, 0.056, 0.052), band=2, seg_u=14, seg_v=10, eye_front_uv=True)
-        mb.add_ellipsoid((side * 0.24, 1.44, 0.46), (0.044, 0.040, 0.040), band=2, seg_u=12, seg_v=8, eye_front_uv=True)
+        # Blazing toxic-green petrifying gaze eyes + heavy brow horn + fangs
+        mb.add_ellipsoid((side * 0.21, 0.72, 1.08), (0.068, 0.056, 0.056), band=3, seg_u=14, seg_v=10, eye_front_uv=True)
+        mb.add_tube([(side * 0.21, 0.78, 0.98), (side * 0.34, 0.92, 0.84)], [0.054, 0.012], band=2, radial_seg=6)
+        mb.add_tube([(side * 0.12, 0.54, 1.36), (side * 0.12, 0.45, 1.37)], [0.024, 0.005], band=2, radial_seg=5)
 
-        # Huge serrated scissor mandibles curving forward & inward
-        mb.add_tube(
-            [(side * 0.19, 1.24, 0.48), (side * 0.32, 1.20, 0.72), (side * 0.12, 1.22, 0.90)],
-            [0.088, 0.066, 0.018], band=3, radial_seg=9,
-        )
-        # Spiked shoulder carapace pauldrons
-        mb.add_ellipsoid((side * 0.60, 1.38, 0.02), (0.28, 0.24, 0.32), band=0, seg_u=18, seg_v=14, rot_xyz=(0.0, 0.0, -side * 0.32))
-        mb.add_tube([(side * 0.66, 1.50, 0.02), (side * 0.86, 1.72, -0.06)], [0.085, 0.018], band=3, radial_seg=7)
+        # Iconic 8 Splayed Muscular Climbing Legs (4 per side!) planted solidly on Y = 0
+        for li, lz in enumerate((0.52, 0.16, -0.20, -0.54)):
+            knee_x = side * (0.60 + (0.05 if li in (1, 2) else 0.0))
+            foot_x = side * 0.68
+            mb.add_jointed_leg((side * 0.30, 0.44, lz), (knee_x, 0.38, lz + 0.06), (foot_x, 0.04, lz + 0.10), r_base=0.11, band=0, radial_seg=9)
+            for ci in (-1, 0, 1):
+                mb.add_tube([(foot_x, 0.04, lz + 0.10), (foot_x + side * 0.13, 0.01, lz + 0.16 + ci * 0.062)], [0.026, 0.006], band=2, radial_seg=5)
 
-        # Hulking muscular tunneling arms with huge triple digging claws
-        mb.add_tube(
-            [(side * 0.56, 1.24, 0.04), (side * 0.78, 0.90, 0.24), (side * 0.66, 0.56, 0.48)],
-            [0.21, 0.18, 0.16], band=1, radial_seg=12,
-        )
-        mb.add_ellipsoid((side * 0.65, 0.54, 0.52), (0.16, 0.14, 0.18), band=0, seg_u=14, seg_v=10)
-        for ci in (-1, 0, 1):
-            mb.add_tube(
-                [(side * 0.65 + ci * 0.075, 0.52, 0.64), (side * 0.64 + ci * 0.085, 0.40, 0.88)],
-                [0.044, 0.010], band=3, radial_seg=7,
-            )
+    mb.export_glb(out_path, tex, normal_scale=1.24)
 
-        # Heavy pillar legs planted wide
-        mb.add_tube(
-            [(side * 0.32, 0.54, -0.02), (side * 0.40, 0.28, 0.06), (side * 0.42, 0.04, 0.10)],
-            [0.20, 0.17, 0.16], band=1, radial_seg=12,
-        )
-        mb.add_ellipsoid((side * 0.42, 0.08, 0.14), (0.19, 0.09, 0.24), band=0, seg_u=14, seg_v=10)
 
-    mb.export_glb(out_path, tex, normal_scale=1.25)
+def gen_vortex(out_path: Path):
+    """Sculpted Dynamic Elemental Storm Vortex (28 species: Fire/Water/Cold/Energy/Plasma/Chaos
+    Vortices & Elementals): multi-ribbon helical tornado funnel built from 4 interleaved twisting
+    tapered wind-spirals around an incandescent spinning core + orbiting crystalline elemental shards."""
+    tex = make_pbr_atlas_pngs([
+        ((0.76, 0.86, 0.96), (0.34, 0.50, 0.68), "rings",   0.22, 0.14, 3.0),  # 0: Swirling helical storm ribbons (tintable)
+        ((0.96, 0.98, 1.00), (0.48, 0.80, 1.00), "bubbles", 0.06, 0.20, 1.8),  # 1: Incandescent turbulent inner core & shards
+    ])
+    mb = MeshBuilder(2)
+
+    # Central slender twisting energy core funnel
+    core_pts = []
+    core_rads = []
+    for i in range(13):
+        ft = i / 12.0
+        ang = ft * math.pi * 3.0
+        wob = 0.06 * math.sin(ft * math.pi)
+        core_pts.append((math.cos(ang) * wob, 0.06 + ft * 1.98, math.sin(ang) * wob))
+        r = 0.04 + (ft ** 1.25) * 0.54
+        core_rads.append((r, r))
+    mb.add_tube(core_pts, core_rads, band=1, radial_seg=16)
+
+    # 4 Interleaved Dramatic Helical Swirling Wind-Ribbons spiraling upward from tip to flaring crown!
+    for s_idx in range(4):
+        base_ang = s_idx * (math.pi * 0.5)
+        pts = []
+        rads = []
+        for i in range(21):
+            ft = i / 20.0
+            ang = base_ang + ft * math.pi * 4.4
+            rad = 0.10 + (ft ** 1.15) * 0.78 + 0.06 * math.sin(ft * math.pi * 5.0)
+            y = 0.10 + ft * 2.02
+            pts.append((math.cos(ang) * rad, y, math.sin(ang) * rad))
+            thick = (0.045 + 0.095 * math.sin(ft * math.pi * 0.88)) * (0.75 + 0.35 * ft)
+            rads.append((thick, thick * 0.45))
+        mb.add_tube(pts, rads, band=0, radial_seg=9)
+
+    # Flaring swirling horizontal cloud-crown rings at top of cyclone
+    for ry, rrad, rthick in ((1.92, 0.76, 0.10), (2.10, 0.88, 0.085)):
+        ring = []
+        for k in range(21):
+            ang = (k / 20.0) * 2.0 * math.pi
+            w = 1.0 + 0.09 * math.sin(ang * 5.0)
+            ring.append((math.cos(ang) * rrad * w, ry + math.sin(ang * 3.0) * 0.05, math.sin(ang) * rrad * w))
+        mb.add_tube(ring, rthick, band=0, radial_seg=8, cap_ends=False)
+
+    # 10 Orbiting Sharp Crystalline / Elemental Debris Shards spinning around the funnel
+    for k in range(10):
+        ft = (k + 0.5) / 10.0
+        ang = k * 1.95
+        rad = 0.34 + ft * 0.78
+        y = 0.36 + ft * 1.68
+        sx, sz = math.cos(ang) * rad, math.sin(ang) * rad
+        mb.add_ellipsoid((sx, y, sz), (0.055, 0.13, 0.055), band=1, seg_u=8, seg_v=6, rot_xyz=(0.5, ang, 0.7))
+
+    mb.export_glb(out_path, tex, normal_scale=1.12)
 
 
 GENERATORS = {
@@ -2725,6 +3633,17 @@ GENERATORS = {
     "creatures/abfp_hydra.glb": gen_hydra,
     "creatures/abfp_archlich.glb": gen_archlich,
     "creatures/abfp_morgoth.glb": gen_morgoth,
+    "creatures/abfp_troll.glb": gen_troll,
+    "creatures/abfp_giant.glb": gen_giant,
+    "creatures/abfp_ogre.glb": gen_ogre,
+    "creatures/abfp_greater_demon.glb": gen_greater_demon,
+    "creatures/abfp_kobold.glb": gen_kobold,
+    "creatures/abfp_yeek.glb": gen_yeek,
+    "creatures/abfp_vampire.glb": gen_vampire,
+    "creatures/abfp_mind_flayer.glb": gen_mind_flayer,
+    "creatures/abfp_quylthulg.glb": gen_quylthulg,
+    "creatures/abfp_basilisk.glb": gen_basilisk,
+    "creatures/abfp_vortex.glb": gen_vortex,
 }
 
 

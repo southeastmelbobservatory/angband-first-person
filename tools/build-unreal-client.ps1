@@ -9,10 +9,39 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
+$SourceClientDir = Join-Path $RepoRoot "client"
 if (-not $ProjectPath) {
-    $ProjectPath = Join-Path $PSScriptRoot "..\client\AngbandFirstPerson.uproject"
+    $Client58Proj = Join-Path $RepoRoot "client 5.8\AngbandFirstPerson.uproject"
+    if (Test-Path $Client58Proj) {
+        $ProjectPath = $Client58Proj
+    }
+    else {
+        $ProjectPath = Join-Path $SourceClientDir "AngbandFirstPerson.uproject"
+    }
 }
 $ProjectPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
+
+# Keep upgraded project copies (e.g. "client 5.8") synced with tracked client\Source & client\Config.
+$ProjectDir = Split-Path -Parent $ProjectPath
+$NormFrom = [System.IO.Path]::GetFullPath($SourceClientDir).TrimEnd("\")
+$NormTo = [System.IO.Path]::GetFullPath($ProjectDir).TrimEnd("\")
+if ($NormFrom.ToLowerInvariant() -ne $NormTo.ToLowerInvariant()) {
+    Write-Host "Syncing client\Source and client\Config -> $NormTo ..." -ForegroundColor Cyan
+    $SrcCodeDir = Join-Path $NormFrom "Source"
+    $DstCodeDir = Join-Path $NormTo "Source"
+    if (Test-Path $DstCodeDir) {
+        Remove-Item -Recurse -Force $DstCodeDir
+    }
+    Copy-Item -Recurse -Force $SrcCodeDir $DstCodeDir
+
+    $SrcCfgDir = Join-Path $NormFrom "Config"
+    $DstCfgDir = Join-Path $NormTo "Config"
+    New-Item -ItemType Directory -Force -Path $DstCfgDir | Out-Null
+    Get-ChildItem -Path $SrcCfgDir -Filter "*.ini" -File | ForEach-Object {
+        Copy-Item -Force $_.FullName (Join-Path $DstCfgDir $_.Name)
+    }
+}
 
 if (-not $EngineRoot) {
     $EpicGamesRoot = Join-Path $env:ProgramFiles "Epic Games"
