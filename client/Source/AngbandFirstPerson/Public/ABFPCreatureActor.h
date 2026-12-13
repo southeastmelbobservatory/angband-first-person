@@ -94,6 +94,8 @@ private:
     void PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds, float MaxOneShotSeconds = 0.65f);
     float ComputeFloorSafeLiftZ(const FRotator& ComposedRot, const FVector& AppliedScale,
         const FVector& BaseLocOffset, float MinClearanceZ) const;
+    float ComputeGroundedScaleOffsetZ(const FVector& BaseLoc, const FVector& BaseScale,
+        float TotalZScaleMul) const;
     void ApplyVariantMetadata(const FString& Name, int32 VariantId, int32 CategoryId);
     void ConfigureCreatureAccessory(const FString& LowerName);
 

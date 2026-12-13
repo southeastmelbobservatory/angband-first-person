@@ -305,6 +305,19 @@ float AABFPCreatureActor::ComputeFloorSafeLiftZ(
     return FMath::Max(0.0f, MinClearanceZ - MinCornerZ);
 }
 
+float AABFPCreatureActor::ComputeGroundedScaleOffsetZ(
+    const FVector& BaseLoc,
+    const FVector& BaseScale,
+    float TotalZScaleMul) const
+{
+    if (bFloatingSpecies || !bHasCachedLocalBounds || BaseLoc.Z <= 1.0f || CachedLocalBoundsMin.Z >= -1.0f)
+    {
+        return 0.0f;
+    }
+    const float GroundPivotZ = FMath::Clamp(-CachedLocalBoundsMin.Z * FMath::Abs(BaseScale.Z), 0.0f, BaseLoc.Z);
+    return GroundPivotZ * (TotalZScaleMul - 1.0f);
+}
+
 void AABFPCreatureActor::PlaySkeletalOneShot(UAnimSequenceBase* Clip, uint8 NewState, float MinHoldSeconds, float MaxOneShotSeconds)
 {
     if (!bUsingSkeletalVisual || bUsingAnimBlueprint || !SkeletalMeshComp || !Clip) return;
@@ -397,13 +410,15 @@ void AABFPCreatureActor::SetIdleAnimationActive(bool bActive)
     {
         if (bUsingSkeletalVisual && SkeletalMeshComp)
         {
-            SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation);
+            const float GroundAdjZ = ComputeGroundedScaleOffsetZ(BaseSkeletalLocation, BaseSkeletalScale, VariantScaleMul.Z);
+            SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation + FVector(0.0f, 0.0f, GroundAdjZ));
             SkeletalMeshComp->SetRelativeRotation(BaseSkeletalRotation);
             SkeletalMeshComp->SetRelativeScale3D(BaseSkeletalScale * VariantScaleMul);
         }
         else if (bUsingCustomVisual && CustomStaticMeshComp)
         {
-            CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation);
+            const float GroundAdjZ = ComputeGroundedScaleOffsetZ(BaseCustomLocation, BaseCustomScale, VariantScaleMul.Z);
+            CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation + FVector(0.0f, 0.0f, GroundAdjZ));
             CustomStaticMeshComp->SetRelativeRotation(BaseCustomRotation);
             CustomStaticMeshComp->SetRelativeScale3D(BaseCustomScale * VariantScaleMul);
         }
@@ -1411,9 +1426,12 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
                 if (ActiveMesh)
                 {
                     const FVector AppliedScale = BaseScale * CorpseScale;
-                    const float SafeZ = ComputeFloorSafeLiftZ(BaseRot, AppliedScale, BaseLoc, 1.5f);
+                    const float GroundAdjZ = ComputeGroundedScaleOffsetZ(
+                        BaseLoc,
+                        bUsingSkeletalVisual ? BaseSkeletalScale : BaseCustomScale,
+                        VariantScaleMul.Z * CorpseScale);
                     ActiveMesh->SetRelativeScale3D(AppliedScale);
-                    ActiveMesh->SetRelativeLocation(FVector(BaseLoc.X, BaseLoc.Y, BaseLoc.Z + SafeZ));
+                    ActiveMesh->SetRelativeLocation(FVector(BaseLoc.X, BaseLoc.Y, BaseLoc.Z + GroundAdjZ));
                 }
                 if (ContactShadowComp && bHasContactShadowMat)
                 {
@@ -1743,10 +1761,10 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
         if (bStatusAsleep)
         {
             const float SlowBreath = FMath::Sin(Phase * 0.95f);
-            ScaleMul.Z *= (0.90f + SlowBreath * 0.018f);
-            ScaleMul.X *= 1.04f;
-            ScaleMul.Y *= 1.04f;
-            RotDelta.Pitch += 11.0f + SlowBreath * 1.8f;
+            ScaleMul.Z *= (0.88f + SlowBreath * 0.020f);
+            ScaleMul.X *= 1.05f;
+            ScaleMul.Y *= 1.05f;
+            RotDelta.Pitch += 4.5f + SlowBreath * 1.2f;
             if (bFloatingSpecies)
             {
                 Offset.Z -= 18.0f + SlowBreath * 3.5f;
@@ -1802,10 +1820,9 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
         {
             const FRotator ComposedRot = (RotDelta.Quaternion() * BaseSkeletalRotation.Quaternion()).Rotator();
             const FVector AppliedScale = BaseSkeletalScale * VariantScaleMul * ScaleMul;
-            const float FloorSafety = (!bFloatingSpecies && (FMath::Abs(RotDelta.Pitch) > 3.0f || FMath::Abs(RotDelta.Roll) > 3.0f))
-                ? ComputeFloorSafeLiftZ(ComposedRot, AppliedScale, BaseSkeletalLocation + Offset, 0.5f)
-                : 0.0f;
-            SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation + Offset + FVector(0.0f, 0.0f, FloorSafety));
+            const float GroundAdjZ = ComputeGroundedScaleOffsetZ(
+                BaseSkeletalLocation, BaseSkeletalScale, VariantScaleMul.Z * ScaleMul.Z);
+            SkeletalMeshComp->SetRelativeLocation(BaseSkeletalLocation + Offset + FVector(0.0f, 0.0f, GroundAdjZ));
             SkeletalMeshComp->SetRelativeRotation(ComposedRot);
             SkeletalMeshComp->SetRelativeScale3D(AppliedScale);
         }
@@ -1813,10 +1830,9 @@ void AABFPCreatureActor::Tick(float DeltaSeconds)
         {
             const FRotator ComposedRot = (RotDelta.Quaternion() * BaseCustomRotation.Quaternion()).Rotator();
             const FVector AppliedScale = BaseCustomScale * VariantScaleMul * ScaleMul;
-            const float FloorSafety = (!bFloatingSpecies && (FMath::Abs(RotDelta.Pitch) > 3.0f || FMath::Abs(RotDelta.Roll) > 3.0f))
-                ? ComputeFloorSafeLiftZ(ComposedRot, AppliedScale, BaseCustomLocation + Offset, 0.5f)
-                : 0.0f;
-            CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation + Offset + FVector(0.0f, 0.0f, FloorSafety));
+            const float GroundAdjZ = ComputeGroundedScaleOffsetZ(
+                BaseCustomLocation, BaseCustomScale, VariantScaleMul.Z * ScaleMul.Z);
+            CustomStaticMeshComp->SetRelativeLocation(BaseCustomLocation + Offset + FVector(0.0f, 0.0f, GroundAdjZ));
             CustomStaticMeshComp->SetRelativeRotation(ComposedRot);
             CustomStaticMeshComp->SetRelativeScale3D(AppliedScale);
         }
