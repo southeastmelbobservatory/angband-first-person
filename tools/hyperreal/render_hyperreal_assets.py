@@ -299,8 +299,16 @@ def run_pass_paint(
     paint_pipeline = None
     try:
         if version == "2.1":
+            sys.path.insert(0, str(hy_dir))
             sys.path.insert(0, str(hy_dir / "hy3dshape"))
             sys.path.insert(0, str(hy_dir / "hy3dpaint"))
+            # Compatibility alias for basicsr/realesrgan on torchvision >= 0.18
+            try:
+                import torchvision.transforms.functional as _tvf
+
+                sys.modules.setdefault("torchvision.transforms.functional_tensor", _tvf)
+            except Exception:
+                pass
             try:
                 from torchvision_fix import apply_fix
                 apply_fix()

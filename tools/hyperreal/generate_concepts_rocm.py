@@ -60,16 +60,29 @@ def load_pipeline(model_key: str, model_id: str | None):
 
     if model_key == "sdxl":
         repo_id = model_id or "RunDiffusion/Juggernaut-XL-v9"
-        print(f"[Stage 0] Loading ungated SDXL ({repo_id}) in float16...")
+        print(f"[Stage 0] Loading ungated SDXL ({repo_id}) in float16 with CPU offload + tiled VAE for 16GB VRAM...")
         pipe = StableDiffusionXLPipeline.from_pretrained(
             repo_id,
             torch_dtype=torch.float16,
             variant="fp16",
             use_safetensors=True,
         )
-        pipe.to("cuda")
+        # Offload UNet/text-encoders between stages + tile VAE to 512px so native HIP
+        # im2col conv2d never spikes past 16GB VRAM during 1024x1024 VAE decode.
+        pipe.enable_model_cpu_offload()
+        if hasattr(pipe, "enable_attention_slicing"):
+            pipe.enable_attention_slicing("auto")
+        if hasattr(pipe, "enable_vae_slicing"):
+            pipe.enable_vae_slicing()
         if hasattr(pipe, "enable_vae_tiling"):
             pipe.enable_vae_tiling()
+        if hasattr(pipe, "vae"):
+            try:
+                pipe.vae.tile_sample_min_size = 512
+                pipe.vae.tile_latent_min_size = 64
+                pipe.vae.tile_overlap_factor = 0.25
+            except Exception:
+                pass
         return pipe, "sdxl"
     elif model_key == "flux-lite":
         repo_id = model_id or "Freepik/flux.1-lite-8B-alpha"
