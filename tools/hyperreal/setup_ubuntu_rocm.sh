@@ -115,9 +115,14 @@ if [ -d hy3dpaint/custom_rasterizer ]; then
     echo "WARNING: custom_rasterizer HIP build failed — see docs/HYPERREAL_RENDER_GUIDE.md for pure-PyTorch fallback."
 fi
 if [ -d hy3dpaint/DifferentiableRenderer ]; then
-  echo "      Compiling DifferentiableRenderer mesh_inpaint_processor..."
-  (cd hy3dpaint/DifferentiableRenderer && bash compile_mesh_painter.sh) || \
-    echo "WARNING: compile_mesh_painter.sh skipped/failed — check compiler output if PBR seam inpainting errors."
+  echo "      Compiling DifferentiableRenderer mesh_inpaint_processor for venv Python..."
+  (
+    cd hy3dpaint/DifferentiableRenderer
+    EXT_SUFFIX=$(python -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))")
+    PYBIND_INC=$(python -m pybind11 --includes)
+    # shellcheck disable=SC2086
+    c++ -O3 -Wall -shared -std=c++11 -fPIC $PYBIND_INC mesh_inpaint_processor.cpp -o "mesh_inpaint_processor${EXT_SUFFIX}"
+  ) || echo "WARNING: mesh_inpaint_processor compile failed — check compiler output if PBR seam inpainting errors."
 fi
 
 # 5. Optional UniRig in a separate clean Python 3.11 venv (required by bpy==4.2 wheels)

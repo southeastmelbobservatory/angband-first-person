@@ -47,6 +47,14 @@ def apply_gfx12_gemm_fix(max_rows: int = 262144) -> bool:
     if not is_rdna4:
         return False
 
+    # Bypass MIOpen's unstable RDNA 4 (gfx1200) Conv2D shader compilation/cache
+    # (which triggers HSA_STATUS_ERROR_ILLEGAL_INSTRUCTION / Empty code object path
+    # in SDXL & Hunyuan3D Paint UNets). PyTorch still runs conv2d 100% on GPU via
+    # native HIP rocBLAS/im2col kernels. Set ABFP_ENABLE_MIOPEN=1 to opt back in.
+    if os.environ.get("ABFP_ENABLE_MIOPEN", "0") != "1":
+        torch.backends.cudnn.enabled = False
+        print(f"[ABFP-ROCm] Disabled MIOpen Conv2D on RDNA 4 ({gcn_arch or dev_name}) to avoid gfx1200 illegal-instruction crashes (using native HIP GPU kernels).")
+
     if getattr(F, "_abfp_gfx12_patched", False):
         return True
 

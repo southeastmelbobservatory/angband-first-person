@@ -22,8 +22,11 @@ import argparse
 import gc
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -180,6 +183,91 @@ def run_pass_shape(
     return failed
 
 
+def ensure_mesh_inpaint_compiled(hy_dir: Path) -> None:
+    """Compile hy3dpaint/DifferentiableRenderer/mesh_inpaint_processor for the active venv Python
+    (upstream compile_mesh_painter.sh uses system python3-config, which breaks on Ubuntu 26.04)."""
+    import sysconfig
+
+    diff_dir = hy_dir / "hy3dpaint" / "DifferentiableRenderer"
+    cpp = diff_dir / "mesh_inpaint_processor.cpp"
+    if not cpp.is_file():
+        return
+    ext = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
+    target_so = diff_dir / f"mesh_inpaint_processor{ext}"
+    if target_so.is_file():
+        return
+    print(f"[Pass 1B] Compiling {target_so.name} for active Python {sys.version_info.major}.{sys.version_info.minor}...")
+    inc_proc = subprocess.run([sys.executable, "-m", "pybind11", "--includes"], capture_output=True, text=True)
+    if inc_proc.returncode != 0:
+        print(f"[Pass 1B] WARNING: pybind11 --includes failed: {inc_proc.stderr}", file=sys.stderr)
+        return
+    cmd = ["c++", "-O3", "-Wall", "-shared", "-std=c++11", "-fPIC", *inc_proc.stdout.split(), str(cpp), "-o", str(target_so)]
+    proc = subprocess.run(cmd, cwd=str(diff_dir), capture_output=True, text=True)
+    if proc.returncode != 0:
+        print(f"[Pass 1B] WARNING: mesh_inpaint_processor compile failed:\n{proc.stderr[-500:]}", file=sys.stderr)
+    else:
+        print(f"[Pass 1B] Built {target_so.name} cleanly.")
+
+
+def install_bpy_blender_shim() -> bool:
+    """Hunyuan3D-2.1's `hy3dpaint/DifferentiableRenderer/mesh_utils.py` has a hard top-level
+    `import bpy` solely for `convert_obj_to_glb()`. On Python 3.12 (where PyPI has no `bpy`
+    wheel), inject a tiny stub module and route `convert_obj_to_glb()` through headless
+    system `/usr/bin/blender` (with trimesh fallback) so full PBR OBJ->GLB conversion works!"""
+    try:
+        import bpy  # noqa: F401
+        return False
+    except ImportError:
+        pass
+
+    if "bpy" not in sys.modules:
+        sys.modules["bpy"] = types.ModuleType("bpy")
+
+    def _headless_convert_obj_to_glb(
+        obj_path: str,
+        glb_path: str,
+        shade_type: str = "SMOOTH",
+        auto_smooth_angle: float = 60,
+        merge_vertices: bool = False,
+    ) -> bool:
+        blender_bin = shutil.which(os.environ.get("ABFP_BLENDER", "blender")) or shutil.which("blender")
+        if blender_bin:
+            expr = (
+                "import bpy, sys\n"
+                "obj_p, glb_p = sys.argv[-2], sys.argv[-1]\n"
+                "bpy.ops.wm.read_factory_settings(use_empty=True)\n"
+                "bpy.ops.wm.obj_import(filepath=obj_p)\n"
+                "for o in bpy.context.scene.objects:\n"
+                "    if o.type == 'MESH':\n"
+                "        o.select_set(True)\n"
+                "        bpy.context.view_layer.objects.active = o\n"
+                "        try: bpy.ops.object.shade_smooth()\n"
+                "        except Exception: pass\n"
+                "bpy.ops.export_scene.gltf(filepath=glb_p, export_format='GLB', export_materials='EXPORT')\n"
+            )
+            proc = subprocess.run(
+                [blender_bin, "--background", "--python-expr", expr, "--", str(obj_path), str(glb_path)],
+                capture_output=True,
+                text=True,
+            )
+            if proc.returncode == 0 and Path(glb_path).is_file() and Path(glb_path).stat().st_size > 1024:
+                return True
+            print(f"[Pass 1B] Headless Blender OBJ->GLB fallback warning: {proc.stderr[-300:]}", file=sys.stderr)
+        try:
+            import trimesh
+
+            scene = trimesh.load(str(obj_path))
+            scene.export(str(glb_path))
+            return Path(glb_path).is_file()
+        except Exception as exc:
+            print(f"[Pass 1B] trimesh OBJ->GLB fallback failed: {exc}", file=sys.stderr)
+            return False
+
+    import DifferentiableRenderer.mesh_utils as _mu
+    _mu.convert_obj_to_glb = _headless_convert_obj_to_glb
+    return True
+
+
 def run_pass_paint(
     entries: list[dict],
     hy_dir: Path,
@@ -218,7 +306,15 @@ def run_pass_paint(
                 apply_fix()
             except ImportError:
                 pass
-            from textureGenPipeline import Hunyuan3DPaintConfig, Hunyuan3DPaintPipeline
+            ensure_mesh_inpaint_compiled(hy_dir)
+            shimmed_bpy = install_bpy_blender_shim()
+            import textureGenPipeline as _tgp
+            if shimmed_bpy:
+                import DifferentiableRenderer.mesh_utils as _mu
+                _tgp.convert_obj_to_glb = _mu.convert_obj_to_glb
+                print("[Pass 1B] Using headless system Blender for PBR OBJ -> GLB conversion (no PyPI bpy needed).")
+            Hunyuan3DPaintConfig = _tgp.Hunyuan3DPaintConfig
+            Hunyuan3DPaintPipeline = _tgp.Hunyuan3DPaintPipeline
 
             conf = Hunyuan3DPaintConfig(max_num_view, tex_resolution)
             conf.realesrgan_ckpt_path = "hy3dpaint/ckpt/RealESRGAN_x4plus.pth"
