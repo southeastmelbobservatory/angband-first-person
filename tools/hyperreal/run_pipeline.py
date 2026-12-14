@@ -89,7 +89,13 @@ def main() -> int:
     ap.add_argument("--blender", default=os.environ.get("ABFP_BLENDER", "blender"), help="Path to blender binary")
     ap.add_argument("--views", type=int, default=6, help="Hunyuan3D PBR views (6 recommended for 16GB VRAM)")
     ap.add_argument("--tex-res", type=int, default=512, help="Hunyuan3D paint resolution (512 for 16GB VRAM)")
-    ap.add_argument("--skip-rig", action="store_true", help="Skip UniRig skeletal rigging (use UE5 GPU WPO animations)")
+    ap.add_argument(
+        "--rig-backend",
+        choices=("blender", "unirig", "none"),
+        default="blender",
+        help="Auto-rigging backend: 'blender' (default, fast mesh-adaptive rig + smooth skinning, zero CUDA deps), 'unirig', or 'none'",
+    )
+    ap.add_argument("--skip-rig", action="store_true", help="Alias for --rig-backend none (static PBR + UE5 GPU WPO animations)")
     ap.add_argument("--force", action="store_true", help="Rebuild already-completed outputs")
     ap.add_argument("--status", action="store_true", help="Only display current completion status")
     ap.add_argument("--dry-run", action="store_true")
@@ -129,7 +135,9 @@ def main() -> int:
             cmd.append("--dry-run")
         run_step(cmd, "Stage 1: Hunyuan3D-2.1 3D + PBR")
 
-    if "rig" in stages and not args.skip_rig and args.category in ("all", "creature"):
+    rig_backend = "none" if args.skip_rig else args.rig_backend
+
+    if "rig" in stages and rig_backend == "unirig" and args.category in ("all", "creature"):
         rig_filter = ["--catalog", str(args.catalog), "--tier", args.tier]
         if args.ids:
             rig_filter += ["--ids", *args.ids]
@@ -174,11 +182,13 @@ def main() -> int:
                 "--tier",
                 args.tier,
             ]
+            if rig_backend == "none":
+                cmd.append("--no-auto-rig")
             if args.ids:
                 cmd += ["--ids", *args.ids]
             if args.force:
                 cmd.append("--force")
-            run_step(cmd, "Stage 3: Headless Blender 5-Clip Animation Bake & Final GLB Export")
+            run_step(cmd, "Stage 3: Headless Blender Auto-Rig + 5-Clip Animation Bake & Final GLB Export")
 
     print_status(args.catalog)
     return 0

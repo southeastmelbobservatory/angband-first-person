@@ -54,6 +54,7 @@ def parse_args():
     ap.add_argument("--tier", choices=("dl0_10", "dl11_25", "dl26_50", "dl51_100", "all"), default="all")
     ap.add_argument("--ids", nargs="*")
     ap.add_argument("--max-tris", type=int, default=38000, help="Soft decimation cap before UE5 LOD generation")
+    ap.add_argument("--no-auto-rig", action="store_true", help="Disable Blender mesh-adaptive auto-rigging fallback")
     ap.add_argument("--force", action="store_true")
     return ap.parse_args(argv)
 
@@ -210,15 +211,27 @@ def classify_bones(arm_obj, archetype: str) -> dict[str, list[str]]:
                 groups["spine"].append(b.name)
             continue
 
-        # Explicit name hints if present (Mixamo/Rigify/UniRig)
+        # Explicit name hints if present (Adaptive Blender rig / Mixamo / Rigify / UniRig)
         if any(k in lname for k in ("wing", "feather")):
-            (groups["left_wing"] if nx < 0 else groups["right_wing"]).append(b.name)
+            (groups["left_wing"] if ("_l" in lname or nx < 0) else groups["right_wing"]).append(b.name)
             continue
         if any(k in lname for k in ("head", "neck", "jaw")):
             groups["head"].append(b.name)
             continue
         if "tail" in lname:
             groups["tail"].append(b.name)
+            continue
+        if "tendril" in lname:
+            groups["tendrils"].append(b.name)
+            continue
+        if any(k in lname for k in ("upperarm", "forearm", "arm")):
+            (groups["left_arm"] if ("_l" in lname or nx < 0) else groups["right_arm"]).append(b.name)
+            continue
+        if any(k in lname for k in ("thigh", "shin", "leg_")):
+            (groups["left_leg"] if ("_l" in lname or "fl_" in lname or "bl_" in lname or nx < 0) else groups["right_leg"]).append(b.name)
+            continue
+        if any(k in lname for k in ("spine", "chest")):
+            groups["spine"].append(b.name)
             continue
 
         # Geometric classification by archetype
@@ -501,12 +514,292 @@ def build_action(arm_obj, groups: dict[str, list[str]], archetype: str, clip_nam
     return act
 
 
-def process_asset(entry: dict, repo_root: Path, max_tris: int, force: bool) -> str:
+def apply_mesh_transforms(mesh_objs) -> None:
+    """Bake object location/rotation/scale into mesh vertices so local coordinates equal
+    exact normalized world meters before adaptive armature fitting & skinning."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in mesh_objs:
+        if o.type == "MESH":
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+    try:
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    except Exception:
+        pass
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.update()
+
+
+def build_adaptive_armature(mesh_objs, archetype: str):
+    """Build an anatomical hierarchical skeleton fitted directly to the mesh's actual
+    3D vertex cloud for any Angband creature motion archetype (zero CUDA dependencies)."""
+    import numpy as np
+
+    verts_list = []
+    for o in mesh_objs:
+        if o.type != "MESH" or not o.data.vertices:
+            continue
+        mat = o.matrix_world
+        pts = np.array([tuple(mat @ v.co) for v in o.data.vertices], dtype=np.float32)
+        verts_list.append(pts)
+    if not verts_list:
+        return None
+    pts = np.vstack(verts_list)
+
+    min_x, min_y, min_z = float(pts[:, 0].min()), float(pts[:, 1].min()), float(pts[:, 2].min())
+    max_x, max_y, max_z = float(pts[:, 0].max()), float(pts[:, 1].max()), float(pts[:, 2].max())
+    sx = max(max_x - min_x, 0.1)
+    sy = max(max_y - min_y, 0.1)
+    sz = max(max_z - min_z, 0.1)
+    cx = 0.5 * (min_x + max_x)
+    cy = 0.5 * (min_y + max_y)
+
+    def slice_stats(z0f: float, z1f: float):
+        lo = min_z + z0f * sz
+        hi = min_z + z1f * sz
+        m = (pts[:, 2] >= lo) & (pts[:, 2] <= hi)
+        sub = pts[m] if m.sum() >= 12 else pts
+        return (
+            float(np.percentile(sub[:, 0], 4)),
+            float(np.percentile(sub[:, 0], 96)),
+            float(np.percentile(sub[:, 1], 4)),
+            float(np.percentile(sub[:, 1], 96)),
+            float(np.median(sub[:, 1])),
+        )
+
+    arm_data = bpy.data.armatures.new("ABFP_ArmatureData")
+    arm_obj = bpy.data.objects.new("ABFP_Armature", arm_data)
+    bpy.context.scene.collection.objects.link(arm_obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    arm_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm_data.edit_bones
+
+    def add_bone(name: str, head, tail, parent_name: str | None = None, connect: bool = False):
+        b = eb.new(name)
+        hv = Vector(head)
+        tv = Vector(tail)
+        if (tv - hv).length < 0.02:
+            tv = hv + Vector((0.0, 0.0, 0.04))
+        b.head = hv
+        b.tail = tv
+        if parent_name and parent_name in eb:
+            b.parent = eb[parent_name]
+            b.use_connect = connect
+        return b
+
+    u_x0, u_x1, u_y0, u_y1, u_ym = slice_stats(0.55, 0.90)
+    l_x0, l_x1, l_y0, l_y1, l_ym = slice_stats(0.05, 0.48)
+    h_x0, h_x1, h_y0, h_y1, h_ym = slice_stats(0.75, 0.98)
+
+    if archetype in ("biped", "winged_biped"):
+        z_pelvis = min_z + 0.48 * sz
+        z_chest = min_z + 0.75 * sz
+        z_neck = min_z + 0.84 * sz
+        z_head = min_z + 0.97 * sz
+        add_bone("Root", (cx, cy, z_pelvis), (cx, cy, min_z + 0.57 * sz))
+        add_bone("Spine", (cx, cy, min_z + 0.57 * sz), (cx, u_ym, z_chest), "Root", True)
+        add_bone("Chest", (cx, u_ym, z_chest), (cx, h_ym, z_neck), "Spine", True)
+        add_bone("Head", (cx, h_ym, z_neck), (cx, h_ym, z_head), "Chest", True)
+
+        arm_reach_l = max(abs(cx - u_x0), 0.22 * sx)
+        arm_reach_r = max(abs(u_x1 - cx), 0.22 * sx)
+        sh_x = 0.14 * min(sx, sz)
+        add_bone("UpperArm_L", (cx - sh_x, u_ym, z_chest), (cx - min(arm_reach_l * 0.62, 0.34 * sz), u_ym, min_z + 0.62 * sz), "Chest")
+        add_bone("Forearm_L", (cx - min(arm_reach_l * 0.62, 0.34 * sz), u_ym, min_z + 0.62 * sz), (cx - min(arm_reach_l * 0.92, 0.48 * sz), u_ym, min_z + 0.46 * sz), "UpperArm_L", True)
+        add_bone("UpperArm_R", (cx + sh_x, u_ym, z_chest), (cx + min(arm_reach_r * 0.62, 0.34 * sz), u_ym, min_z + 0.62 * sz), "Chest")
+        add_bone("Forearm_R", (cx + min(arm_reach_r * 0.62, 0.34 * sz), u_ym, min_z + 0.62 * sz), (cx + min(arm_reach_r * 0.92, 0.48 * sz), u_ym, min_z + 0.46 * sz), "UpperArm_R", True)
+
+        hip_x = max(0.08 * sz, min(0.28 * (l_x1 - l_x0), 0.18 * sz))
+        add_bone("Thigh_L", (cx - hip_x, l_ym, z_pelvis), (cx - hip_x, l_ym, min_z + 0.24 * sz), "Root")
+        add_bone("Shin_L", (cx - hip_x, l_ym, min_z + 0.24 * sz), (cx - hip_x, l_ym, min_z + 0.03 * sz), "Thigh_L", True)
+        add_bone("Thigh_R", (cx + hip_x, l_ym, z_pelvis), (cx + hip_x, l_ym, min_z + 0.24 * sz), "Root")
+        add_bone("Shin_R", (cx + hip_x, l_ym, min_z + 0.24 * sz), (cx + hip_x, l_ym, min_z + 0.03 * sz), "Thigh_R", True)
+
+        if archetype == "winged_biped":
+            wy = u_ym + 0.14 * sy
+            add_bone("Wing_L_1", (cx - sh_x, wy, z_chest), (cx - 0.52 * abs(cx - u_x0), wy + 0.08 * sy, min_z + 0.84 * sz), "Chest")
+            add_bone("Wing_L_2", (cx - 0.52 * abs(cx - u_x0), wy + 0.08 * sy, min_z + 0.84 * sz), (u_x0, wy + 0.10 * sy, min_z + 0.72 * sz), "Wing_L_1", True)
+            add_bone("Wing_R_1", (cx + sh_x, wy, z_chest), (cx + 0.52 * abs(u_x1 - cx), wy + 0.08 * sy, min_z + 0.84 * sz), "Chest")
+            add_bone("Wing_R_2", (cx + 0.52 * abs(u_x1 - cx), wy + 0.08 * sy, min_z + 0.84 * sz), (u_x1, wy + 0.10 * sy, min_z + 0.72 * sz), "Wing_R_1", True)
+
+    elif archetype in ("quadruped", "winged_dragon"):
+        z_body = min_z + (0.44 if archetype == "winged_dragon" else 0.50) * sz
+        add_bone("Root", (cx, cy, z_body), (cx, cy - 0.12 * sy, z_body + 0.04 * sz))
+        add_bone("Spine_Front", (cx, cy - 0.12 * sy, z_body + 0.04 * sz), (cx, min_y + 0.25 * sy, min_z + 0.62 * sz), "Root", True)
+        add_bone("Neck", (cx, min_y + 0.25 * sy, min_z + 0.62 * sz), (cx, h_y0 + 0.12 * sy, min_z + 0.78 * sz), "Spine_Front", True)
+        add_bone("Head", (cx, h_y0 + 0.12 * sy, min_z + 0.78 * sz), (cx, h_y0, min_z + 0.86 * sz), "Neck", True)
+
+        add_bone("Tail_1", (cx, cy + 0.08 * sy, z_body), (cx, cy + 0.26 * sy, min_z + 0.36 * sz), "Root")
+        add_bone("Tail_2", (cx, cy + 0.26 * sy, min_z + 0.36 * sz), (cx, max_y - 0.12 * sy, min_z + 0.28 * sz), "Tail_1", True)
+        add_bone("Tail_3", (cx, max_y - 0.12 * sy, min_z + 0.28 * sz), (cx, max_y, min_z + 0.24 * sz), "Tail_2", True)
+
+        leg_x = max(0.08 * sz, min(0.32 * (l_x1 - l_x0), 0.24 * sx))
+        yf = min_y + 0.26 * sy
+        yb = max_y - 0.28 * sy
+        for side, sgn in (("L", -1.0), ("R", 1.0)):
+            add_bone(f"Leg_F{side}_1", (cx + sgn * leg_x, yf, z_body), (cx + sgn * leg_x, yf, min_z + 0.22 * sz), "Spine_Front")
+            add_bone(f"Leg_F{side}_2", (cx + sgn * leg_x, yf, min_z + 0.22 * sz), (cx + sgn * leg_x, yf, min_z + 0.02 * sz), f"Leg_F{side}_1", True)
+            add_bone(f"Leg_B{side}_1", (cx + sgn * leg_x, yb, z_body), (cx + sgn * leg_x, yb, min_z + 0.22 * sz), "Root")
+            add_bone(f"Leg_B{side}_2", (cx + sgn * leg_x, yb, min_z + 0.22 * sz), (cx + sgn * leg_x, yb, min_z + 0.02 * sz), f"Leg_B{side}_1", True)
+
+        if archetype == "winged_dragon":
+            w_root_x = 0.08 * sx
+            add_bone("Wing_L_1", (cx - w_root_x, cy, min_z + 0.56 * sz), (cx - 0.38 * abs(cx - u_x0), cy + 0.05 * sy, min_z + 0.80 * sz), "Spine_Front")
+            add_bone("Wing_L_2", (cx - 0.38 * abs(cx - u_x0), cy + 0.05 * sy, min_z + 0.80 * sz), (cx - 0.72 * abs(cx - u_x0), cy + 0.08 * sy, min_z + 0.86 * sz), "Wing_L_1", True)
+            add_bone("Wing_L_3", (cx - 0.72 * abs(cx - u_x0), cy + 0.08 * sy, min_z + 0.86 * sz), (u_x0, cy + 0.06 * sy, min_z + 0.70 * sz), "Wing_L_2", True)
+
+            add_bone("Wing_R_1", (cx + w_root_x, cy, min_z + 0.56 * sz), (cx + 0.38 * abs(u_x1 - cx), cy + 0.05 * sy, min_z + 0.80 * sz), "Spine_Front")
+            add_bone("Wing_R_2", (cx + 0.38 * abs(u_x1 - cx), cy + 0.05 * sy, min_z + 0.80 * sz), (cx + 0.72 * abs(u_x1 - cx), cy + 0.08 * sy, min_z + 0.86 * sz), "Wing_R_1", True)
+            add_bone("Wing_R_3", (cx + 0.72 * abs(u_x1 - cx), cy + 0.08 * sy, min_z + 0.86 * sz), (u_x1, cy + 0.06 * sy, min_z + 0.70 * sz), "Wing_R_2", True)
+
+    elif archetype == "winged_avian":
+        z_mid = min_z + 0.52 * sz
+        add_bone("Root", (cx, cy, z_mid), (cx, cy - 0.14 * sy, z_mid + 0.06 * sz))
+        add_bone("Head", (cx, cy - 0.14 * sy, z_mid + 0.06 * sz), (cx, min_y + 0.08 * sy, min_z + 0.74 * sz), "Root", True)
+        add_bone("Tail_1", (cx, cy + 0.08 * sy, z_mid), (cx, max_y, min_z + 0.42 * sz), "Root")
+        add_bone("Wing_L_1", (cx - 0.08 * sx, cy, z_mid + 0.04 * sz), (cx - 0.42 * abs(cx - min_x), cy, min_z + 0.68 * sz), "Root")
+        add_bone("Wing_L_2", (cx - 0.42 * abs(cx - min_x), cy, min_z + 0.68 * sz), (min_x, cy + 0.04 * sy, min_z + 0.62 * sz), "Wing_L_1", True)
+        add_bone("Wing_R_1", (cx + 0.08 * sx, cy, z_mid + 0.04 * sz), (cx + 0.42 * abs(max_x - cx), cy, min_z + 0.68 * sz), "Root")
+        add_bone("Wing_R_2", (cx + 0.42 * abs(max_x - cx), cy, min_z + 0.68 * sz), (max_x, cy + 0.04 * sy, min_z + 0.62 * sz), "Wing_R_1", True)
+
+    elif archetype == "serpent":
+        prev = "Root"
+        add_bone("Root", (cx, cy, min_z + 0.10 * sz), (cx, cy, min_z + 0.25 * sz))
+        for i in range(1, 6):
+            z0 = min_z + (0.10 + 0.15 * i) * sz
+            z1 = min_z + (0.10 + 0.15 * (i + 1)) * sz
+            bname = "Head" if i == 5 else f"Spine_{i}"
+            add_bone(bname, (cx, cy, z0), (cx, cy - (0.08 * sy if i == 5 else 0.0), min(max_z, z1)), prev, True)
+            prev = bname
+        if sz > 1.3 * max(sx, sy):
+            # Upright humanoid-torso Naga: add arms too
+            z_sh = min_z + 0.72 * sz
+            add_bone("UpperArm_L", (cx - 0.12 * sx, cy, z_sh), (u_x0, cy, z_sh - 0.12 * sz), "Spine_4")
+            add_bone("UpperArm_R", (cx + 0.12 * sx, cy, z_sh), (u_x1, cy, z_sh - 0.12 * sz), "Spine_4")
+
+    elif archetype == "arachnid_insect":
+        z_mid = min_z + 0.42 * sz
+        add_bone("Root", (cx, cy, z_mid), (cx, cy - 0.16 * sy, z_mid))
+        add_bone("Head", (cx, cy - 0.16 * sy, z_mid), (cx, min_y + 0.06 * sy, z_mid + 0.04 * sz), "Root", True)
+        add_bone("Tail_1", (cx, cy + 0.08 * sy, z_mid), (cx, max_y - 0.06 * sy, z_mid + 0.18 * sz), "Root")
+        for idx in range(4):
+            yf = min_y + (0.20 + 0.20 * idx) * sy
+            for side, sgn, lim_x in (("L", -1.0, min_x), ("R", 1.0, max_x)):
+                mid_x = cx + sgn * 0.28 * sx
+                add_bone(f"Leg_{side}{idx}_1", (cx + sgn * 0.10 * sx, yf, z_mid), (mid_x, yf, z_mid + 0.10 * sz), "Root")
+                add_bone(f"Leg_{side}{idx}_2", (mid_x, yf, z_mid + 0.10 * sz), (lim_x, yf, min_z + 0.02 * sz), f"Leg_{side}{idx}_1", True)
+
+    else:
+        # tentacle_multi (kraken, hydra, beholder, spirit)
+        z_core = min_z + 0.50 * sz
+        add_bone("Root", (cx, cy, z_core), (cx, cy, min_z + 0.68 * sz))
+        add_bone("Spine", (cx, cy, min_z + 0.68 * sz), (cx, cy, min_z + 0.85 * sz), "Root", True)
+        for i in range(6):
+            ang = 2.0 * math.pi * i / 6.0
+            dx = math.cos(ang)
+            dy = math.sin(ang)
+            p0 = (cx + dx * 0.14 * sx, cy + dy * 0.14 * sy, z_core)
+            p1 = (cx + dx * 0.34 * sx, cy + dy * 0.34 * sy, min_z + 0.34 * sz)
+            p2 = (cx + dx * 0.48 * sx, cy + dy * 0.48 * sy, min_z + 0.10 * sz)
+            add_bone(f"Tendril_{i}_1", p0, p1, "Root")
+            add_bone(f"Tendril_{i}_2", p1, p2, f"Tendril_{i}_1", True)
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+    return arm_obj
+
+
+def assign_smooth_distance_weights(arm_obj, mesh_obj, max_influences: int = 4) -> None:
+    """Fast vectorized segment-distance power-4 smooth bone weighting capped to 4 bones/vertex
+    (UE5 GPU skinning optimal). Guarantees 100% of vertices deform smoothly even on raw meshes."""
+    import numpy as np
+
+    bones = list(arm_obj.data.bones)
+    if not bones or not mesh_obj.data.vertices:
+        return
+
+    mesh_obj.vertex_groups.clear()
+    vgroups = [mesh_obj.vertex_groups.new(name=b.name) for b in bones]
+
+    arm_mat = arm_obj.matrix_world
+    heads = np.array([tuple(arm_mat @ b.head_local) for b in bones], dtype=np.float32)  # (B, 3)
+    tails = np.array([tuple(arm_mat @ b.tail_local) for b in bones], dtype=np.float32)  # (B, 3)
+    segs = tails - heads
+    seg_len2 = np.maximum((segs * segs).sum(axis=1), 1e-8)  # (B,)
+
+    m_mat = mesh_obj.matrix_world
+    verts = np.array([tuple(m_mat @ v.co) for v in mesh_obj.data.vertices], dtype=np.float32)  # (V, 3)
+
+    # Compute exact point-to-bone-segment distances in chunks to stay memory-light
+    n_verts = verts.shape[0]
+    n_bones = len(bones)
+    k = min(max_influences, n_bones)
+    eps2 = max(1e-4, float(np.mean(seg_len2)) * 0.04)
+
+    chunk = 4096
+    for start in range(0, n_verts, chunk):
+        end = min(n_verts, start + chunk)
+        p = verts[start:end, None, :]  # (C, 1, 3)
+        rel = p - heads[None, :, :]  # (C, B, 3)
+        t = np.clip((rel * segs[None, :, :]).sum(axis=2) / seg_len2[None, :], 0.0, 1.0)  # (C, B)
+        closest = heads[None, :, :] + t[:, :, None] * segs[None, :, :]
+        diff = p - closest
+        d2 = (diff * diff).sum(axis=2) + eps2  # (C, B)
+        inv_w = 1.0 / (d2 * d2)  # power-4 smooth falloff
+
+        if k < n_bones:
+            top_idx = np.argpartition(-inv_w, k - 1, axis=1)[:, :k]
+            top_w = np.take_along_axis(inv_w, top_idx, axis=1)
+        else:
+            top_idx = np.broadcast_to(np.arange(n_bones)[None, :], (end - start, n_bones))
+            top_w = inv_w
+
+        top_w = top_w / np.maximum(top_w.sum(axis=1, keepdims=True), 1e-12)
+        for local_i in range(end - start):
+            v_idx = start + local_i
+            for j in range(k):
+                w = float(top_w[local_i, j])
+                if w > 1e-4:
+                    vgroups[int(top_idx[local_i, j])].add([v_idx], w, "REPLACE")
+
+
+def bind_meshes_to_armature(arm_obj, mesh_objs) -> None:
+    """Bind meshes to the adaptive armature with Blender heat-diffusion weights, falling
+    back seamlessly to vectorized inverse-distance smooth weights if heat solver skips any mesh."""
+    for obj in mesh_objs:
+        if obj.type != "MESH" or not obj.data.vertices:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        arm_obj.select_set(True)
+        bpy.context.view_layer.objects.active = arm_obj
+        heat_ok = False
+        try:
+            bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+            # Verify >= 95% of vertices received non-zero bone weights
+            weighted = sum(1 for v in obj.data.vertices if len(v.groups) > 0)
+            heat_ok = (weighted >= int(0.95 * len(obj.data.vertices)))
+        except Exception:
+            heat_ok = False
+
+        if not heat_ok:
+            obj.parent = arm_obj
+            has_arm_mod = any(m.type == "ARMATURE" for m in obj.modifiers)
+            if not has_arm_mod:
+                mod = obj.modifiers.new(name="Armature", type="ARMATURE")
+                mod.object = arm_obj
+            assign_smooth_distance_weights(arm_obj, obj, max_influences=4)
+
+
+def process_asset(entry: dict, repo_root: Path, max_tris: int, force: bool, auto_rig: bool = True) -> str:
     out_glb = repo_root / entry["mesh_output"]
     if not force and out_glb.is_file() and out_glb.stat().st_size > 16384:
         return "skipped"
 
     is_creature = entry["category"] == "creature"
+    wants_skeletal = is_creature and entry.get("rig_strategy") == "skeletal_unirig"
     rigged_src = repo_root / entry["rigged_mesh_output"] if entry.get("rigged_mesh_output") else None
     textured_src = repo_root / "assets" / "hyperreal" / "work" / "textured" / f"{entry['category']}s" / f"{entry['id']}.glb"
 
@@ -534,9 +827,18 @@ def process_asset(entry: dict, repo_root: Path, max_tris: int, force: bool) -> s
         target_span = float(entry.get("target_span_m", 0.55))
         normalize_transform(all_objs, mesh_objs, target_max_span_m=target_span, ground_to_zero=True)
 
-    # Decimate overly dense static meshes (keep rigged meshes untouched to protect skin weights)
+    # Decimate overly dense static meshes BEFORE rigging (keeps skin weights fast & UE5-friendly)
     if not arm_objs:
         maybe_decimate_meshes(mesh_objs, max_tris=max_tris)
+
+    # Mesh-adaptive Blender auto-rigging when no external UniRig armature is present
+    if wants_skeletal and not arm_objs and auto_rig:
+        apply_mesh_transforms(mesh_objs)
+        archetype = entry.get("motion_archetype", "biped")
+        new_arm = build_adaptive_armature(mesh_objs, archetype)
+        if new_arm is not None:
+            bind_meshes_to_armature(new_arm, mesh_objs)
+            arm_objs = [new_arm]
 
     baked_clips = 0
     if arm_objs and is_creature:
@@ -568,7 +870,7 @@ def process_asset(entry: dict, repo_root: Path, max_tris: int, force: bool) -> s
     except TypeError:
         bpy.ops.export_scene.gltf(**export_kwargs, export_nla_strips=bool(baked_clips > 0))
 
-    return f"rigged+5anims" if baked_clips > 0 else "static_pbr"
+    return "rigged+5anims" if baked_clips > 0 else "static_pbr"
 
 
 def main() -> int:
@@ -593,7 +895,7 @@ def main() -> int:
     counts = {"rigged+5anims": 0, "static_pbr": 0, "skipped": 0, "missing_input": 0, "empty_mesh": 0, "error": 0}
     for idx, entry in enumerate(selected, start=1):
         try:
-            res = process_asset(entry, args.repo_root, args.max_tris, args.force)
+            res = process_asset(entry, args.repo_root, args.max_tris, args.force, auto_rig=not args.no_auto_rig)
             counts[res] = counts.get(res, 0) + 1
             if res not in ("skipped", "missing_input"):
                 print(f"[Stage 3] ({idx}/{len(selected)}) {entry['id']} -> {res} ({entry['mesh_output']})")

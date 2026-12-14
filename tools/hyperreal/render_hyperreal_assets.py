@@ -385,11 +385,25 @@ def run_pass_paint(
             Hunyuan3DPaintPipeline = _tgp.Hunyuan3DPaintPipeline
 
             conf = Hunyuan3DPaintConfig(max_num_view, tex_resolution)
+            # 1024 render buffers baked onto 2048 PBR texture saves ~4-5 GB VRAM on 16GB RX 9060 XT
+            # while keeping full 2K BaseColor/Metallic/Roughness maps sharp.
+            conf.render_size = 1024
             conf.texture_size = 2048
             conf.realesrgan_ckpt_path = "hy3dpaint/ckpt/RealESRGAN_x4plus.pth"
             conf.multiview_cfg_path = "hy3dpaint/cfgs/hunyuan-paint-pbr.yaml"
             conf.custom_pipeline = "hy3dpaint/hunyuanpaintpbr"
             paint_pipeline = Hunyuan3DPaintPipeline(conf)
+            # Enable VAE tiling/slicing inside multiview pipeline if available to prevent VRAM spikes
+            try:
+                mv_pipe = paint_pipeline.models["multiview_model"].pipeline
+                if hasattr(mv_pipe, "enable_vae_slicing"):
+                    mv_pipe.enable_vae_slicing()
+                if hasattr(mv_pipe, "enable_vae_tiling"):
+                    mv_pipe.enable_vae_tiling()
+                if hasattr(mv_pipe, "enable_attention_slicing"):
+                    mv_pipe.enable_attention_slicing("auto")
+            except Exception:
+                pass
         else:
             sys.path.insert(0, str(hy_dir))
             from hy3dgen.texgen import Hunyuan3DPaintPipeline
@@ -434,8 +448,19 @@ def run_pass_paint(
                 print(f"[Pass 1B] ERROR painting {entry['id']}: {exc}", file=sys.stderr)
                 failed.append(entry["id"])
             finally:
+                # Release cached GPU mesh/texture buffers on MeshRender between assets so 16GB VRAM never leaks
+                if paint_pipeline is not None and hasattr(paint_pipeline, "render"):
+                    rnd = paint_pipeline.render
+                    for attr in ("tex", "tex_mr", "vtx_pos", "pos_idx", "vtx_uv", "uv_idx", "mesh", "gb_pos", "gb_normal"):
+                        if hasattr(rnd, attr):
+                            try:
+                                setattr(rnd, attr, None)
+                            except Exception:
+                                pass
                 gc.collect()
                 torch.cuda.empty_cache()
+                if hasattr(torch.cuda, "ipc_collect"):
+                    torch.cuda.ipc_collect()
     finally:
         del paint_pipeline
         gc.collect()

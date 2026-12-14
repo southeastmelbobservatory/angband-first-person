@@ -47,11 +47,13 @@ def filter_assets(assets: list[dict], tier: str, ids: list[str] | None) -> list[
     return out
 
 
-def run_bash(cmd: list[str], cwd: Path, env: dict[str, str], label: str) -> bool:
+def run_bash(cmd: list[str], cwd: Path, env: dict[str, str], label: str, expected_out: Path | None = None) -> bool:
     proc = subprocess.run(cmd, cwd=str(cwd), env=env, capture_output=True, text=True)
-    if proc.returncode != 0:
-        tail = "\n".join((proc.stderr or proc.stdout or "").splitlines()[-15:])
-        print(f"          [UniRig:{label}] FAILED (rc={proc.returncode}):\n{tail}", file=sys.stderr)
+    missing = expected_out is not None and (not expected_out.is_file() or expected_out.stat().st_size < 1024)
+    if proc.returncode != 0 or missing:
+        combined = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
+        tail = "\n".join(combined.splitlines()[-15:])
+        print(f"          [UniRig:{label}] FAILED (rc={proc.returncode}, missing_out={missing}):\n{tail}")
         return False
     return True
 
@@ -87,8 +89,9 @@ def rig_single_creature(
         cwd=unirig_dir,
         env=env,
         label="skeleton",
+        expected_out=skel_fbx,
     )
-    if not ok or not skel_fbx.is_file():
+    if not ok:
         return False
 
     # 2. Predict neural skinning weights
@@ -104,8 +107,9 @@ def rig_single_creature(
         cwd=unirig_dir,
         env=env,
         label="skin",
+        expected_out=skin_fbx,
     )
-    if not ok or not skin_fbx.is_file():
+    if not ok:
         return False
 
     # 3. Merge skeleton + skinning weights back onto original PBR-textured GLB
@@ -123,8 +127,9 @@ def rig_single_creature(
         cwd=unirig_dir,
         env=env,
         label="merge",
+        expected_out=merged_glb,
     )
-    if not ok or not merged_glb.is_file():
+    if not ok:
         return False
 
     shutil.copy2(merged_glb, rigged_glb)
