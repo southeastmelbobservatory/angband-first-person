@@ -60,29 +60,25 @@ def load_pipeline(model_key: str, model_id: str | None):
 
     if model_key == "sdxl":
         repo_id = model_id or "RunDiffusion/Juggernaut-XL-v9"
-        print(f"[Stage 0] Loading ungated SDXL ({repo_id}) in float16 with CPU offload + tiled VAE for 16GB VRAM...")
+        print(f"[Stage 0] Loading ungated SDXL ({repo_id}) in float16 (GPU UNet + exact CPU float32 VAE)...")
         pipe = StableDiffusionXLPipeline.from_pretrained(
             repo_id,
             torch_dtype=torch.float16,
             variant="fp16",
             use_safetensors=True,
         )
-        # Offload UNet/text-encoders between stages + tile VAE to 512px so native HIP
-        # im2col conv2d never spikes past 16GB VRAM during 1024x1024 VAE decode.
-        pipe.enable_model_cpu_offload()
-        if hasattr(pipe, "enable_attention_slicing"):
-            pipe.enable_attention_slicing("auto")
-        if hasattr(pipe, "enable_vae_slicing"):
-            pipe.enable_vae_slicing()
-        if hasattr(pipe, "enable_vae_tiling"):
-            pipe.enable_vae_tiling()
-        if hasattr(pipe, "vae"):
-            try:
-                pipe.vae.tile_sample_min_size = 512
-                pipe.vae.tile_latent_min_size = 64
-                pipe.vae.tile_overlap_factor = 0.25
-            except Exception:
-                pass
+        # Detach VAE onto CPU in exact float32 (setting pipe.vae = None so pipe.device
+        # resolves to cuda:0 from text_encoder/unet). Keeps UNet+CLIP on GPU (~6.8 GB VRAM,
+        # full speed) and eliminates BOTH SDXL FP16 VAE NaNs (black images) AND RDNA 4
+        # (gfx1200) ROCm VAE conv2d illegal-instruction crashes!
+        vae_cpu = pipe.vae.to("cpu", dtype=torch.float32)
+        vae_cpu.eval()
+        pipe._abfp_vae_cpu = vae_cpu
+        pipe.vae = None
+        pipe.unet.to("cuda", dtype=torch.float16)
+        pipe.text_encoder.to("cuda", dtype=torch.float16)
+        if getattr(pipe, "text_encoder_2", None) is not None:
+            pipe.text_encoder_2.to("cuda", dtype=torch.float16)
         return pipe, "sdxl"
     elif model_key == "flux-lite":
         repo_id = model_id or "Freepik/flux.1-lite-8B-alpha"
@@ -179,30 +175,40 @@ def main() -> int:
                     generator=gen,
                 ).images[0]
             else:
-                # Put critical Image-to-3D studio cues FIRST so CLIP (77-token max) NEVER
-                # truncates background/no-pedestal instructions, and trim subject only if needed.
+                # Put critical Image-to-3D studio cues FIRST and fit BOTH CLIP tokenizers <= 75 tokens
                 pose_hint = "wings spread wide" if entry.get("is_flying") else "neutral open A-pose"
                 if entry["category"] == "item":
                     prefix = "3D UE5 PBR RPG item render, solid light-gray studio background, no pedestal, no shadow, centered: "
                 else:
                     prefix = f"full-body 3D UE5 PBR render, solid light-gray studio background, no pedestal, no shadow, {pose_hint}: "
                 subject = entry["subject"]
-                sdxl_prompt = prefix + subject
-                tok = getattr(pipe, "tokenizer", None)
-                if tok is not None:
-                    words = subject.split()
-                    while len(words) > 6 and len(tok.encode(prefix + " ".join(words))) > 75:
-                        words.pop()
-                    sdxl_prompt = prefix + " ".join(words)
-                img = pipe(
-                    prompt=sdxl_prompt,
-                    negative_prompt=SDXL_NEGATIVE,
-                    width=args.size,
-                    height=args.size,
-                    num_inference_steps=steps,
-                    guidance_scale=6.5,
-                    generator=gen,
-                ).images[0]
+                words = subject.split()
+                tokenizers = [t for t in (getattr(pipe, "tokenizer", None), getattr(pipe, "tokenizer_2", None)) if t is not None]
+                while len(words) > 6 and any(len(t.encode(prefix + " ".join(words))) > 75 for t in tokenizers):
+                    words.pop()
+                sdxl_prompt = prefix + " ".join(words)
+
+                # Run diffusion on RX 9060 XT GPU -> decode latent in exact float32 on CPU
+                with torch.inference_mode():
+                    latents = pipe(
+                        prompt=sdxl_prompt,
+                        negative_prompt=SDXL_NEGATIVE,
+                        width=args.size,
+                        height=args.size,
+                        num_inference_steps=steps,
+                        guidance_scale=6.5,
+                        generator=gen,
+                        output_type="latent",
+                    ).images
+                    vae_cpu = pipe._abfp_vae_cpu
+                    latents_cpu = latents.detach().to("cpu", dtype=torch.float32) / vae_cpu.config.scaling_factor
+                    decoded = vae_cpu.decode(latents_cpu, return_dict=False)[0]
+                    img = pipe.image_processor.postprocess(decoded, output_type="pil")[0]
+            import numpy as np
+
+            arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+            if not np.isfinite(arr).all() or float(arr.std()) < 4.0:
+                raise RuntimeError(f"Decoded image failed sanity check (std={float(arr.std()):.2f}); not saving blank frame.")
             img.convert("RGB").save(out_path, format="JPEG", quality=93, subsampling=0)
             dt = time.time() - t0
             print(f"          -> Saved {out_path.relative_to(REPO_ROOT)} ({out_path.stat().st_size // 1024} KB) in {dt:.1f}s")
