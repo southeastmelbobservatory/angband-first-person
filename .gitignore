@@ -16,3 +16,7 @@ build-angband/
 build-angband-win64/
 dist/
 assets/raw/
+assets/hyperreal/work/
+assets/hyperreal/meshes/
+tools/__pycache__/
+tools/hyperreal/__pycache__/

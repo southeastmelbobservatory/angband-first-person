@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Stage 0: Generate all missing 1024x1024 hyper-realistic studio 2D concept renders
+from assets/hyperreal/concepts/catalog.json locally on AMD ROCm (RX 9060 XT 16GB)
+or CUDA GPUs with zero API limits.
+
+Already-existing concept images (such as the pre-generated reference concepts in
+assets/hyperreal/concepts/creatures/) are preserved unless --force is passed.
+
+Supported models (all ungated / open-weights on HuggingFace):
+  - flux-schnell (default): black-forest-labs/FLUX.1-schnell (Apache 2.0, 4 steps,
+    sharpest anatomy & PBR material fidelity; uses sequential/model CPU offload to fit
+    cleanly in 16GB VRAM + 32GB system RAM).
+  - sdxl: RunDiffusion/Juggernaut-XL-v9 (SDXL 1024x1024, ~6.5GB VRAM, ~3s/image,
+    great fast alternative if you prefer lower RAM usage).
+"""
+
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import sys
+import time
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parents[1]
+sys.path.insert(0, str(SCRIPT_DIR))
+
+from rocm_gfx12_fix import apply_gfx12_gemm_fix, configure_rocm_env
+
+DEFAULT_CATALOG = REPO_ROOT / "assets" / "hyperreal" / "concepts" / "catalog.json"
+
+SDXL_NEGATIVE = (
+    "chibi, cartoon, anime, lowpoly, clay, plastic, blurry, watermark, text, label, "
+    "pedestal, plinth, base, stand, dungeon wall, background clutter, dramatic black shadows, "
+    "cropped, cut off, extra limbs, multiple characters, split view, turnaround sheet, collage"
+)
+
+
+def filter_assets(assets: list[dict], category: str, tier: str, ids: list[str] | None) -> list[dict]:
+    tier_order = {"dl0_10": 1, "dl11_25": 2, "dl26_50": 3, "dl51_100": 4, "all": 99}
+    max_rank = tier_order[tier]
+    id_set = set(ids or [])
+    out = []
+    for a in assets:
+        if id_set and a["id"] not in id_set:
+            continue
+        if category != "all" and a["category"] != category:
+            continue
+        if tier != "all" and tier_order.get(a.get("tier", "dl51_100"), 4) > max_rank:
+            continue
+        out.append(a)
+    return out
+
+
+def load_pipeline(model_key: str, model_id: str | None):
+    import torch
+    from diffusers import FluxPipeline, StableDiffusionXLPipeline
+
+    if model_key == "flux-schnell":
+        repo_id = model_id or "black-forest-labs/FLUX.1-schnell"
+        print(f"[Stage 0] Loading FLUX.1-schnell ({repo_id}) in bfloat16 with CPU offload for 16GB VRAM...")
+        pipe = FluxPipeline.from_pretrained(repo_id, torch_dtype=torch.bfloat16)
+        pipe.enable_model_cpu_offload()
+        if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
+            pipe.vae.enable_tiling()
+        return pipe, "flux"
+    elif model_key == "sdxl":
+        repo_id = model_id or "RunDiffusion/Juggernaut-XL-v9"
+        print(f"[Stage 0] Loading SDXL ({repo_id}) in float16...")
+        pipe = StableDiffusionXLPipeline.from_pretrained(
+            repo_id,
+            torch_dtype=torch.float16,
+            variant="fp16",
+            use_safetensors=True,
+        )
+        pipe.to("cuda")
+        if hasattr(pipe, "enable_vae_tiling"):
+            pipe.enable_vae_tiling()
+        return pipe, "sdxl"
+    else:
+        raise ValueError(f"Unknown --model {model_key}")
+
+
+def main() -> int:
+    configure_rocm_env()
+
+    ap = argparse.ArgumentParser(description="Generate missing hyper-realistic 2D concept renders locally on ROCm/CUDA.")
+    ap.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    ap.add_argument("--category", choices=("all", "creature", "item"), default="all")
+    ap.add_argument("--tier", choices=("dl0_10", "dl11_25", "dl26_50", "dl51_100", "all"), default="all")
+    ap.add_argument("--ids", nargs="*", help="Optional explicit asset IDs to generate")
+    ap.add_argument("--model", choices=("flux-schnell", "sdxl"), default="flux-schnell")
+    ap.add_argument("--model-id", default=None, help="Optional custom HuggingFace repo ID override")
+    ap.add_argument("--size", type=int, default=1024, help="Square resolution (default 1024)")
+    ap.add_argument("--steps", type=int, default=0, help="Inference steps (0 = auto: 4 for FLUX-schnell, 30 for SDXL)")
+    ap.add_argument("--seed", type=int, default=1337, help="Base deterministic seed")
+    ap.add_argument("--force", action="store_true", help="Regenerate even if concept image already exists")
+    ap.add_argument("--dry-run", action="store_true", help="Print pending assets and exit")
+    args = ap.parse_args()
+
+    catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
+    selected = filter_assets(catalog["assets"], args.category, args.tier, args.ids)
+    pending = []
+    for entry in selected:
+        out_path = REPO_ROOT / entry["concept_image"]
+        if args.force or not out_path.is_file() or out_path.stat().st_size < 16384:
+            pending.append((entry, out_path))
+
+    print(f"[Stage 0] Selected {len(selected)} assets; {len(selected) - len(pending)} already exist; {len(pending)} to generate.")
+    if not pending:
+        return 0
+    if args.dry_run:
+        for entry, out_path in pending:
+            print(f"  WOULD GENERATE: {entry['id']} -> {out_path.relative_to(REPO_ROOT)}")
+        return 0
+
+    import torch
+
+    if not torch.cuda.is_available():
+        print("[Stage 0] ERROR: PyTorch cannot see a GPU (torch.cuda.is_available() is False).", file=sys.stderr)
+        print("           Check your ROCm installation (`rocminfo`) and PyTorch ROCm venv.", file=sys.stderr)
+        return 1
+
+    print(f"[Stage 0] GPU detected: {torch.cuda.get_device_name(0)}")
+    apply_gfx12_gemm_fix()
+
+    pipe, kind = load_pipeline(args.model, args.model_id)
+    steps = args.steps if args.steps > 0 else (4 if kind == "flux" else 30)
+
+    t_start = time.time()
+    for idx, (entry, out_path) in enumerate(pending, start=1):
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        asset_seed = args.seed + (abs(hash(entry["id"])) % 100000)
+        gen = torch.Generator(device="cpu").manual_seed(asset_seed)
+        t0 = time.time()
+        print(f"[Stage 0] ({idx}/{len(pending)}) Generating concept: {entry['id']} ({entry['category']}, {entry['tier']})...")
+        try:
+            if kind == "flux":
+                img = pipe(
+                    prompt=entry["prompt"],
+                    width=args.size,
+                    height=args.size,
+                    num_inference_steps=steps,
+                    guidance_scale=0.0,
+                    max_sequence_length=256,
+                    generator=gen,
+                ).images[0]
+            else:
+                img = pipe(
+                    prompt=entry["prompt"],
+                    negative_prompt=SDXL_NEGATIVE,
+                    width=args.size,
+                    height=args.size,
+                    num_inference_steps=steps,
+                    guidance_scale=6.5,
+                    generator=gen,
+                ).images[0]
+            img.convert("RGB").save(out_path, format="JPEG", quality=93, subsampling=0)
+            dt = time.time() - t0
+            print(f"          -> Saved {out_path.relative_to(REPO_ROOT)} ({out_path.stat().st_size // 1024} KB) in {dt:.1f}s")
+        except Exception as exc:
+            print(f"[Stage 0] ERROR generating {entry['id']}: {exc}", file=sys.stderr)
+        finally:
+            gc.collect()
+            torch.cuda.empty_cache()
+
+    del pipe
+    gc.collect()
+    torch.cuda.empty_cache()
+    print(f"[Stage 0] Done in {(time.time() - t_start) / 60.0:.1f} min.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

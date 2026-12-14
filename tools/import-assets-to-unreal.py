@@ -1594,7 +1594,37 @@ def build_creature_textured_master_material():
     mel.connect_material_expressions(alpha_node, "", final_lerp, "Alpha")
 
     mel.connect_material_property(final_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    mel.connect_material_property(rough_p, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    # Optional full PBR Normal + glTF ORM (G=Roughness, B=Metallic) maps for hyper-real GLBs
+    rough_out = rough_p
+    try:
+        flat_nrm = _ensure_solid_helper_texture("T_ABFP_FlatNormal", mat_folder, (128, 128, 255), is_normal=True)
+        def_orm = _ensure_solid_helper_texture("T_ABFP_DefaultORM", mat_folder, (255, 199, 0), is_normal=False)
+        if flat_nrm:
+            nrm_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -220, 320)
+            nrm_tex.set_editor_property("parameter_name", "NormalTexture")
+            nrm_tex.texture = flat_nrm
+            nrm_tex.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+            mel.connect_material_property(nrm_tex, "", unreal.MaterialProperty.MP_NORMAL)
+        if def_orm:
+            use_orm = make_scalar("UseORMTexture", 0.0, -320, 520)
+            orm_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -520, 420)
+            orm_tex.set_editor_property("parameter_name", "ORMTexture")
+            orm_tex.texture = def_orm
+            orm_tex.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+            rough_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -60, 440)
+            mel.connect_material_expressions(rough_p, "", rough_lerp, "A")
+            mel.connect_material_expressions(orm_tex, "G", rough_lerp, "B")
+            mel.connect_material_expressions(use_orm, "", rough_lerp, "Alpha")
+            rough_out = rough_lerp
+            met_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -60, 540)
+            mel.connect_material_expressions(orm_tex, "B", met_mul, "A")
+            mel.connect_material_expressions(use_orm, "", met_mul, "B")
+            mel.connect_material_property(met_mul, "", unreal.MaterialProperty.MP_METALLIC)
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] CreatureTexturedMaster PBR Normal/ORM wiring skipped: {exc}")
+
+    mel.connect_material_property(rough_out, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     try:
         fresnel = mel.create_material_expression(mat, unreal.MaterialExpressionFresnel, -360, 560)
@@ -1649,17 +1679,75 @@ def extract_base_color_texture_from_mat(orig_mat):
     return None
 
 
-def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_master):
+def glb_has_skeleton(glb_path: Path) -> bool:
+    """Fast zero-dependency inspection of a binary .glb JSON chunk to detect if it
+    contains a glTF skeleton (`skins` array) for automatic StaticMesh vs SkeletalMesh import."""
+    try:
+        with glb_path.open("rb") as f:
+            hdr = f.read(20)
+            if len(hdr) < 20 or hdr[:4] != b"glTF":
+                return False
+            chunk_len, chunk_type = struct.unpack("<II", hdr[12:20])
+            if chunk_type != 0x4E4F534A:  # 'JSON'
+                return False
+            doc = json.loads(f.read(chunk_len).decode("utf-8", errors="ignore"))
+            skins = doc.get("skins")
+            return bool(isinstance(skins, list) and len(skins) > 0)
+    except Exception:
+        return False
+
+
+def extract_pbr_textures_from_mat(orig_mat):
+    """Extract (BaseColor, Normal, MetallicRoughness/ORM) Texture2D maps from an
+    Interchange-imported glTF Material or MaterialInstance."""
+    base_tex = extract_base_color_texture_from_mat(orig_mat)
+    normal_tex = None
+    orm_tex = None
+    if not orig_mat:
+        return base_tex, normal_tex, orm_tex
+    if isinstance(orig_mat, unreal.MaterialInstance):
+        for pname in ("NormalTexture", "Normal", "NormalMap"):
+            try:
+                t = orig_mat.get_texture_parameter_value(pname)
+                if isinstance(t, unreal.Texture2D):
+                    normal_tex = t
+                    break
+            except Exception:
+                continue
+        for pname in ("MetallicRoughnessTexture", "RoughnessTexture", "ORMTexture", "ARMTexture", "SpecularTexture"):
+            try:
+                t = orig_mat.get_texture_parameter_value(pname)
+                if isinstance(t, unreal.Texture2D):
+                    orm_tex = t
+                    break
+            except Exception:
+                continue
+    try:
+        used = unreal.MaterialEditingLibrary.get_used_textures(orig_mat) or []
+        for t in used:
+            if not isinstance(t, unreal.Texture2D) or t == base_tex:
+                continue
+            nl = t.get_name().lower()
+            if normal_tex is None and any(k in nl for k in ("normal", "_nor", "_nrm")):
+                normal_tex = t
+            elif orm_tex is None and any(k in nl for k in ("metallicroughness", "rough", "_orm", "_arm", "metal")):
+                orm_tex = t
+    except Exception:
+        pass
+    return base_tex, normal_tex, orm_tex
+
+
+def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_master, is_hyperreal: bool = False):
     """Assign lightweight MaterialInstanceConstants derived from M_ABFP_CreatureTexturedMaster
-    onto every textured slot of mesh_obj so runtime Angband d_attr selective tinting and
-    boss/elemental rim effects work uniformly across all textured GLB creatures."""
+    onto every textured slot of mesh_obj so runtime Angband d_attr selective tinting, full PBR
+    Normal/ORM maps, and boss/elemental rim effects work uniformly across all textured GLB creatures."""
     if not mesh_obj or not isinstance(textured_master, unreal.Material):
         return 0
     mat_folder = "/Game/Assets/Materials/Creatures"
     if not unreal.EditorAssetLibrary.does_directory_exist(mat_folder):
         unreal.EditorAssetLibrary.make_directory(mat_folder)
 
-    rect = entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
+    rect = [0.0, 0.0, 1.0, 1.0] if is_hyperreal else entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
     roughness = float(entry.get("fallback_roughness", 0.78))
     mel = unreal.MaterialEditingLibrary
     wrapped = 0
@@ -1669,10 +1757,11 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
         slots = list(mesh_obj.get_editor_property(prop_name) or [])
         changed = False
         for idx, sm in enumerate(slots):
-            tex = extract_base_color_texture_from_mat(sm.material_interface)
+            tex, nrm_tex, orm_tex = extract_pbr_textures_from_mat(sm.material_interface)
             if not tex:
                 continue
-            inst_name = f"MI_ABFP_CreatureTex_{entry['id']}_{idx}"
+            suffix = "_HR" if is_hyperreal else ""
+            inst_name = f"MI_ABFP_CreatureTex_{entry['id']}{suffix}_{idx}"
             inst_path = f"{mat_folder}/{inst_name}"
             if unreal.EditorAssetLibrary.does_asset_exist(inst_path):
                 mic = unreal.EditorAssetLibrary.load_asset(inst_path)
@@ -1685,7 +1774,26 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
             mel.set_material_instance_parent(mic, textured_master)
             mel.set_material_instance_texture_parameter_value(mic, "BaseTexture", tex)
             mel.set_material_instance_scalar_parameter_value(mic, "Roughness", roughness)
-            if idx == 0 or entry["id"] == "cc0_mimic":
+            if nrm_tex is not None:
+                try:
+                    nrm_tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+                    nrm_tex.set_editor_property("srgb", False)
+                    unreal.EditorAssetLibrary.save_loaded_asset(nrm_tex)
+                    mel.set_material_instance_texture_parameter_value(mic, "NormalTexture", nrm_tex)
+                except Exception:
+                    pass
+            if orm_tex is not None:
+                try:
+                    orm_tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+                    orm_tex.set_editor_property("srgb", False)
+                    unreal.EditorAssetLibrary.save_loaded_asset(orm_tex)
+                    mel.set_material_instance_texture_parameter_value(mic, "ORMTexture", orm_tex)
+                    mel.set_material_instance_scalar_parameter_value(mic, "UseORMTexture", 1.0)
+                except Exception:
+                    mel.set_material_instance_scalar_parameter_value(mic, "UseORMTexture", 0.0)
+            else:
+                mel.set_material_instance_scalar_parameter_value(mic, "UseORMTexture", 0.0)
+            if is_hyperreal or idx == 0 or entry["id"] == "cc0_mimic":
                 mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", float(rect[0]))
                 mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", float(rect[1]))
                 mel.set_material_instance_scalar_parameter_value(mic, "TintUMax", float(rect[2]))
@@ -2278,7 +2386,8 @@ def build_creature_color_material(entry_id: str, color_rgb, use_vertex_color: bo
 
 
 def decimate_creature_mesh(mesh, entry_id: str, lod0_tris: int = 24000,
-                           lod1_tris: int = 6500, lod2_tris: int = 1800) -> None:
+                           lod1_tris: int = 6500, lod2_tris: int = 1800,
+                           is_hyperreal: bool = False) -> None:
     """Build a 3-tier automatic LOD chain for creature meshes so close-up beasts render
     with crisp ~24K-triangle sculpted fidelity while mid/far monsters drop seamlessly to
     ~6.5K / ~1.8K triangles — high visual detail with zero GPU stalls."""
@@ -2344,6 +2453,20 @@ def decimate_creature_mesh(mesh, entry_id: str, lod0_tris: int = 24000,
                 "quaternius_creep": (1.0,  0.42,  0.16),
             }
             pcts = heavy_rigged.get(entry_id)
+            if pcts is None and is_hyperreal:
+                # Dynamic 3-tier LOD percentages for hyper-real UniRig skeletal meshes
+                sk_tris = 0
+                try:
+                    sk_tris = int(sk_subsys.get_lod_info(mesh, 0).num_triangles)
+                except Exception:
+                    sk_tris = 36000
+                if sk_tris > lod0_tris + 1500:
+                    p0 = max(0.15, min(1.0, float(lod0_tris) / float(sk_tris)))
+                    p1 = max(0.05, min(p0 * 0.45, float(lod1_tris) / float(sk_tris)))
+                    p2 = max(0.02, min(p1 * 0.45, float(lod2_tris) / float(sk_tris)))
+                    pcts = (p0, p1, p2)
+                else:
+                    pcts = (1.0, 0.42, 0.16)
             if pcts is None:
                 return
             # Regenerate a 3-LOD skeletal chain (LOD0 high detail + LOD1/LOD2 for distance)
@@ -2847,30 +2970,44 @@ def main():
     creature_tex_master = build_creature_textured_master_material()
     item_pbr_master = build_item_pbr_master_material()
 
+    hyperreal_root = repo_root / "assets" / "hyperreal" / "meshes"
     item_meshes_by_id = {}
     failed_items = []
+    hyperreal_items_used = 0
     for entry in manifest.get("item_meshes", []):
-        src = raw_root / entry["dest"]
+        hr_item = hyperreal_root / "items" / f"{entry['id']}.glb"
+        use_hr_item = hr_item.is_file() and hr_item.stat().st_size > 8192
+        src = hr_item if use_hr_item else (raw_root / entry["dest"])
         if not src.exists():
             unreal.log_warning(f"[ABFP] Missing item mesh file: {src}")
             failed_items.append(f"{entry['id']}(missing-file)")
             continue
         try:
-            unreal.log(f"[ABFP] Importing item mesh {entry['id']}...")
-            dest_sub = f"{entry['unreal_dest']}/{entry['id']}"
+            if use_hr_item:
+                unreal.log(f"[ABFP] Importing HYPER-REAL PBR item mesh {entry['id']} from {src.name}...")
+                dest_sub = f"{entry['unreal_dest']}/Hyperreal/{entry['id']}"
+            else:
+                unreal.log(f"[ABFP] Importing item mesh {entry['id']}...")
+                dest_sub = f"{entry['unreal_dest']}/{entry['id']}"
             paths = import_asset(src, dest_sub, is_skeletal=False)
             mesh = find_asset_in_paths_or_folder(paths, dest_sub, unreal.StaticMesh)
             if not mesh:
                 unreal.log_warning(f"[ABFP] No StaticMesh imported for item {entry['id']}")
                 failed_items.append(f"{entry['id']}(no-mesh)")
                 continue
-            if item_pbr_master:
+            if use_hr_item:
+                hyperreal_items_used += 1
+                # Preserve full Hunyuan3D PBR textures and build automatic 3-tier LODs
+                decimate_creature_mesh(mesh, entry["id"], lod0_tris=12000, lod1_tris=4000, lod2_tris=1200, is_hyperreal=True)
+            elif item_pbr_master:
                 wrap_item_mesh_with_pbr_materials(mesh, entry, dest_sub, item_pbr_master)
             item_meshes_by_id[entry["id"]] = mesh
             emit_item_visual_entries(item_entries, mesh, entry)
         except Exception as exc:
             unreal.log_warning(f"[ABFP] Failed importing item {entry['id']}: {exc}")
             failed_items.append(f"{entry['id']}(exc)")
+    if hyperreal_items_used:
+        unreal.log(f"[ABFP] Active hyper-real PBR items imported: {hyperreal_items_used}")
 
     # Append Poly Haven item rules after specific item_meshes so scoped overrides stay prioritized
     for hero_mesh, ci in polyhaven_item_configs:
@@ -3048,48 +3185,60 @@ def main():
     imported_species = 0
     failed_species = []
     missing_creature_audio = []
+    hyperreal_creatures_used = 0
     for entry in manifest.get("creatures", []):
-        src = raw_root / entry["dest"]
+        hr_creature = hyperreal_root / "creatures" / f"{entry['id']}.glb"
+        is_hyperreal = hr_creature.is_file() and hr_creature.stat().st_size > 8192
+        src = hr_creature if is_hyperreal else (raw_root / entry["dest"])
         if not src.exists():
             failed_species.append(f"{entry['id']}(missing-file)")
             continue
         try:
             import_src = src
-            is_skeletal = bool(entry.get("rigged", False))
-            if entry.get("merge_kaykit_body"):
-                if is_skeletal and merge_kaykit_rigged_fn is not None:
-                    rigged_path = src.with_name(f"{src.stem}_rigged.glb")
-                    if merge_kaykit_rigged_fn(src, rigged_path):
-                        import_src = rigged_path
-                        is_skeletal = True
-                        unreal.log(f"[ABFP] Merged rigged KayKit skeleton + 5 clips -> {rigged_path.name}")
+            if is_hyperreal:
+                is_skeletal = glb_has_skeleton(hr_creature)
+                import_dest = f"{entry['unreal_dest']}/Hyperreal"
+                hyperreal_creatures_used += 1
+                unreal.log(
+                    f"[ABFP] Importing HYPER-REAL creature {entry['id']} "
+                    f"(skeletal={is_skeletal}) from {import_src.name} -> {import_dest}..."
+                )
+            else:
+                is_skeletal = bool(entry.get("rigged", False))
+                if entry.get("merge_kaykit_body"):
+                    if is_skeletal and merge_kaykit_rigged_fn is not None:
+                        rigged_path = src.with_name(f"{src.stem}_rigged.glb")
+                        if merge_kaykit_rigged_fn(src, rigged_path):
+                            import_src = rigged_path
+                            is_skeletal = True
+                            unreal.log(f"[ABFP] Merged rigged KayKit skeleton + 5 clips -> {rigged_path.name}")
+                        elif merge_kaykit_fn is not None:
+                            merged_path = src.with_name(f"{src.stem}_unified.glb")
+                            if merge_kaykit_fn(src, merged_path):
+                                import_src = merged_path
+                                is_skeletal = False
                     elif merge_kaykit_fn is not None:
                         merged_path = src.with_name(f"{src.stem}_unified.glb")
                         if merge_kaykit_fn(src, merged_path):
                             import_src = merged_path
                             is_skeletal = False
-                elif merge_kaykit_fn is not None:
+                            unreal.log(f"[ABFP] Merged KayKit body parts -> {merged_path.name}")
+                elif (
+                    not is_skeletal
+                    and needs_multimesh_merge_fn is not None
+                    and merge_multimesh_fn is not None
+                    and needs_multimesh_merge_fn(src)
+                ):
                     merged_path = src.with_name(f"{src.stem}_unified.glb")
-                    if merge_kaykit_fn(src, merged_path):
+                    if merge_multimesh_fn(src, merged_path):
                         import_src = merged_path
-                        is_skeletal = False
-                        unreal.log(f"[ABFP] Merged KayKit body parts -> {merged_path.name}")
-            elif (
-                not is_skeletal
-                and needs_multimesh_merge_fn is not None
-                and merge_multimesh_fn is not None
-                and needs_multimesh_merge_fn(src)
-            ):
-                merged_path = src.with_name(f"{src.stem}_unified.glb")
-                if merge_multimesh_fn(src, merged_path):
-                    import_src = merged_path
-                    unreal.log(f"[ABFP] Merged multi-mesh static creature -> {merged_path.name}")
-            import_dest = entry["unreal_dest"]
-            if is_skeletal and entry["id"].startswith(("abfp_", "kaykit_")):
-                # Dedicated Rigged subfolder prevents UE 5.8 Interchange StaticMesh -> SkeletalMesh
-                # same-name class collision when upgrading an existing project cleanly.
-                import_dest = f"{entry['unreal_dest']}/Rigged"
-            unreal.log(f"[ABFP] Importing creature {entry['id']} from {import_src.name} -> {import_dest}...")
+                        unreal.log(f"[ABFP] Merged multi-mesh static creature -> {merged_path.name}")
+                import_dest = entry["unreal_dest"]
+                if is_skeletal and entry["id"].startswith(("abfp_", "kaykit_")):
+                    # Dedicated Rigged subfolder prevents UE 5.8 Interchange StaticMesh -> SkeletalMesh
+                    # same-name class collision when upgrading an existing project cleanly.
+                    import_dest = f"{entry['unreal_dest']}/Rigged"
+                unreal.log(f"[ABFP] Importing creature {entry['id']} from {import_src.name} -> {import_dest}...")
             paths = import_asset(import_src, import_dest, is_skeletal=is_skeletal)
 
             if is_skeletal:
@@ -3104,7 +3253,14 @@ def main():
                 continue
 
             imported_species += 1
-            decimate_creature_mesh(skel_mesh or static_mesh, entry["id"], lod0_tris=24000, lod1_tris=6500, lod2_tris=1800)
+            decimate_creature_mesh(
+                skel_mesh or static_mesh,
+                entry["id"],
+                lod0_tris=24000,
+                lod1_tris=6500,
+                lod2_tris=1800,
+                is_hyperreal=is_hyperreal,
+            )
             idle_anim = walk_anim = attack_anim = hit_anim = death_anim = None
             if skel_mesh:
                 idle_anim = find_creature_anim_sequence(
@@ -3151,7 +3307,9 @@ def main():
             unreal_fit_rot = unreal.Rotator(pitch=float(fit_rot[0]), yaw=float(fit_rot[1]), roll=float(fit_rot[2]))
 
             creature_mat = None
-            if entry.get("character_texture") and not entry.get("merge_kaykit_body"):
+            if is_hyperreal and creature_tex_master:
+                wrap_creature_mesh_with_variant_materials(skel_mesh or static_mesh, entry, creature_tex_master, is_hyperreal=True)
+            elif entry.get("character_texture") and not entry.get("merge_kaykit_body"):
                 creature_mat = build_creature_textured_material(
                     entry["id"],
                     raw_root / entry["character_texture"],
