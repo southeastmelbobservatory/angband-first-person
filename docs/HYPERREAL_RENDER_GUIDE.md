@@ -52,10 +52,12 @@ All four stages are orchestrated by `tools/hyperreal/run_pipeline.py` and are **
 If ROCm is not yet installed on your Ubuntu 24.04 LTS system, install the latest AMD ROCm 6.4+ / 7.x driver & toolkit from AMD's official Ubuntu 24.04 repo:
 
 ```bash
-# 1. Download & install the latest AMD amdgpu-install package for Ubuntu 24.04 (Noble)
-wget https://repo.radeon.com/amdgpu-install/latest/ubuntu/noble/amdgpu-install_31.70.317000-1_all.deb
+# 1. Download & install the latest AMD amdgpu-install package for your Ubuntu release (noble / resolute)
+UBUNTU_CODENAME=$(lsb_release -cs)
+DEB_NAME=$(curl -fsSL "https://repo.radeon.com/amdgpu-install/latest/ubuntu/${UBUNTU_CODENAME}/" | grep -oE 'amdgpu-install_[^"]+_all\.deb' | head -n 1)
+wget "https://repo.radeon.com/amdgpu-install/latest/ubuntu/${UBUNTU_CODENAME}/${DEB_NAME}"
 sudo apt update
-sudo apt install -y ./amdgpu-install_31.70.317000-1_all.deb
+sudo apt install -y "./${DEB_NAME}"
 
 # 2. Install ROCm compute stack + kernel driver
 sudo amdgpu-install -y --usecase=graphics,rocm

@@ -20,21 +20,36 @@ echo "  Target root : $ENV_ROOT"
 echo "  ROCm arch   : $ROCM_ARCH"
 echo "=================================================================="
 
-# 1. System packages
+# 1. System packages (works on Ubuntu 24.04 Noble AND Ubuntu 26.04 Resolute)
 echo "[1/6] Installing Ubuntu build tools, Blender, and graphics libraries..."
 sudo apt-get update
 sudo apt-get install -y \
   build-essential cmake ninja-build git git-lfs wget curl ffmpeg \
-  python3.12 python3.12-venv python3.12-dev \
+  python3-venv python3-dev \
   libgl1 libglib2.0-0 libxi6 libxrender1 libxkbcommon0 libsm6 libxext6 \
   blender
+
+# Provision Python 3.12 cleanly via uv when distro defaults to Python 3.13/3.14 (e.g. Ubuntu 26.04)
+create_py312_venv() {
+  local target_dir="$1"
+  if command -v python3.12 >/dev/null 2>&1; then
+    python3.12 -m venv "$target_dir"
+    return 0
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "      Installing standalone uv to provision Python 3.12 (with headers)..."
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+  fi
+  uv venv --python 3.12 --seed "$target_dir"
+}
 
 # 2. Verify ROCm sees the RX 9060 XT
 echo "[2/6] Checking AMD ROCm GPU visibility..."
 if command -v rocminfo >/dev/null 2>&1; then
   rocminfo | grep -E "Name:|Marketing Name:" | head -n 12 || true
 else
-  echo "WARNING: 'rocminfo' not found yet. Install AMD ROCm 6.4+ / 7.x for Ubuntu 24.04 first (see docs/HYPERREAL_RENDER_GUIDE.md)."
+  echo "WARNING: 'rocminfo' not found yet. Install AMD ROCm 7.x for your Ubuntu release first (see docs/HYPERREAL_RENDER_GUIDE.md)."
 fi
 
 mkdir -p "$ENV_ROOT"
@@ -42,7 +57,7 @@ cd "$ENV_ROOT"
 
 # 3. Main venv for FLUX.1-schnell + Hunyuan3D-2.1
 echo "[3/6] Creating Python 3.12 virtual environment ($ENV_ROOT/venv)..."
-python3.12 -m venv "$ENV_ROOT/venv"
+create_py312_venv "$ENV_ROOT/venv"
 # shellcheck disable=SC1091
 source "$ENV_ROOT/venv/bin/activate"
 python -m pip install --upgrade pip setuptools wheel
@@ -94,7 +109,7 @@ if [ "$INSTALL_UNIRIG" = "1" ]; then
   if [ ! -d "$ENV_ROOT/UniRig" ]; then
     git clone --depth=1 https://github.com/VAST-AI-Research/UniRig.git "$ENV_ROOT/UniRig"
   fi
-  python3.12 -m venv "$ENV_ROOT/unirig-venv"
+  create_py312_venv "$ENV_ROOT/unirig-venv"
   # shellcheck disable=SC1091
   source "$ENV_ROOT/unirig-venv/bin/activate"
   python -m pip install --upgrade pip setuptools wheel
