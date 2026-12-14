@@ -179,20 +179,21 @@ def main() -> int:
                     generator=gen,
                 ).images[0]
             else:
-                # Keep SDXL prompts concise (<77 CLIP tokens) with studio/no-pedestal cues upfront
-                pose_hint = "wings spread wide mid-flight" if entry.get("is_flying") else "clean neutral open pose"
+                # Put critical Image-to-3D studio cues FIRST so CLIP (77-token max) NEVER
+                # truncates background/no-pedestal instructions, and trim subject only if needed.
+                pose_hint = "wings spread wide" if entry.get("is_flying") else "neutral open A-pose"
                 if entry["category"] == "item":
-                    sdxl_prompt = (
-                        f"isolated 3D medieval dark-fantasy RPG item render of {entry['subject']}, "
-                        "UE5 photorealistic PBR, solid uniform light-gray studio background, "
-                        "no pedestal, no shadow, no text, centered"
-                    )
+                    prefix = "3D UE5 PBR RPG item render, solid light-gray studio background, no pedestal, no shadow, centered: "
                 else:
-                    sdxl_prompt = (
-                        f"isolated full-body 3D dark-fantasy UE5 PBR render of {entry['subject']}, "
-                        f"{pose_hint}, solid uniform light-gray studio background, "
-                        "no pedestal, no shadow, no text, centered"
-                    )
+                    prefix = f"full-body 3D UE5 PBR render, solid light-gray studio background, no pedestal, no shadow, {pose_hint}: "
+                subject = entry["subject"]
+                sdxl_prompt = prefix + subject
+                tok = getattr(pipe, "tokenizer", None)
+                if tok is not None:
+                    words = subject.split()
+                    while len(words) > 6 and len(tok.encode(prefix + " ".join(words))) > 75:
+                        words.pop()
+                    sdxl_prompt = prefix + " ".join(words)
                 img = pipe(
                     prompt=sdxl_prompt,
                     negative_prompt=SDXL_NEGATIVE,
