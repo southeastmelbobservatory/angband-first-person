@@ -32,6 +32,11 @@ sudo apt-get install -y \
 # Provision Python 3.12 cleanly via uv when distro defaults to Python 3.13/3.14 (e.g. Ubuntu 26.04)
 create_py312_venv() {
   local target_dir="$1"
+  if [ -f "$target_dir/bin/activate" ]; then
+    echo "      Reusing existing virtual environment at $target_dir"
+    return 0
+  fi
+  export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
   if command -v python3.12 >/dev/null 2>&1; then
     python3.12 -m venv "$target_dir"
     return 0
