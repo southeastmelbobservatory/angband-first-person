@@ -29,24 +29,32 @@ sudo apt-get install -y \
   libgl1 libglib2.0-0 libxi6 libxrender1 libxkbcommon0 libsm6 libxext6 \
   blender
 
-# Provision Python 3.12 cleanly via uv when distro defaults to Python 3.13/3.14 (e.g. Ubuntu 26.04)
-create_py312_venv() {
+# Provision an exact Python version (3.12 for Hunyuan3D/FLUX, 3.11 for UniRig+bpy) via uv
+create_py_venv() {
   local target_dir="$1"
-  if [ -f "$target_dir/bin/activate" ]; then
-    echo "      Reusing existing virtual environment at $target_dir"
-    return 0
+  local py_ver="$2"
+  if [ -x "$target_dir/bin/python" ]; then
+    local cur_ver
+    cur_ver=$("$target_dir/bin/python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || echo "")
+    if [ "$cur_ver" = "$py_ver" ]; then
+      echo "      Reusing existing Python $py_ver virtual environment at $target_dir"
+      return 0
+    else
+      echo "      Replacing Python $cur_ver venv at $target_dir with Python $py_ver..."
+      rm -rf "$target_dir"
+    fi
   fi
   export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-  if command -v python3.12 >/dev/null 2>&1; then
-    python3.12 -m venv "$target_dir"
+  if command -v "python${py_ver}" >/dev/null 2>&1; then
+    "python${py_ver}" -m venv "$target_dir"
     return 0
   fi
   if ! command -v uv >/dev/null 2>&1; then
-    echo "      Installing standalone uv to provision Python 3.12 (with headers)..."
+    echo "      Installing standalone uv to provision Python $py_ver (with headers)..."
     curl -LsSf https://astral.sh/uv/install.sh | sh
     export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
   fi
-  uv venv --python 3.12 --seed "$target_dir"
+  uv venv --python "$py_ver" --seed "$target_dir"
 }
 
 # 2. Verify ROCm sees the RX 9060 XT
@@ -62,7 +70,7 @@ cd "$ENV_ROOT"
 
 # 3. Main venv for FLUX.1-schnell + Hunyuan3D-2.1
 echo "[3/6] Creating Python 3.12 virtual environment ($ENV_ROOT/venv)..."
-create_py312_venv "$ENV_ROOT/venv"
+create_py_venv "$ENV_ROOT/venv" "3.12"
 # shellcheck disable=SC1091
 source "$ENV_ROOT/venv/bin/activate"
 python -m pip install --upgrade pip setuptools wheel
@@ -72,7 +80,9 @@ pip install torch torchvision torchaudio --index-url "$PYTORCH_INDEX"
 pip install \
   diffusers transformers accelerate sentencepiece protobuf safetensors huggingface_hub \
   pillow numpy scipy trimesh pymeshlab pygltflib einops omegaconf timm opencv-python \
-  rembg onnxruntime
+  rembg onnxruntime xatlas open3d imageio scikit-image pyyaml configargparse \
+  pytorch-lightning pybind11 ninja tqdm psutil pandas
+pip install --no-deps realesrgan basicsr || true
 
 python -c "import torch; print('PyTorch:', torch.__version__, '| GPU available:', torch.cuda.is_available(), '| Device:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'NONE')"
 
@@ -82,8 +92,8 @@ if [ ! -d "$ENV_ROOT/Hunyuan3D-2.1" ]; then
   git clone --depth=1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1.git "$ENV_ROOT/Hunyuan3D-2.1"
 fi
 cd "$ENV_ROOT/Hunyuan3D-2.1"
-# Filter out nvidia/torch pins so we keep our ROCm PyTorch intact
-grep -viE '^(torch|torchvision|torchaudio|xformers|flash-attn|bpy)([=<>!~ ]|$)' requirements.txt > /tmp/hy3d_req_rocm.txt || true
+# Filter out nvidia/torch/incompatible pins (e.g. numpy==1.24.4, tb_nightly, bpy) so ROCm PyTorch & Py3.12 stay clean
+grep -viE '^(#|--extra-index-url|torch|torchvision|torchaudio|xformers|flash[-_]attn|bpy|numpy|tb_nightly|pymeshlab|open3d|realesrgan|basicsr|diffusers|transformers|accelerate|huggingface[-_]hub|safetensors)([=<>!~ ]|$)' requirements.txt > /tmp/hy3d_req_rocm.txt || true
 pip install -r /tmp/hy3d_req_rocm.txt || true
 
 mkdir -p hy3dpaint/ckpt
@@ -107,21 +117,21 @@ if [ -d hy3dpaint/DifferentiableRenderer ]; then
     echo "WARNING: compile_mesh_painter.sh skipped/failed — check compiler output if PBR seam inpainting errors."
 fi
 
-# 5. Optional UniRig in a separate clean venv
+# 5. Optional UniRig in a separate clean Python 3.11 venv (required by bpy==4.2 wheels)
 if [ "$INSTALL_UNIRIG" = "1" ]; then
-  echo "[6/6] Cloning & installing VAST-AI-Research/UniRig (Stage 2 auto-rigging)..."
+  echo "[6/6] Cloning & installing VAST-AI-Research/UniRig (Stage 2 auto-rigging, Python 3.11)..."
   deactivate || true
   if [ ! -d "$ENV_ROOT/UniRig" ]; then
     git clone --depth=1 https://github.com/VAST-AI-Research/UniRig.git "$ENV_ROOT/UniRig"
   fi
-  create_py312_venv "$ENV_ROOT/unirig-venv"
+  create_py_venv "$ENV_ROOT/unirig-venv" "3.11"
   # shellcheck disable=SC1091
   source "$ENV_ROOT/unirig-venv/bin/activate"
   python -m pip install --upgrade pip setuptools wheel
   pip install torch torchvision torchaudio --index-url "$PYTORCH_INDEX"
   cd "$ENV_ROOT/UniRig"
   if [ -f requirements.txt ]; then
-    grep -viE '^(torch|torchvision|torchaudio|flash-attn)([=<>!~ ]|$)' requirements.txt > /tmp/unirig_req_rocm.txt || true
+    grep -viE '^(torch|torchvision|torchaudio|flash[-_]attn)([=<>!~ ]|$)' requirements.txt > /tmp/unirig_req_rocm.txt || true
     pip install -r /tmp/unirig_req_rocm.txt || true
   fi
   deactivate || true
