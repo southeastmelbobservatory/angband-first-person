@@ -26,7 +26,7 @@ sudo apt-get update
 sudo apt-get install -y \
   build-essential cmake ninja-build git git-lfs wget curl ffmpeg \
   python3-venv python3-dev \
-  libgl1 libglib2.0-0 libxi6 libxrender1 libxkbcommon0 libsm6 libxext6 \
+  libgl1 libopengl0 libglib2.0-0 libxi6 libxrender1 libxkbcommon0 libsm6 libxext6 \
   blender
 
 # Provision an exact Python version (3.12 for Hunyuan3D/FLUX, 3.11 for UniRig+bpy) via uv
@@ -77,8 +77,11 @@ python -m pip install --upgrade pip setuptools wheel
 
 echo "[4/6] Installing PyTorch ROCm + Diffusers (Stage 0) + 3D tools..."
 pip install torch torchvision torchaudio --index-url "$PYTORCH_INDEX"
+# Pin transformers 4.x + diffusers 0.32 + huggingface-hub 0.30 so Hunyuan3D-2.1 DINOv2
+# checkpoint keys match (transformers 5.x renamed DINOv2 attention layers).
 pip install \
-  diffusers transformers accelerate sentencepiece protobuf safetensors huggingface_hub \
+  "transformers==4.49.0" "diffusers==0.32.2" "huggingface-hub==0.30.2" \
+  accelerate sentencepiece protobuf safetensors \
   pillow numpy scipy trimesh pymeshlab pygltflib einops omegaconf timm opencv-python \
   rembg onnxruntime xatlas open3d imageio scikit-image pyyaml configargparse \
   pytorch-lightning pybind11 ninja tqdm psutil pandas

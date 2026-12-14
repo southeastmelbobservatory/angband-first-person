@@ -82,7 +82,7 @@ def main() -> int:
     ap.add_argument("--category", choices=("all", "creature", "item"), default="all")
     ap.add_argument("--tier", choices=("dl0_10", "dl11_25", "dl26_50", "dl51_100", "all"), default="all")
     ap.add_argument("--ids", nargs="*", help="Explicit asset IDs to process")
-    ap.add_argument("--concept-model", choices=("flux-schnell", "sdxl"), default="flux-schnell")
+    ap.add_argument("--concept-model", choices=("sdxl", "flux-lite", "flux-schnell"), default="sdxl")
     ap.add_argument("--hunyuan-dir", type=Path, default=Path(os.environ.get("ABFP_HUNYUAN_DIR", Path.home() / "abfp-hyperreal-env" / "Hunyuan3D-2.1")))
     ap.add_argument("--unirig-dir", type=Path, default=Path(os.environ.get("ABFP_UNIRIG_DIR", Path.home() / "abfp-hyperreal-env" / "UniRig")))
     ap.add_argument("--unirig-venv", type=Path, default=Path(os.environ.get("ABFP_UNIRIG_VENV", Path.home() / "abfp-hyperreal-env" / "unirig-venv")))

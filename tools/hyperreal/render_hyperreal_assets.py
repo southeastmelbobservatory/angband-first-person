@@ -320,6 +320,20 @@ def main() -> int:
         return 1
 
     print(f"[Stage 1] GPU: {torch.cuda.get_device_name(0)}")
+    try:
+        import transformers
+
+        major = int(str(transformers.__version__).split(".", 1)[0])
+        if major >= 5:
+            print(
+                f"[Stage 1] ERROR: transformers {transformers.__version__} is installed, which breaks "
+                "Hunyuan3D-2.1 DINOv2 checkpoint keys.\n"
+                "           Run: pip install 'transformers==4.49.0' 'diffusers==0.32.2' 'huggingface-hub==0.30.2'",
+                file=sys.stderr,
+            )
+            return 1
+    except Exception:
+        pass
     apply_gfx12_gemm_fix()
     version = detect_hunyuan_version(args.hunyuan_dir)
     print(f"[Stage 1] Detected Hunyuan3D-{version} at {args.hunyuan_dir}")

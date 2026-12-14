@@ -58,17 +58,9 @@ def load_pipeline(model_key: str, model_id: str | None):
     import torch
     from diffusers import FluxPipeline, StableDiffusionXLPipeline
 
-    if model_key == "flux-schnell":
-        repo_id = model_id or "black-forest-labs/FLUX.1-schnell"
-        print(f"[Stage 0] Loading FLUX.1-schnell ({repo_id}) in bfloat16 with CPU offload for 16GB VRAM...")
-        pipe = FluxPipeline.from_pretrained(repo_id, torch_dtype=torch.bfloat16)
-        pipe.enable_model_cpu_offload()
-        if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
-            pipe.vae.enable_tiling()
-        return pipe, "flux"
-    elif model_key == "sdxl":
+    if model_key == "sdxl":
         repo_id = model_id or "RunDiffusion/Juggernaut-XL-v9"
-        print(f"[Stage 0] Loading SDXL ({repo_id}) in float16...")
+        print(f"[Stage 0] Loading ungated SDXL ({repo_id}) in float16...")
         pipe = StableDiffusionXLPipeline.from_pretrained(
             repo_id,
             torch_dtype=torch.float16,
@@ -79,6 +71,22 @@ def load_pipeline(model_key: str, model_id: str | None):
         if hasattr(pipe, "enable_vae_tiling"):
             pipe.enable_vae_tiling()
         return pipe, "sdxl"
+    elif model_key == "flux-lite":
+        repo_id = model_id or "Freepik/flux.1-lite-8B-alpha"
+        print(f"[Stage 0] Loading ungated FLUX.1-lite ({repo_id}) in bfloat16 with CPU offload...")
+        pipe = FluxPipeline.from_pretrained(repo_id, torch_dtype=torch.bfloat16)
+        pipe.enable_model_cpu_offload()
+        if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
+            pipe.vae.enable_tiling()
+        return pipe, "flux-lite"
+    elif model_key == "flux-schnell":
+        repo_id = model_id or "black-forest-labs/FLUX.1-schnell"
+        print(f"[Stage 0] Loading FLUX.1-schnell ({repo_id}) in bfloat16 with CPU offload...")
+        pipe = FluxPipeline.from_pretrained(repo_id, torch_dtype=torch.bfloat16)
+        pipe.enable_model_cpu_offload()
+        if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
+            pipe.vae.enable_tiling()
+        return pipe, "flux"
     else:
         raise ValueError(f"Unknown --model {model_key}")
 
@@ -91,10 +99,10 @@ def main() -> int:
     ap.add_argument("--category", choices=("all", "creature", "item"), default="all")
     ap.add_argument("--tier", choices=("dl0_10", "dl11_25", "dl26_50", "dl51_100", "all"), default="all")
     ap.add_argument("--ids", nargs="*", help="Optional explicit asset IDs to generate")
-    ap.add_argument("--model", choices=("flux-schnell", "sdxl"), default="flux-schnell")
+    ap.add_argument("--model", choices=("sdxl", "flux-lite", "flux-schnell"), default="sdxl")
     ap.add_argument("--model-id", default=None, help="Optional custom HuggingFace repo ID override")
     ap.add_argument("--size", type=int, default=1024, help="Square resolution (default 1024)")
-    ap.add_argument("--steps", type=int, default=0, help="Inference steps (0 = auto: 4 for FLUX-schnell, 30 for SDXL)")
+    ap.add_argument("--steps", type=int, default=0, help="Inference steps (0 = auto: 30 SDXL, 24 flux-lite, 4 flux-schnell)")
     ap.add_argument("--seed", type=int, default=1337, help="Base deterministic seed")
     ap.add_argument("--force", action="store_true", help="Regenerate even if concept image already exists")
     ap.add_argument("--dry-run", action="store_true", help="Print pending assets and exit")
@@ -127,7 +135,8 @@ def main() -> int:
     apply_gfx12_gemm_fix()
 
     pipe, kind = load_pipeline(args.model, args.model_id)
-    steps = args.steps if args.steps > 0 else (4 if kind == "flux" else 30)
+    default_steps = {"sdxl": 30, "flux-lite": 24, "flux": 4}[kind]
+    steps = args.steps if args.steps > 0 else default_steps
 
     t_start = time.time()
     for idx, (entry, out_path) in enumerate(pending, start=1):
@@ -145,6 +154,15 @@ def main() -> int:
                     num_inference_steps=steps,
                     guidance_scale=0.0,
                     max_sequence_length=256,
+                    generator=gen,
+                ).images[0]
+            elif kind == "flux-lite":
+                img = pipe(
+                    prompt=entry["prompt"],
+                    width=args.size,
+                    height=args.size,
+                    num_inference_steps=steps,
+                    guidance_scale=3.5,
                     generator=gen,
                 ).images[0]
             else:

@@ -465,9 +465,22 @@ def build_action(arm_obj, groups: dict[str, list[str]], archetype: str, clip_nam
 
         key_pose_bones(arm_obj, f)
 
-    # Set smooth interpolation on all curves
-    if act.fcurves:
-        for fc in act.fcurves:
+    # Set smooth interpolation on all curves (compatible with both Blender 4.x and Blender 5.0+ Slotted Actions)
+    action_slot = getattr(arm_obj.animation_data, "action_slot", None)
+    fcurves = None
+    if hasattr(act, "fcurves"):
+        fcurves = act.fcurves
+    elif action_slot is not None:
+        try:
+            from bpy_extras import anim_utils
+
+            cb = anim_utils.action_get_channelbag_for_slot(act, action_slot)
+            if cb is not None:
+                fcurves = cb.fcurves
+        except Exception:
+            fcurves = None
+    if fcurves:
+        for fc in fcurves:
             for kp in fc.keyframe_points:
                 kp.interpolation = "BEZIER"
                 kp.handle_left_type = "AUTO_CLAMPED"
@@ -477,6 +490,11 @@ def build_action(arm_obj, groups: dict[str, list[str]], archetype: str, clip_nam
     track = arm_obj.animation_data.nla_tracks.new()
     track.name = clip_name
     strip = track.strips.new(clip_name, 1, act)
+    if action_slot is not None and hasattr(strip, "action_slot"):
+        try:
+            strip.action_slot = action_slot
+        except Exception:
+            pass
     strip.action_frame_start = 1
     strip.action_frame_end = n_frames
     arm_obj.animation_data.action = None
