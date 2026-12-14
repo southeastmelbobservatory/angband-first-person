@@ -11,7 +11,7 @@ set -euo pipefail
 
 ENV_ROOT="${ABFP_ENV_ROOT:-$HOME/abfp-hyperreal-env}"
 ROCM_ARCH="${PYTORCH_ROCM_ARCH:-gfx1200}"
-PYTORCH_INDEX="${ABFP_PYTORCH_ROCM_INDEX:-https://download.pytorch.org/whl/rocm6.4}"
+PYTORCH_INDEX="${ABFP_PYTORCH_ROCM_INDEX:-https://download.pytorch.org/whl/rocm7.2}"
 INSTALL_UNIRIG="${ABFP_INSTALL_UNIRIG:-1}"
 
 echo "=================================================================="
