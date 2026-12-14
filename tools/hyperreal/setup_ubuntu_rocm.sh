@@ -82,7 +82,7 @@ pip install torch torchvision torchaudio --index-url "$PYTORCH_INDEX"
 pip install \
   "transformers==4.49.0" "diffusers==0.32.2" "huggingface-hub==0.30.2" \
   accelerate sentencepiece protobuf safetensors \
-  pillow numpy scipy trimesh pymeshlab pygltflib einops omegaconf timm opencv-python \
+  pillow numpy scipy trimesh fast-simplification pymeshlab pygltflib einops omegaconf timm opencv-python \
   rembg onnxruntime xatlas open3d imageio scikit-image pyyaml configargparse \
   pytorch-lightning pybind11 ninja tqdm psutil pandas
 pip install --no-deps realesrgan basicsr || true
