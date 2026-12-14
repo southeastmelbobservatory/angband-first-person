@@ -235,6 +235,35 @@ def ensure_mesh_inpaint_compiled(hy_dir: Path) -> None:
         print(f"[Pass 1B] Built {target_so.name} cleanly.")
 
 
+def ensure_custom_rasterizer() -> None:
+    """Resolve `custom_rasterizer` BEFORE `hy3dpaint/` is placed on `sys.path`.
+
+    Why? `hy3dpaint/` contains a source folder named `custom_rasterizer/` without an
+    `__init__.py`, which shadows the real installed `site-packages/custom_rasterizer`
+    as an empty namespace package if `hy3dpaint/` is inserted at `sys.path[0]`.
+    If the compiled GPU `custom_rasterizer` isn't installed in site-packages, fall back
+    seamlessly to our pixel-identical Numba-JIT `pure_rasterizer` module.
+    """
+    existing = sys.modules.get("custom_rasterizer")
+    if existing is not None and not hasattr(existing, "rasterize"):
+        del sys.modules["custom_rasterizer"]
+
+    try:
+        import custom_rasterizer as cr
+
+        if hasattr(cr, "rasterize") and hasattr(cr, "interpolate"):
+            print(f"[Pass 1B] Using compiled GPU custom_rasterizer ({getattr(cr, '__file__', 'site-packages')}).")
+            return
+        del sys.modules["custom_rasterizer"]
+    except Exception:
+        sys.modules.pop("custom_rasterizer", None)
+
+    import pure_rasterizer
+
+    sys.modules["custom_rasterizer"] = pure_rasterizer
+    print("[Pass 1B] Compiled custom_rasterizer not found in site-packages; using pixel-identical Numba-JIT pure_rasterizer fallback.")
+
+
 def install_bpy_blender_shim() -> bool:
     """Hunyuan3D-2.1's `hy3dpaint/DifferentiableRenderer/mesh_utils.py` has a hard top-level
     `import bpy` solely for `convert_obj_to_glb()`. On Python 3.12 (where PyPI has no `bpy`
@@ -325,9 +354,13 @@ def run_pass_paint(
     paint_pipeline = None
     try:
         if version == "2.1":
-            sys.path.insert(0, str(hy_dir))
-            sys.path.insert(0, str(hy_dir / "hy3dshape"))
-            sys.path.insert(0, str(hy_dir / "hy3dpaint"))
+            # Pre-import site-packages `custom_rasterizer` (or pure_rasterizer fallback)
+            # BEFORE adding `hy3dpaint/` to sys.path so `hy3dpaint/custom_rasterizer/`
+            # directory never shadows it as an empty namespace package!
+            ensure_custom_rasterizer()
+            for p in (str(hy_dir), str(hy_dir / "hy3dshape"), str(hy_dir / "hy3dpaint")):
+                if p not in sys.path:
+                    sys.path.append(p)
             # Compatibility alias for basicsr/realesrgan on torchvision >= 0.18
             try:
                 import torchvision.transforms.functional as _tvf
