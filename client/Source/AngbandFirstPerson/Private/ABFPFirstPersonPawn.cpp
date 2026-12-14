@@ -1314,7 +1314,8 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                         bPlayedMsgSfx = true;
                     }
                     else if ((Low.Contains(TEXT("trap")) || Low.Contains(TEXT("pit")) ||
-                              Low.Contains(TEXT("dart")) || Low.Contains(TEXT("fall through"))) &&
+                              Low.Contains(TEXT("dart")) || Low.Contains(TEXT("fall through")) ||
+                              Low.Contains(TEXT("ceiling falls")) || Low.Contains(TEXT("ground shakes"))) &&
                              LoadedVisualCatalog->TrapTriggerSound)
                     {
                         UGameplayStatics::PlaySound2D(this, LoadedVisualCatalog->TrapTriggerSound, 0.88f);
@@ -3919,6 +3920,7 @@ void AABFPFirstPersonPawn::InteractForward()
         AheadCell->Terrain == EABFPTerrain::DoorOpen ||
         AheadCell->Terrain == EABFPTerrain::Trap ||
         AheadCell->Terrain == EABFPTerrain::Rubble ||
+        AheadCell->Terrain == EABFPTerrain::Vein ||
         AheadCell->Terrain == EABFPTerrain::Shop);
 
     if (!bInteractableAhead)
@@ -3987,6 +3989,7 @@ void AABFPFirstPersonPawn::PrimaryContextAction()
         if (AheadCell->Terrain == EABFPTerrain::Door ||
             AheadCell->Terrain == EABFPTerrain::Trap ||
             AheadCell->Terrain == EABFPTerrain::Rubble ||
+            AheadCell->Terrain == EABFPTerrain::Vein ||
             AheadCell->Terrain == EABFPTerrain::Shop)
         {
             InteractForward();

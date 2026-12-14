@@ -42,6 +42,7 @@ private:
 
     int32 LastObservedDepth = INDEX_NONE;
     int32 LastObservedLevel = 0;
+    int32 LastObservedBannerTurn = INDEX_NONE;
     FString LastObservedHeroName;
     FString ActiveBannerTitle;
     FString ActiveBannerSubtitle;

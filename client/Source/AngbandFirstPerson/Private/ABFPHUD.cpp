@@ -153,6 +153,7 @@ void AABFPHUD::DrawHUD()
     {
         LastObservedDepth = INDEX_NONE;
         LastObservedLevel = 0;
+        LastObservedBannerTurn = INDEX_NONE;
         DrawCharacterCreationMenu(Pawn, Snapshot);
         if (Pawn->GetActiveMenu() == EABFPMenuMode::PauseMenu)
         {
@@ -634,6 +635,7 @@ void AABFPHUD::DrawEventBanner(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
     {
         LastObservedDepth = INDEX_NONE;
         LastObservedLevel = 0;
+        LastObservedBannerTurn = INDEX_NONE;
     }
     if (!Snapshot.PlayerName.IsEmpty())
     {
@@ -677,6 +679,33 @@ void AABFPHUD::DrawEventBanner(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
         }
         LastObservedDepth = Snapshot.DungeonDepth;
         LastObservedLevel = Snapshot.PlayerLevel;
+    }
+
+    if (Snapshot.Turn != LastObservedBannerTurn)
+    {
+        LastObservedBannerTurn = Snapshot.Turn;
+        for (const FABFPMessage& Msg : Snapshot.Messages)
+        {
+            const FString LowMsg = Msg.Text.ToLower();
+            if (LowMsg.Contains(TEXT("ceiling falls in behind you")))
+            {
+                ActiveBannerTitle = TEXT("CEILING COLLAPSED BEHIND YOU!");
+                ActiveBannerSubtitle = TEXT("Block-fall trap sealed the tunnel  ·  Face wall + [F] to tunnel or [T] to escape");
+                ActiveBannerAccent = FLinearColor(1.0f, 0.44f, 0.14f, 1.0f);
+                ActiveBannerStartTime = Now;
+                ActiveBannerDuration = 4.4f;
+                break;
+            }
+            if (LowMsg.Contains(TEXT("cave ceiling collapses")) || LowMsg.Contains(TEXT("the ground shakes")))
+            {
+                ActiveBannerTitle = TEXT("EARTHQUAKE!");
+                ActiveBannerSubtitle = TEXT("Rock shifts around you  ·  Use [F] to clear rubble or tunnel through walls");
+                ActiveBannerAccent = FLinearColor(0.98f, 0.54f, 0.18f, 1.0f);
+                ActiveBannerStartTime = Now;
+                ActiveBannerDuration = 3.8f;
+                break;
+            }
+        }
     }
 
     const float Elapsed = static_cast<float>(Now - ActiveBannerStartTime);
@@ -985,6 +1014,7 @@ void AABFPHUD::DrawMessageLog(const AABFPFirstPersonPawn* Pawn)
                  Lower.Contains(TEXT("confused")) || Lower.Contains(TEXT("blind")) ||
                  Lower.Contains(TEXT("paralyz")) || Lower.Contains(TEXT("stunned")) ||
                  Lower.Contains(TEXT("trap")) || Lower.Contains(TEXT("afraid")) ||
+                 Lower.Contains(TEXT("ceiling falls")) || Lower.Contains(TEXT("ground shakes")) ||
                  Lower.Contains(TEXT("die.")))
         {
             TextColor = FLinearColor(1.0f, 0.34f, 0.42f, AgeAlpha);
@@ -1437,6 +1467,16 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             else if (Ahead->Terrain == EABFPTerrain::DoorOpen) Prompt = TEXT("[F] Close Door");
             else if (Ahead->Terrain == EABFPTerrain::Trap) Prompt = TEXT("[F] Disarm Trap");
             else if (Ahead->Terrain == EABFPTerrain::Rubble) Prompt = TEXT("[F] Clear Rubble");
+            else if (Ahead->Terrain == EABFPTerrain::Vein)
+            {
+                Prompt = TEXT("[F] Dig Mineral Vein");
+                PromptAccent = FLinearColor(0.95f, 0.78f, 0.28f, 0.90f);
+            }
+            else if (Ahead->Terrain == EABFPTerrain::Wall && Snapshot.DungeonDepth > 0)
+            {
+                Prompt = TEXT("[F] Tunnel / Dig Wall");
+                PromptAccent = FLinearColor(0.56f, 0.62f, 0.72f, 0.74f);
+            }
             else if (Ahead->Terrain == EABFPTerrain::Lava)
             {
                 Prompt = TEXT("Caution: Molten Lava Ahead");
@@ -2604,7 +2644,7 @@ void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
         RunLine,
         TEXT("Left / Right   Turn 45 deg"),
         TEXT("RMB (hold)     Free-look camera"),
-        TEXT("LMB / F        Attack / Smart interact"),
+        TEXT("LMB / F        Attack / Interact / Dig"),
         TEXT("E / G          Pick up item"),
         TEXT("Z              Fire bow / sling"),
         TEXT("S / V          Spells / Quick cast"),
