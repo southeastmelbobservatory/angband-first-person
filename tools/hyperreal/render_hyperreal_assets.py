@@ -183,6 +183,32 @@ def run_pass_shape(
     return failed
 
 
+def install_trimesh_simplify_compat() -> None:
+    """In trimesh >= 4.6, `simplify_quadric_decimation(percent, face_count=...)` changed the
+    first positional parameter from `face_count` to `percent` (0..1), breaking Hunyuan3D-2.1's
+    `simplify_quadric_decimation(40000)` call. Forward positional values > 1.0 as `face_count`."""
+    try:
+        import trimesh
+    except ImportError:
+        return
+    if getattr(trimesh.Trimesh, "_abfp_sqd_patched", False):
+        return
+    orig_sqd = trimesh.Trimesh.simplify_quadric_decimation
+
+    def _compat_sqd(self, percent=None, face_count=None, *args, **kwargs):
+        if percent is not None and face_count is None:
+            try:
+                if float(percent) > 1.0:
+                    face_count = int(percent)
+                    percent = None
+            except (TypeError, ValueError):
+                pass
+        return orig_sqd(self, percent=percent, face_count=face_count, *args, **kwargs)
+
+    trimesh.Trimesh.simplify_quadric_decimation = _compat_sqd
+    trimesh.Trimesh._abfp_sqd_patched = True
+
+
 def ensure_mesh_inpaint_compiled(hy_dir: Path) -> None:
     """Compile hy3dpaint/DifferentiableRenderer/mesh_inpaint_processor for the active venv Python
     (upstream compile_mesh_painter.sh uses system python3-config, which breaks on Ubuntu 26.04)."""
@@ -315,6 +341,7 @@ def run_pass_paint(
             except ImportError:
                 pass
             ensure_mesh_inpaint_compiled(hy_dir)
+            install_trimesh_simplify_compat()
             shimmed_bpy = install_bpy_blender_shim()
             import textureGenPipeline as _tgp
             if shimmed_bpy:
@@ -325,6 +352,7 @@ def run_pass_paint(
             Hunyuan3DPaintPipeline = _tgp.Hunyuan3DPaintPipeline
 
             conf = Hunyuan3DPaintConfig(max_num_view, tex_resolution)
+            conf.texture_size = 2048
             conf.realesrgan_ckpt_path = "hy3dpaint/ckpt/RealESRGAN_x4plus.pth"
             conf.multiview_cfg_path = "hy3dpaint/cfgs/hunyuan-paint-pbr.yaml"
             conf.custom_pipeline = "hy3dpaint/hunyuanpaintpbr"
@@ -343,21 +371,20 @@ def run_pass_paint(
                 rgba_cache = raw_path.with_suffix(".rgba.png")
                 img_in = rgba_cache if rgba_cache.is_file() else concept_path
                 if version == "2.1":
-                    out = paint_pipeline(
+                    # Hunyuan3D-2.1 saves OBJ+MTL+textures to `output_mesh_path` (.obj)
+                    # and then calls convert_obj_to_glb(obj, obj.replace(".obj", ".glb")).
+                    obj_out_path = tex_path.with_suffix(".obj")
+                    paint_pipeline(
                         mesh_path=str(raw_path),
                         image_path=str(img_in),
-                        output_mesh_path=str(tex_path),
+                        output_mesh_path=str(obj_out_path),
                     )
-                    # Hunyuan3D-2.1 sometimes returns an OBJ or GLB path; convert to GLB if needed
-                    out_p = Path(out) if out else tex_path
-                    if out_p.is_file() and out_p.resolve() != tex_path.resolve():
-                        if out_p.suffix.lower() == ".glb":
-                            out_p.replace(tex_path)
-                        else:
-                            import trimesh
-
-                            scene = trimesh.load(str(out_p))
-                            scene.export(str(tex_path))
+                    if not tex_path.is_file() or tex_path.stat().st_size < 4096:
+                        if obj_out_path.is_file():
+                            import DifferentiableRenderer.mesh_utils as _mu
+                            _mu.convert_obj_to_glb(str(obj_out_path), str(tex_path))
+                    if not tex_path.is_file() or tex_path.stat().st_size < 4096:
+                        raise RuntimeError(f"Expected textured GLB was not created at {tex_path}")
                 else:
                     import trimesh
                     from PIL import Image
