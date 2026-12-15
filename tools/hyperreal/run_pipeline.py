@@ -106,7 +106,17 @@ def main() -> int:
         return 0
 
     stages = [s.strip().lower() for s in args.stages.split(",") if s.strip()]
+    # Auto-select ~/abfp-hyperreal-env/venv/bin/python3 if caller forgot `source .../activate`
     py = sys.executable
+    venv_py = Path(os.environ.get("ABFP_ENV_ROOT", Path.home() / "abfp-hyperreal-env")) / "venv" / "bin" / "python3"
+    if venv_py.is_file() and Path(py).resolve() != venv_py.resolve():
+        try:
+            __import__("torch")
+        except ImportError:
+            print(f"[Pipeline] Auto-selecting ROCm venv Python: {venv_py}")
+            py = str(venv_py)
+    os.environ.setdefault("PYTORCH_HIP_ALLOC_CONF", "expandable_segments:True")
+    os.environ.setdefault("HSA_ENABLE_SDMA", "0")
     common_filter = ["--catalog", str(args.catalog), "--category", args.category, "--tier", args.tier]
     if args.ids:
         common_filter += ["--ids", *args.ids]
