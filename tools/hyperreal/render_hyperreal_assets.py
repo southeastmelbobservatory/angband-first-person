@@ -423,26 +423,38 @@ def run_pass_paint(
                 print(f"[Pass 1B] Note: could not wrap multiview VAE decode: {vae_exc}")
 
             # Offload RealESRGAN upscaler to CPU whenever multiview diffusion is running
-            # and enable 256px tiling (~1.2 GB -> ~80 MB VRAM). Wrap `upsampler.enhance`
-            # (normal method, NOT dunder `__call__`, which Python looks up on the class!).
+            # and enable 96px tiling (`upsampler.tile_size` — NOT `upsampler.tile`!).
+            # With MIOpen disabled on RDNA 4, slow_conv2d im2col buffers on an untiled
+            # 512x512 input reach 906 MiB in RRDB blocks and 4.8 GiB in 4x conv_up2;
+            # tile_size=96 (tile_pad=10) cuts peak im2col to <=248 MiB (~20x lower) with
+            # zero visible seams, and empty_cache() returns cached UNet blocks first.
             try:
+                import contextlib
+                import io
+
                 sup = paint_pipeline.models.get("super_model")
                 upsampler = getattr(sup, "upsampler", None)
                 if upsampler is not None and hasattr(upsampler, "model") and hasattr(upsampler, "enhance"):
-                    upsampler.tile = 256
+                    upsampler.tile_size = 96
+                    upsampler.tile_pad = 10
                     upsampler.model.to("cpu")
                     _orig_enhance = upsampler.enhance
 
                     def _offloaded_enhance(*args, **kwargs):
+                        torch.cuda.empty_cache()
                         upsampler.model.to("cuda")
                         try:
-                            return _orig_enhance(*args, **kwargs)
+                            with contextlib.redirect_stdout(io.StringIO()):
+                                return _orig_enhance(*args, **kwargs)
                         finally:
                             upsampler.model.to("cpu")
                             torch.cuda.empty_cache()
 
                     upsampler.enhance = _offloaded_enhance
-                    print("[Pass 1B] Enabled tiled (256px) RealESRGAN CPU offload between upscales.")
+                    print(
+                        f"[Pass 1B] Enabled tiled (tile_size={upsampler.tile_size}, pad={upsampler.tile_pad}) "
+                        "RealESRGAN CPU offload between upscales."
+                    )
             except Exception as sup_exc:
                 print(f"[Pass 1B] Note: could not wrap RealESRGAN offload: {sup_exc}")
         else:
