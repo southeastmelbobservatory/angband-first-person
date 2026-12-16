@@ -3385,6 +3385,8 @@ def main():
             failed_species.append(f"{entry['id']}(exc)")
 
     unreal.log(f"[ABFP] Creature species imported: {imported_species}/{len(manifest.get('creatures', []))} (failed={failed_species})")
+    if hyperreal_creatures_used:
+        unreal.log(f"[ABFP] Active hyper-real PBR creatures imported: {hyperreal_creatures_used}")
 
     catalog.set_editor_property("creatures", creature_entries)
     if default_creature_entry:
