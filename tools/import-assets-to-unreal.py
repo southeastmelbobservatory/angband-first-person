@@ -15,6 +15,7 @@ Or headless via UnrealEditor-Cmd.exe:
 import importlib.util
 import json
 import os
+import re
 import struct
 import traceback
 import zlib
@@ -1562,7 +1563,11 @@ def build_creature_textured_master_material():
         alpha_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -160, 120)
         mel.connect_material_expressions(in_box, "", alpha_mul, "A")
         mel.connect_material_expressions(tint_str, "", alpha_mul, "B")
-        alpha_node = alpha_mul
+        tint_scale = make_scalar("TintScale", 1.0, -300, 60)
+        alpha_scaled = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -20, 120)
+        mel.connect_material_expressions(alpha_mul, "", alpha_scaled, "A")
+        mel.connect_material_expressions(tint_scale, "", alpha_scaled, "B")
+        alpha_node = alpha_scaled
     except Exception as exc:
         unreal.log_warning(f"[ABFP] CreatureTexturedMaster UV mask fallback: {exc}")
 
@@ -1599,26 +1604,40 @@ def build_creature_textured_master_material():
     rough_out = rough_p
     try:
         flat_nrm = _ensure_solid_helper_texture("T_ABFP_FlatNormal", mat_folder, (128, 128, 255), is_normal=True)
+        if flat_nrm is None:
+            eng_nor = unreal.EditorAssetLibrary.load_asset("/Engine/EngineMaterials/DefaultNormal")
+            if isinstance(eng_nor, unreal.Texture2D):
+                flat_nrm = eng_nor
         def_orm = _ensure_solid_helper_texture("T_ABFP_DefaultORM", mat_folder, (255, 199, 0), is_normal=False)
         if flat_nrm:
             nrm_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -220, 320)
             nrm_tex.set_editor_property("parameter_name", "NormalTexture")
             nrm_tex.texture = flat_nrm
             nrm_tex.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-            mel.connect_material_property(nrm_tex, "", unreal.MaterialProperty.MP_NORMAL)
+            connect_rgb_to_property(mel, nrm_tex, unreal.MaterialProperty.MP_NORMAL, "CreatureTexturedMaster.Normal")
         if def_orm:
             use_orm = make_scalar("UseORMTexture", 0.0, -320, 520)
             orm_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -520, 420)
             orm_tex.set_editor_property("parameter_name", "ORMTexture")
             orm_tex.texture = def_orm
             orm_tex.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+            rough_floor = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -340, 410)
+            rough_floor.set_editor_property("r", 0.28)
+            rough_clamped = mel.create_material_expression(mat, unreal.MaterialExpressionMax, -200, 420)
+            mel.connect_material_expressions(orm_tex, "G", rough_clamped, "A")
+            mel.connect_material_expressions(rough_floor, "", rough_clamped, "B")
             rough_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -60, 440)
             mel.connect_material_expressions(rough_p, "", rough_lerp, "A")
-            mel.connect_material_expressions(orm_tex, "G", rough_lerp, "B")
+            mel.connect_material_expressions(rough_clamped, "", rough_lerp, "B")
             mel.connect_material_expressions(use_orm, "", rough_lerp, "Alpha")
             rough_out = rough_lerp
-            met_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -60, 540)
-            mel.connect_material_expressions(orm_tex, "B", met_mul, "A")
+            met_damp = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 580)
+            met_damp.set_editor_property("r", 0.80)
+            met_scaled = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -180, 540)
+            mel.connect_material_expressions(orm_tex, "B", met_scaled, "A")
+            mel.connect_material_expressions(met_damp, "", met_scaled, "B")
+            met_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -40, 540)
+            mel.connect_material_expressions(met_scaled, "", met_mul, "A")
             mel.connect_material_expressions(use_orm, "", met_mul, "B")
             mel.connect_material_property(met_mul, "", unreal.MaterialProperty.MP_METALLIC)
     except Exception as exc:
@@ -1650,6 +1669,27 @@ def build_creature_textured_master_material():
     return mat
 
 
+def _tex_name_tokens(name: str) -> set:
+    return {tok for tok in re.split(r"[^a-z0-9]+", name.lower()) if tok}
+
+
+def _is_normal_tex_name(name: str) -> bool:
+    nl = name.lower()
+    toks = _tex_name_tokens(nl)
+    return bool(toks & {"normal", "normalmap", "nor", "nrm"} or "normal" in nl)
+
+
+def _is_orm_tex_name(name: str) -> bool:
+    nl = name.lower()
+    toks = _tex_name_tokens(nl)
+    return bool(
+        toks & {"orm", "arm", "rough", "roughness", "metal", "metallic", "metallicroughness", "ao", "occlusion"}
+        or "metallicroughness" in nl
+        or "roughness" in nl
+        or "metallic" in nl
+    )
+
+
 def extract_base_color_texture_from_mat(orig_mat):
     """Extract the albedo Texture2D from an Interchange-imported Material or MaterialInstance."""
     if not orig_mat:
@@ -1669,7 +1709,7 @@ def extract_base_color_texture_from_mat(orig_mat):
             if not isinstance(t, unreal.Texture2D):
                 continue
             nl = t.get_name().lower()
-            if any(bad in nl for bad in ("normal", "_nor", "_nrm", "rough", "_orm", "_arm", "metal", "_ao", "emissive")):
+            if _is_normal_tex_name(nl) or _is_orm_tex_name(nl) or "emissive" in nl:
                 continue
             candidates.append(t)
         if candidates:
@@ -1728,16 +1768,18 @@ def extract_pbr_textures_from_mat(orig_mat):
             if not isinstance(t, unreal.Texture2D) or t == base_tex:
                 continue
             nl = t.get_name().lower()
-            if normal_tex is None and any(k in nl for k in ("normal", "_nor", "_nrm")):
+            if normal_tex is None and _is_normal_tex_name(nl):
                 normal_tex = t
-            elif orm_tex is None and any(k in nl for k in ("metallicroughness", "rough", "_orm", "_arm", "metal")):
+            elif orm_tex is None and _is_orm_tex_name(nl):
                 orm_tex = t
     except Exception:
         pass
     return base_tex, normal_tex, orm_tex
 
 
-def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_master, is_hyperreal: bool = False):
+def wrap_creature_mesh_with_variant_materials(
+    mesh_obj, entry: dict, textured_master, is_hyperreal: bool = False, dest_folder: str = ""
+):
     """Assign lightweight MaterialInstanceConstants derived from M_ABFP_CreatureTexturedMaster
     onto every textured slot of mesh_obj so runtime Angband d_attr selective tinting, full PBR
     Normal/ORM maps, and boss/elemental rim effects work uniformly across all textured GLB creatures."""
@@ -1749,6 +1791,19 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
 
     rect = [0.0, 0.0, 1.0, 1.0] if is_hyperreal else entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
     roughness = float(entry.get("fallback_roughness", 0.78))
+    # For hyper-real 2K PBR creatures, preserve full natural albedo paint by default (TintScale=0.0)
+    # and only apply subtle Angband color-variant tinting (0.28) to chromatic monster families.
+    chromatic_tokens = (
+        "dragon", "wyvern", "hound", "jelly", "mold", "ooze", "pudding", "mushroom",
+        "coins", "spider", "worm", "lizard", "slime", "elemental", "demon", "ghost",
+        "wraith", "giant", "golem", "eye", "cube", "hydra", "serpent", "centipede",
+        "beetle", "ant", "drake", "vortex", "quylthulg",
+    )
+    eid_low = entry["id"].lower()
+    if is_hyperreal:
+        hr_tint_scale = 0.28 if any(tok in eid_low for tok in chromatic_tokens) else 0.0
+    else:
+        hr_tint_scale = 1.0
     mel = unreal.MaterialEditingLibrary
     wrapped = 0
 
@@ -1758,8 +1813,22 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
         changed = False
         for idx, sm in enumerate(slots):
             tex, nrm_tex, orm_tex = extract_pbr_textures_from_mat(sm.material_interface)
+            if (tex is None or orm_tex is None) and dest_folder:
+                f_alb, f_orm, f_nor = _find_item_pbr_textures(sm.material_interface, dest_folder)
+                if tex is None:
+                    tex = f_alb
+                if orm_tex is None:
+                    orm_tex = f_orm
+                if nrm_tex is None:
+                    nrm_tex = f_nor
             if not tex:
                 continue
+            try:
+                tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+                tex.set_editor_property("srgb", True)
+                unreal.EditorAssetLibrary.save_loaded_asset(tex)
+            except Exception:
+                pass
             suffix = "_HR" if is_hyperreal else ""
             inst_name = f"MI_ABFP_CreatureTex_{entry['id']}{suffix}_{idx}"
             inst_path = f"{mat_folder}/{inst_name}"
@@ -1771,15 +1840,21 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
                 )
             if not isinstance(mic, unreal.MaterialInstanceConstant):
                 continue
+            try:
+                mel.clear_all_material_instance_parameters(mic)
+            except Exception:
+                pass
             mel.set_material_instance_parent(mic, textured_master)
             mel.set_material_instance_texture_parameter_value(mic, "BaseTexture", tex)
             mel.set_material_instance_scalar_parameter_value(mic, "Roughness", roughness)
+            mel.set_material_instance_scalar_parameter_value(mic, "TintScale", hr_tint_scale)
             if nrm_tex is not None:
                 try:
                     nrm_tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
                     nrm_tex.set_editor_property("srgb", False)
                     unreal.EditorAssetLibrary.save_loaded_asset(nrm_tex)
-                    mel.set_material_instance_texture_parameter_value(mic, "NormalTexture", nrm_tex)
+                    if nrm_tex.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_NORMALMAP:
+                        mel.set_material_instance_texture_parameter_value(mic, "NormalTexture", nrm_tex)
                 except Exception:
                     pass
             if orm_tex is not None:
@@ -1787,8 +1862,11 @@ def wrap_creature_mesh_with_variant_materials(mesh_obj, entry: dict, textured_ma
                     orm_tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
                     orm_tex.set_editor_property("srgb", False)
                     unreal.EditorAssetLibrary.save_loaded_asset(orm_tex)
-                    mel.set_material_instance_texture_parameter_value(mic, "ORMTexture", orm_tex)
-                    mel.set_material_instance_scalar_parameter_value(mic, "UseORMTexture", 1.0)
+                    if orm_tex.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_MASKS:
+                        mel.set_material_instance_texture_parameter_value(mic, "ORMTexture", orm_tex)
+                        mel.set_material_instance_scalar_parameter_value(mic, "UseORMTexture", 1.0)
+                    else:
+                        mel.set_material_instance_scalar_parameter_value(mic, "UseORMTexture", 0.0)
                 except Exception:
                     mel.set_material_instance_scalar_parameter_value(mic, "UseORMTexture", 0.0)
             else:
@@ -1995,7 +2073,11 @@ def build_item_pbr_master_material():
         alpha_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -160, 120)
         mel.connect_material_expressions(in_box, "", alpha_mul, "A")
         mel.connect_material_expressions(tint_str, "", alpha_mul, "B")
-        alpha_node = alpha_mul
+        item_tint_scale = make_scalar("TintScale", 1.0, -300, 60)
+        alpha_scaled = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -20, 120)
+        mel.connect_material_expressions(alpha_mul, "", alpha_scaled, "A")
+        mel.connect_material_expressions(item_tint_scale, "", alpha_scaled, "B")
+        alpha_node = alpha_scaled
     except Exception as exc:
         unreal.log_warning(f"[ABFP] ItemPBRMaster UV mask fallback: {exc}")
 
@@ -2027,14 +2109,26 @@ def build_item_pbr_master_material():
     mel.connect_material_expressions(alpha_node, "", final_lerp, "Alpha")
     mel.connect_material_property(final_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
-    # Full per-texel ORM (R=AO, G=Roughness, B=Metallic)
+    # Full per-texel ORM (R=AO when UseAO=1, G=Roughness, B=Metallic)
     if default_orm:
         orm_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -420, 420)
         orm_tex.set_editor_property("parameter_name", "ORMTexture")
         orm_tex.texture = default_orm
         orm_tex.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
-        mel.connect_material_property(orm_tex, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-        mel.connect_material_property(orm_tex, "G", unreal.MaterialProperty.MP_ROUGHNESS)
+        use_ao = make_scalar("UseAO", 1.0, -420, 320)
+        ao_one = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 320)
+        ao_one.set_editor_property("r", 1.0)
+        ao_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -120, 360)
+        mel.connect_material_expressions(ao_one, "", ao_lerp, "A")
+        mel.connect_material_expressions(orm_tex, "R", ao_lerp, "B")
+        mel.connect_material_expressions(use_ao, "", ao_lerp, "Alpha")
+        mel.connect_material_property(ao_lerp, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        rough_floor = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 460)
+        rough_floor.set_editor_property("r", 0.14)
+        rough_clamped = mel.create_material_expression(mat, unreal.MaterialExpressionMax, -120, 460)
+        mel.connect_material_expressions(orm_tex, "G", rough_clamped, "A")
+        mel.connect_material_expressions(rough_floor, "", rough_clamped, "B")
+        mel.connect_material_property(rough_clamped, "", unreal.MaterialProperty.MP_ROUGHNESS)
         mel.connect_material_property(orm_tex, "B", unreal.MaterialProperty.MP_METALLIC)
     else:
         rough_p = make_scalar("Roughness", 0.45, -320, 440)
@@ -2106,10 +2200,10 @@ def _find_item_pbr_textures(orig_mat, dest_folder: str):
     legacy_albedo = None
     for t in tex_pool:
         nl = t.get_name().lower()
-        if any(k in nl for k in ("_normal", "normal", "_nor", "_nrm")):
+        if _is_normal_tex_name(nl):
             if normal is None:
                 normal = t
-        elif any(k in nl for k in ("_orm", "_arm", "rough", "metal")):
+        elif _is_orm_tex_name(nl):
             if orm is None:
                 orm = t
         elif any(k in nl for k in ("_albedo", "basecolor", "diffuse")):
@@ -2128,7 +2222,9 @@ def _find_item_pbr_textures(orig_mat, dest_folder: str):
     return albedo, orm, normal
 
 
-def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, item_pbr_master):
+def wrap_item_mesh_with_pbr_materials(
+    mesh_obj, entry: dict, dest_folder: str, item_pbr_master, is_hyperreal: bool = False
+):
     """Assign full-PBR MaterialInstanceConstant derived from M_ABFP_ItemPBRMaster preserving
     Albedo + ORM + Normal maps while enabling selective Angband flavor tint & artifact shimmer."""
     if not mesh_obj or not isinstance(item_pbr_master, unreal.Material):
@@ -2137,7 +2233,7 @@ def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, i
     if not unreal.EditorAssetLibrary.does_directory_exist(mat_folder):
         unreal.EditorAssetLibrary.make_directory(mat_folder)
 
-    rect = entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
+    rect = [0.0, 0.0, 1.0, 1.0] if is_hyperreal else entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
     mel = unreal.MaterialEditingLibrary
     slots = list(mesh_obj.get_editor_property("static_materials") or [])
     changed = False
@@ -2180,7 +2276,8 @@ def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, i
             except Exception as exc:
                 unreal.log_warning(f"[ABFP] Could not configure Normal texture for {entry['id']}: {exc}")
 
-        inst_name = f"MI_ABFP_ItemPBR_{entry['id']}_{idx}"
+        suffix = "_HR" if is_hyperreal else ""
+        inst_name = f"MI_ABFP_ItemPBR_{entry['id']}{suffix}_{idx}"
         inst_path = f"{mat_folder}/{inst_name}"
         if unreal.EditorAssetLibrary.does_asset_exist(inst_path):
             mic = unreal.EditorAssetLibrary.load_asset(inst_path)
@@ -2200,6 +2297,8 @@ def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, i
             mel.set_material_instance_texture_parameter_value(mic, "ORMTexture", orm)
         if normal and normal_ok:
             mel.set_material_instance_texture_parameter_value(mic, "NormalTexture", normal)
+        mel.set_material_instance_scalar_parameter_value(mic, "UseAO", 0.0 if is_hyperreal else 1.0)
+        mel.set_material_instance_scalar_parameter_value(mic, "TintScale", 0.28 if is_hyperreal else 1.0)
         mel.set_material_instance_scalar_parameter_value(mic, "TintUMin", float(rect[0]))
         mel.set_material_instance_scalar_parameter_value(mic, "TintVMin", float(rect[1]))
         mel.set_material_instance_scalar_parameter_value(mic, "TintUMax", float(rect[2]))
@@ -2215,7 +2314,7 @@ def wrap_item_mesh_with_pbr_materials(mesh_obj, entry: dict, dest_folder: str, i
         wrapped += 1
         if idx == 0:
             unreal.log(
-                f"[ABFP] ItemPBR {entry['id']}: albedo={albedo.get_name()} "
+                f"[ABFP] ItemPBR {entry['id']}{suffix}: albedo={albedo.get_name()} "
                 f"orm={orm.get_name() if (orm and orm_ok) else 'default'} "
                 f"nor={normal.get_name() if (normal and normal_ok) else 'default'}"
             )
@@ -2452,7 +2551,7 @@ def decimate_creature_mesh(mesh, entry_id: str, lod0_tris: int = 24000,
                 "cc0_vampire_bat": (0.75,  0.26,  0.09),
                 "quaternius_creep": (1.0,  0.42,  0.16),
             }
-            pcts = heavy_rigged.get(entry_id)
+            pcts = None if is_hyperreal else heavy_rigged.get(entry_id)
             if pcts is None and is_hyperreal:
                 # Dynamic 3-tier LOD percentages for hyper-real UniRig skeletal meshes
                 sk_tris = 0
@@ -2997,10 +3096,11 @@ def main():
                 continue
             if use_hr_item:
                 hyperreal_items_used += 1
-                # Preserve full Hunyuan3D PBR textures and build automatic 3-tier LODs
+                # Build automatic 3-tier LODs AND wrap with M_ABFP_ItemPBRMaster so UE 5.8
+                # never falls back to WorldGridMaterial on raw Interchange glTF materials.
                 decimate_creature_mesh(mesh, entry["id"], lod0_tris=12000, lod1_tris=4000, lod2_tris=1200, is_hyperreal=True)
-            elif item_pbr_master:
-                wrap_item_mesh_with_pbr_materials(mesh, entry, dest_sub, item_pbr_master)
+            if item_pbr_master:
+                wrap_item_mesh_with_pbr_materials(mesh, entry, dest_sub, item_pbr_master, is_hyperreal=use_hr_item)
             item_meshes_by_id[entry["id"]] = mesh
             emit_item_visual_entries(item_entries, mesh, entry)
         except Exception as exc:
@@ -3308,7 +3408,13 @@ def main():
 
             creature_mat = None
             if is_hyperreal and creature_tex_master:
-                wrap_creature_mesh_with_variant_materials(skel_mesh or static_mesh, entry, creature_tex_master, is_hyperreal=True)
+                wrap_creature_mesh_with_variant_materials(
+                    skel_mesh or static_mesh,
+                    entry,
+                    creature_tex_master,
+                    is_hyperreal=True,
+                    dest_folder=f"{import_dest}/{entry['id']}",
+                )
             elif entry.get("character_texture") and not entry.get("merge_kaykit_body"):
                 creature_mat = build_creature_textured_material(
                     entry["id"],
