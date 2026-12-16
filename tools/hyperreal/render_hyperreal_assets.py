@@ -422,26 +422,29 @@ def run_pass_paint(
             except Exception as vae_exc:
                 print(f"[Pass 1B] Note: could not wrap multiview VAE decode: {vae_exc}")
 
-            # Offload RealESRGAN upscaler to CPU whenever multiview diffusion is running (~1.5 GB VRAM saved)
+            # Offload RealESRGAN upscaler to CPU whenever multiview diffusion is running
+            # and enable 256px tiling (~1.2 GB -> ~80 MB VRAM). Wrap `upsampler.enhance`
+            # (normal method, NOT dunder `__call__`, which Python looks up on the class!).
             try:
                 sup = paint_pipeline.models.get("super_model")
                 upsampler = getattr(sup, "upsampler", None)
-                if upsampler is not None and hasattr(upsampler, "model"):
+                if upsampler is not None and hasattr(upsampler, "model") and hasattr(upsampler, "enhance"):
+                    upsampler.tile = 256
                     upsampler.model.to("cpu")
-                    _orig_sup_call = sup.__call__
+                    _orig_enhance = upsampler.enhance
 
-                    def _offloaded_super(img):
+                    def _offloaded_enhance(*args, **kwargs):
                         upsampler.model.to("cuda")
                         try:
-                            return _orig_sup_call(img)
+                            return _orig_enhance(*args, **kwargs)
                         finally:
                             upsampler.model.to("cpu")
                             torch.cuda.empty_cache()
 
-                    sup.__call__ = _offloaded_super
-                    print("[Pass 1B] Enabled RealESRGAN CPU offload between upscales.")
-            except Exception:
-                pass
+                    upsampler.enhance = _offloaded_enhance
+                    print("[Pass 1B] Enabled tiled (256px) RealESRGAN CPU offload between upscales.")
+            except Exception as sup_exc:
+                print(f"[Pass 1B] Note: could not wrap RealESRGAN offload: {sup_exc}")
         else:
             sys.path.insert(0, str(hy_dir))
             from hy3dgen.texgen import Hunyuan3DPaintPipeline
