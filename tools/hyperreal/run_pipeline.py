@@ -90,6 +90,12 @@ def main() -> int:
     ap.add_argument("--views", type=int, default=6, help="Hunyuan3D PBR views (6 recommended for 16GB VRAM)")
     ap.add_argument("--tex-res", type=int, default=512, help="Hunyuan3D paint resolution (512 for 16GB VRAM)")
     ap.add_argument(
+        "--paint-chunk",
+        type=int,
+        default=10,
+        help="Restart Pass 1B worker every N meshes to keep ROCm HIP VRAM spotless across long batches (default: 10)",
+    )
+    ap.add_argument(
         "--rig-backend",
         choices=("blender", "unirig", "none"),
         default="blender",
@@ -115,7 +121,10 @@ def main() -> int:
         except ImportError:
             print(f"[Pipeline] Auto-selecting ROCm venv Python: {venv_py}")
             py = str(venv_py)
-    os.environ.setdefault("PYTORCH_HIP_ALLOC_CONF", "expandable_segments:True")
+    # Explicitly override expandable_segments:True (which corrupts RDNA 4 gfx1200 virtual memory after OOM/long runs)
+    safe_alloc = "garbage_collection_threshold:0.8,max_split_size_mb:256"
+    os.environ["PYTORCH_HIP_ALLOC_CONF"] = safe_alloc
+    os.environ["PYTORCH_CUDA_ALLOC_CONF"] = safe_alloc
     os.environ.setdefault("HSA_ENABLE_SDMA", "0")
     common_filter = ["--catalog", str(args.catalog), "--category", args.category, "--tier", args.tier]
     if args.ids:
@@ -130,10 +139,13 @@ def main() -> int:
         run_step(cmd, "Stage 0: 2D Studio Concepts")
 
     if "meshes" in stages:
-        cmd = [
+        # Pass 1A (Shape): single fast worker
+        cmd_shape = [
             py,
             str(SCRIPT_DIR / "render_hyperreal_assets.py"),
             *common_filter,
+            "--pass-mode",
+            "shape",
             "--hunyuan-dir",
             str(args.hunyuan_dir),
             "--views",
@@ -142,8 +154,59 @@ def main() -> int:
             str(args.tex_res),
         ]
         if args.dry_run:
-            cmd.append("--dry-run")
-        run_step(cmd, "Stage 1: Hunyuan3D-2.1 3D + PBR")
+            cmd_shape.append("--dry-run")
+        run_step(cmd_shape, "Stage 1A: Hunyuan3D-2.1 3D Geometry")
+
+        # Pass 1B (PBR Paint): run in fresh subprocess chunks of `--paint-chunk` assets
+        # so ROCm HIP memory allocator stays completely fresh across 80-136 asset runs!
+        cat_data = json.loads(args.catalog.read_text(encoding="utf-8"))
+        tier_order = {"dl0_10": 1, "dl11_25": 2, "dl26_50": 3, "dl51_100": 4, "all": 99}
+        max_rank = tier_order[args.tier]
+        id_set = set(args.ids or [])
+        paint_ids = []
+        for a in cat_data["assets"]:
+            if id_set and a["id"] not in id_set:
+                continue
+            if args.category != "all" and a["category"] != args.category:
+                continue
+            if args.tier != "all" and tier_order.get(a.get("tier", "dl51_100"), 4) > max_rank:
+                continue
+            raw_p = REPO_ROOT / a["raw_mesh_output"]
+            tex_p = REPO_ROOT / "assets" / "hyperreal" / "work" / "textured" / f"{a['category']}s" / f"{a['id']}.glb"
+            if not args.dry_run and not raw_p.is_file():
+                continue
+            if not args.force and tex_p.is_file() and tex_p.stat().st_size > 16384:
+                continue
+            paint_ids.append(a["id"])
+
+        chunk_sz = max(1, int(args.paint_chunk))
+        if not paint_ids:
+            print("[Stage 1B] All selected PBR-textured meshes already exist.")
+        else:
+            n_chunks = (len(paint_ids) + chunk_sz - 1) // chunk_sz
+            for ci in range(n_chunks):
+                sub_ids = paint_ids[ci * chunk_sz : (ci + 1) * chunk_sz]
+                cmd_paint = [
+                    py,
+                    str(SCRIPT_DIR / "render_hyperreal_assets.py"),
+                    "--catalog",
+                    str(args.catalog),
+                    "--pass-mode",
+                    "paint",
+                    "--ids",
+                    *sub_ids,
+                    "--hunyuan-dir",
+                    str(args.hunyuan_dir),
+                    "--views",
+                    str(args.views),
+                    "--tex-res",
+                    str(args.tex_res),
+                ]
+                if args.force:
+                    cmd_paint.append("--force")
+                if args.dry_run:
+                    cmd_paint.append("--dry-run")
+                run_step(cmd_paint, f"Stage 1B: Hunyuan3D-2.1 PBR Paint (chunk {ci + 1}/{n_chunks}, {len(sub_ids)} meshes)")
 
     rig_backend = "none" if args.skip_rig else args.rig_backend
 

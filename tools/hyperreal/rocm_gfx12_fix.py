@@ -17,9 +17,17 @@ import os
 
 
 def configure_rocm_env() -> None:
-    """Apply safe default environment variables before heavy GPU work."""
-    os.environ.setdefault("PYTORCH_HIP_ALLOC_CONF", "expandable_segments:True")
-    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    """Apply safe default environment variables before heavy GPU work.
+
+    NOTE: Avoid `expandable_segments:True` on ROCm 7.2 + RDNA 4 (gfx1200) — its virtual
+    memory mapping (`hipMemMap`) can silently corrupt GPU memory reads after an OOM or long
+    run (producing zeroed tensors or garbage int64 indices). Use standard GC + split capping.
+    """
+    safe_alloc = "garbage_collection_threshold:0.8,max_split_size_mb:256"
+    for key in ("PYTORCH_HIP_ALLOC_CONF", "PYTORCH_CUDA_ALLOC_CONF"):
+        cur = os.environ.get(key, "")
+        if not cur or "expandable_segments" in cur:
+            os.environ[key] = safe_alloc
     os.environ.setdefault("TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL", "1")
 
 
