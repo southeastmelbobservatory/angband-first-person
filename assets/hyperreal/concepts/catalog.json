@@ -456,8 +456,9 @@
       "mesh_output": "assets/hyperreal/meshes/creatures/abfp_beholder.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/creatures/abfp_beholder.glb",
       "rigged_mesh_output": "assets/hyperreal/work/rigged/creatures/abfp_beholder.glb",
-      "subject": "Nightmarish subterranean eye tyrant beholder orb, leathery veined bruised-violet spherical flesh body, one enormous bloodshot central reptilian eye, gaping fang-filled maw below, and eight distinct writhing eyestalks radiating cleanly upward and outward",
-      "prompt": "Nightmarish subterranean eye tyrant beholder orb, leathery veined bruised-violet spherical flesh body, one enormous bloodshot central reptilian eye, gaping fang-filled maw below, and eight distinct writhing eyestalks radiating cleanly upward and outward. Single isolated full-body 3D dark-fantasy game creature asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, wings spread wide and symmetrical in a clean mid-flight front-three-quarter pose with limbs clearly separated for 3D rigging, NO pedestal, NO plinth, NO ground, NO text, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean."
+      "subject": "Floating spherical subterranean eye tyrant beholder monster, leathery bruised-violet fleshy orb body, one giant bloodshot reptilian central eye, fanged mouth below, eight thin writhing eyestalk tentacles tipped with smaller eyeballs radiating upward",
+      "prompt": "Floating spherical subterranean eye tyrant beholder monster, leathery bruised-violet fleshy orb body, one giant bloodshot reptilian central eye, fanged mouth below, eight thin writhing eyestalk tentacles tipped with smaller eyeballs radiating upward. Single isolated full-body 3D dark-fantasy game creature asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, wings spread wide and symmetrical in a clean mid-flight front-three-quarter pose with limbs clearly separated for 3D rigging, NO pedestal, NO plinth, NO ground, NO text, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean.",
+      "negative_prompt": "wings, bat wings, bird wings, legs, feet, body, torso, arms"
     },
     {
       "id": "abfp_floating_eye",
@@ -895,8 +896,9 @@
       "mesh_output": "assets/hyperreal/meshes/creatures/cc0_mouse.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/creatures/cc0_mouse.glb",
       "rigged_mesh_output": "assets/hyperreal/work/rigged/creatures/cc0_mouse.glb",
-      "subject": "Gritty oversized dungeon cavern field mouse with coarse gray-brown fur, pink twitching ears, dark beady eyes, sharp front incisors, tiny clawed paws and long scaly pink tail",
-      "prompt": "Gritty oversized dungeon cavern field mouse with coarse gray-brown fur, pink twitching ears, dark beady eyes, sharp front incisors, tiny clawed paws and long scaly pink tail. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean."
+      "subject": "Wild realistic dark gray-brown dungeon field mouse standing on all four feet in three-quarter side view, gritty coarse dark brown fur, small scarred ears, dark beady eyes, tiny clawed paws, long slender scaly tail",
+      "prompt": "Wild realistic dark gray-brown dungeon field mouse standing on all four feet in three-quarter side view, gritty coarse dark brown fur, small scarred ears, dark beady eyes, tiny clawed paws, long slender scaly tail. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean.",
+      "negative_prompt": "cute, cartoon, plush, toy, white mouse, albino, upright, sitting on hind legs, big ears, chibi"
     },
     {
       "id": "cc0_giant_rat",
@@ -1361,8 +1363,9 @@
       "mesh_output": "assets/hyperreal/meshes/creatures/abfp_morgoth.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/creatures/abfp_morgoth.glb",
       "rigged_mesh_output": "assets/hyperreal/work/rigged/creatures/abfp_morgoth.glb",
-      "subject": "Supreme dark lord Morgoth tyrant towering in terrifying jagged blackened gothic iron full-plate armor, crowned with an imposing forged black-iron crown set with three blazing luminous Silmaril white-gold jewels, dark tattered battle mantle, gripping the colossal iron warhammer Grond at his side",
-      "prompt": "Supreme dark lord Morgoth tyrant towering in terrifying jagged blackened gothic iron full-plate armor, crowned with an imposing forged black-iron crown set with three blazing luminous Silmaril white-gold jewels, dark tattered battle mantle, gripping the colossal iron warhammer Grond at his side. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean."
+      "subject": "Full-body head-to-boots towering dark lord Morgoth standing upright with armored sabaton boots fully visible, jagged blackened gothic full-plate steel armor, black iron crown with three glowing white gems, dark cape, gripping huge iron warhammer at side",
+      "prompt": "Full-body head-to-boots towering dark lord Morgoth standing upright with armored sabaton boots fully visible, jagged blackened gothic full-plate steel armor, black iron crown with three glowing white gems, dark cape, gripping huge iron warhammer at side. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean.",
+      "negative_prompt": "cropped legs, knee-up, waist-up, portrait, cut off feet"
     },
     {
       "id": "abfp_balrog",
@@ -1388,8 +1391,9 @@
       "mesh_output": "assets/hyperreal/meshes/creatures/abfp_balrog.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/creatures/abfp_balrog.glb",
       "rigged_mesh_output": "assets/hyperreal/work/rigged/creatures/abfp_balrog.glb",
-      "subject": "Legendary towering dark-fantasy shadow-and-flame balrog demon with cracked volcanic basalt-charred muscular body glowing with molten magma fissures inside the cracks, swept obsidian horns, vast smoky leathery shadow-wings, holding a fiery jagged greatsword at side",
-      "prompt": "Legendary towering dark-fantasy shadow-and-flame balrog demon with cracked volcanic basalt-charred muscular body glowing with molten magma fissures inside the cracks, swept obsidian horns, vast smoky leathery shadow-wings, holding a fiery jagged greatsword at side. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean."
+      "subject": "Full-body head-to-hooves towering dark volcanic balrog demon standing flat-footed with both cloven hooves clearly visible on empty space, charred black basalt muscular body with subtle glowing magma cracks, curved obsidian horns, dark leathery wings, holding jagged dark greatsword",
+      "prompt": "Full-body head-to-hooves towering dark volcanic balrog demon standing flat-footed with both cloven hooves clearly visible on empty space, charred black basalt muscular body with subtle glowing magma cracks, curved obsidian horns, dark leathery wings, holding jagged dark greatsword. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean.",
+      "negative_prompt": "rock pedestal, lava base, fire base, ground, flames at feet, cropped feet"
     },
     {
       "id": "abfp_greater_demon",
@@ -1740,8 +1744,9 @@
       "mesh_output": "assets/hyperreal/meshes/creatures/cc0_stone_golem.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/creatures/cc0_stone_golem.glb",
       "rigged_mesh_output": "assets/hyperreal/work/rigged/creatures/cc0_stone_golem.glb",
-      "subject": "Imposing ancient dungeon stone golem automaton sculpted from massive cracked weathered granite blocks bound with tarnished bronze runes and iron rivets, faint glowing amber rune core in chest",
-      "prompt": "Imposing ancient dungeon stone golem automaton sculpted from massive cracked weathered granite blocks bound with tarnished bronze runes and iron rivets, faint glowing amber rune core in chest. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean."
+      "subject": "Massive hulking medieval fantasy giant sculpted purely of rough cracked gray granite boulders and mossy carved rock slabs, ancient weathered stone golem monster with glowing amber rune carved into stone chest",
+      "prompt": "Massive hulking medieval fantasy giant sculpted purely of rough cracked gray granite boulders and mossy carved rock slabs, ancient weathered stone golem monster with glowing amber rune carved into stone chest. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean.",
+      "negative_prompt": "robot, mech, sci-fi, futuristic, armor suit, white plastic, smooth metal, cybernetic, visor, mechanical joints"
     },
     {
       "id": "cc0_gargoyle",
@@ -1786,8 +1791,9 @@
       "mesh_output": "assets/hyperreal/meshes/creatures/cc0_mimic.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/creatures/cc0_mimic.glb",
       "rigged_mesh_output": "assets/hyperreal/work/rigged/creatures/cc0_mimic.glb",
-      "subject": "Hyper-realistic dark-fantasy treasure chest mimic monster, heavy iron-banded weathered oak chest gaping wide open to reveal rows of glistening curved bone teeth, dark fleshy interior gums, and a thick coiled purple tongue",
-      "prompt": "Hyper-realistic dark-fantasy treasure chest mimic monster, heavy iron-banded weathered oak chest gaping wide open to reveal rows of glistening curved bone teeth, dark fleshy interior gums, and a thick coiled purple tongue. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean."
+      "subject": "Horrifying fanged dungeon mimic monster disguised as an iron-bound oak treasure chest with wooden lid hinged wide open, massive jagged rows of sharp ivory bone teeth, dark fleshy gums, long wet coiled purple tongue hanging out",
+      "prompt": "Horrifying fanged dungeon mimic monster disguised as an iron-bound oak treasure chest with wooden lid hinged wide open, massive jagged rows of sharp ivory bone teeth, dark fleshy gums, long wet coiled purple tongue hanging out. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean.",
+      "negative_prompt": "closed chest, shut lid, sealed box, normal chest, locked"
     },
     {
       "id": "cc0_gorilla",
@@ -1840,8 +1846,9 @@
       "mesh_output": "assets/hyperreal/meshes/creatures/abfp_hydra.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/creatures/abfp_hydra.glb",
       "rigged_mesh_output": "assets/hyperreal/work/rigged/creatures/abfp_hydra.glb",
-      "subject": "Monstrous five-headed swamp hydra beast, heavy scarred dark olive-green armored crocodilian torso, four thick clawed pillar legs, thick tail, and five serpentine horned dragon-like necks fanning cleanly apart",
-      "prompt": "Monstrous five-headed swamp hydra beast, heavy scarred dark olive-green armored crocodilian torso, four thick clawed pillar legs, thick tail, and five serpentine horned dragon-like necks fanning cleanly apart. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean."
+      "subject": "Five-headed green dragon hydra monster with five separate long scaly necks and five snarling horned reptilian heads fanning out symmetrically from one armored four-legged dark olive swamp reptile body and thick tail",
+      "prompt": "Five-headed green dragon hydra monster with five separate long scaly necks and five snarling horned reptilian heads fanning out symmetrically from one armored four-legged dark olive swamp reptile body and thick tail. Single isolated full-body 3D dark-fantasy game character asset, Unreal Engine 5 photorealistic PBR sculpt, ultra-detailed realistic anatomy and weathered textures, standing cleanly in a balanced symmetrical neutral front-three-quarter pose with limbs clearly separated from the body for 3D rigging, flat-footed with NO pedestal, NO plinth, NO ground plane, NO text, NO props floating around it, centered with generous margin on a pure uniform solid light-neutral gray studio background, even soft shadowless studio lighting so albedo textures stay clean.",
+      "negative_prompt": "single head, one head, two-legged, wings"
     },
     {
       "id": "abfp_basilisk",
@@ -2667,8 +2674,9 @@
       "concept_image": "assets/hyperreal/concepts/items/abfp_bolts.jpg",
       "mesh_output": "assets/hyperreal/meshes/items/abfp_bolts.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/items/abfp_bolts.glb",
-      "subject": "Bundle of six medieval steel-tipped crossbow quarrels tied with leather twine, dark hardwood shafts and weathered parchment fletching",
-      "prompt": "Bundle of six medieval steel-tipped crossbow quarrels tied with leather twine, dark hardwood shafts and weathered parchment fletching. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting."
+      "subject": "Tight bundle of six short wooden bolts tied together with leather cord, heavy steel pyramid arrowheads on one end, cream parchment fletching vanes on other end, medieval ammunition bundle",
+      "prompt": "Tight bundle of six short wooden bolts tied together with leather cord, heavy steel pyramid arrowheads on one end, cream parchment fletching vanes on other end, medieval ammunition bundle. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting.",
+      "negative_prompt": "crossbow, bow, frame, trigger, stock, wooden stand, weapon launcher"
     },
     {
       "id": "abfp_whip",
@@ -2705,8 +2713,9 @@
       "concept_image": "assets/hyperreal/concepts/items/abfp_flail.jpg",
       "mesh_output": "assets/hyperreal/meshes/items/abfp_flail.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/items/abfp_flail.glb",
-      "subject": "Brutal medieval iron spiked morningstar ball-and-chain war flail with forged iron links and leather-wrapped ash handle",
-      "prompt": "Brutal medieval iron spiked morningstar ball-and-chain war flail with forged iron links and leather-wrapped ash handle. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting."
+      "subject": "Medieval one-handed war flail weapon, long straight leather-wrapped dark ash wooden handle held upright, short forged iron chain at top attached to a compact dark iron spiked morningstar ball",
+      "prompt": "Medieval one-handed war flail weapon, long straight leather-wrapped dark ash wooden handle held upright, short forged iron chain at top attached to a compact dark iron spiked morningstar ball. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting.",
+      "negative_prompt": "detached handle, floating parts, giant sphere, two chains"
     },
     {
       "id": "abfp_robe",
@@ -2803,8 +2812,9 @@
       "concept_image": "assets/hyperreal/concepts/items/abfp_projectile_arrow.jpg",
       "mesh_output": "assets/hyperreal/meshes/items/abfp_projectile_arrow.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/items/abfp_projectile_arrow.glb",
-      "subject": "Single realistic medieval bodkin-point war arrow with forged steel arrowhead, straight ash wood shaft, and barred goose-feather fletching",
-      "prompt": "Single realistic medieval bodkin-point war arrow with forged steel arrowhead, straight ash wood shaft, and barred goose-feather fletching. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting."
+      "subject": "Single realistic medieval wooden war arrow centered diagonally, sharp triangular forged steel arrowhead at top end, straight ash wood shaft, three large barred brown-white goose feather fletching vanes at bottom nock end",
+      "prompt": "Single realistic medieval wooden war arrow centered diagonally, sharp triangular forged steel arrowhead at top end, straight ash wood shaft, three large barred brown-white goose feather fletching vanes at bottom nock end. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting.",
+      "negative_prompt": "double-ended, spear, two heads, quiver, multiple arrows, bow"
     },
     {
       "id": "abfp_projectile_bolt",
@@ -2903,8 +2913,9 @@
       "concept_image": "assets/hyperreal/concepts/items/abfp_axe.jpg",
       "mesh_output": "assets/hyperreal/meshes/items/abfp_axe.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/items/abfp_axe.glb",
-      "subject": "Battle-scarred medieval bearded iron war battleaxe with forged curved steel head, iron langets, and grain-detailed dark ash hardwood haft",
-      "prompt": "Battle-scarred medieval bearded iron war battleaxe with forged curved steel head, iron langets, and grain-detailed dark ash hardwood haft. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting."
+      "subject": "Full-length medieval bearded iron battleaxe zoomed out with wide empty gray margin at top and bottom, curved etched steel blade, dark ash wooden handle with iron pommel cap completely visible",
+      "prompt": "Full-length medieval bearded iron battleaxe zoomed out with wide empty gray margin at top and bottom, curved etched steel blade, dark ash wooden handle with iron pommel cap completely visible. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting.",
+      "negative_prompt": "cropped handle, cut off bottom, zoomed in"
     },
     {
       "id": "abfp_staff",
@@ -3180,8 +3191,9 @@
       "concept_image": "assets/hyperreal/concepts/items/abfp_shield.jpg",
       "mesh_output": "assets/hyperreal/meshes/items/abfp_shield.glb",
       "raw_mesh_output": "assets/hyperreal/work/raw_meshes/items/abfp_shield.glb",
-      "subject": "Battle-scarred medieval oak-and-iron heater shield with riveted forged steel rim, iron boss, leather straps, and faded weathered crest",
-      "prompt": "Battle-scarred medieval oak-and-iron heater shield with riveted forged steel rim, iron boss, leather straps, and faded weathered crest. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting."
+      "subject": "Battle-scarred medieval wooden kite shield faced straight forward, pointed triangular knight battle shield with riveted forged steel rim, weathered scarred oak planks, iron central shield boss, faded dark heraldic crest",
+      "prompt": "Battle-scarred medieval wooden kite shield faced straight forward, pointed triangular knight battle shield with riveted forged steel rim, weathered scarred oak planks, iron central shield boss, faded dark heraldic crest. Single isolated 3D dark-fantasy medieval RPG item prop asset, Unreal Engine 5 photorealistic PBR game mesh, rich realistic forged steel, weathered hardwood, aged leather, tarnished gold, and hand-blown glass materials with authentic wear and craftsmanship, clean front-three-quarter studio product view upright and centered with generous margin on a pure uniform solid light-neutral gray studio background, NO pedestal, NO ground shadow, NO text, NO hand holding it, even soft shadowless studio lighting.",
+      "negative_prompt": "stove, heater, furnace, fireplace, barrel, bucket, cylinder, legs, stand, pedestal, fire, flame"
     },
     {
       "id": "abfp_cloak",

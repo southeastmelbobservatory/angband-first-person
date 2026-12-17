@@ -221,17 +221,25 @@ def main() -> int:
             else:
                 # Put compact Image-to-3D studio cues FIRST (~16-18 tokens) so the full
                 # creature/item body description fits cleanly inside CLIP's 77-token window.
-                pose_hint = "wings spread" if entry.get("is_flying") else "front A-pose"
+                archetype = entry.get("motion_archetype", "biped")
                 if entry["category"] == "item":
-                    prefix = "3D UE5 PBR RPG item centered on plain gray studio background, no pedestal: "
+                    prefix = "3D UE5 PBR RPG item centered with wide margin on plain gray studio background, no pedestal: "
+                elif "winged" in archetype:
+                    prefix = "full-body 3D UE5 game creature on plain gray studio background, wings spread, no base: "
+                elif entry.get("is_flying"):
+                    prefix = "full-body 3D UE5 floating game creature on plain gray studio background, hovering midair: "
+                elif archetype in ("quadruped", "arachnid_insect", "serpent"):
+                    prefix = "full-body 3D UE5 game creature on plain gray studio background, standing on all feet: "
                 else:
-                    prefix = f"full-body head-to-toe 3D UE5 game creature on plain gray studio background, {pose_hint}: "
+                    prefix = "full-body head-to-feet 3D UE5 game character on plain gray studio background, front A-pose: "
                 subject = entry["subject"]
                 words = subject.split()
                 tokenizers = [t for t in (getattr(pipe, "tokenizer", None), getattr(pipe, "tokenizer_2", None)) if t is not None]
                 while len(words) > 6 and any(len(t.encode(prefix + " ".join(words))) > 75 for t in tokenizers):
                     words.pop()
                 sdxl_prompt = prefix + " ".join(words)
+                extra_neg = entry.get("negative_prompt", "").strip()
+                sdxl_neg = f"{extra_neg}, {SDXL_NEGATIVE}" if extra_neg else SDXL_NEGATIVE
 
                 # Run diffusion on RX 9060 XT GPU (bfloat16) -> decode latent in exact float32 on CPU.
                 # Automatically retry up to 4 seeds if the studio border/framing quality gate fails.
@@ -245,7 +253,7 @@ def main() -> int:
                     with torch.inference_mode():
                         latents = pipe(
                             prompt=sdxl_prompt,
-                            negative_prompt=SDXL_NEGATIVE,
+                            negative_prompt=sdxl_neg,
                             width=args.size,
                             height=args.size,
                             num_inference_steps=steps,
