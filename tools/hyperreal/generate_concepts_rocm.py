@@ -34,8 +34,46 @@ DEFAULT_CATALOG = REPO_ROOT / "assets" / "hyperreal" / "concepts" / "catalog.jso
 SDXL_NEGATIVE = (
     "chibi, cartoon, anime, lowpoly, clay, plastic, blurry, watermark, text, label, "
     "pedestal, plinth, base, stand, dungeon wall, background clutter, dramatic black shadows, "
-    "cropped, cut off, extra limbs, multiple characters, split view, turnaround sheet, collage"
+    "cropped, cut off, cropped head, headless, portrait, bust, waist-up, close-up, back view, "
+    "rear view, polka dots, spots, patterned background, static noise, grass, cave, rocks, outdoor, "
+    "extra limbs, multiple characters, split view, turnaround sheet, collage"
 )
+
+
+def check_studio_concept_quality(arr) -> tuple[bool, str]:
+    """Validate that a generated concept image has a clean uniform light-neutral studio
+    border (no static/polka-dot corruption, outdoor scenery, or cropped-off head/feet)
+    and a real textured subject in the center."""
+    import numpy as np
+
+    if not np.isfinite(arr).all():
+        return False, "non-finite pixels"
+    h, w, _ = arr.shape
+    m = max(16, min(h, w) // 32)
+    top = arr[:m, :, :]
+    bot = arr[-m:, :, :]
+    left = arr[m:-m, :m, :]
+    right = arr[m:-m, -m:, :]
+    border = np.concatenate(
+        [top.reshape(-1, 3), bot.reshape(-1, 3), left.reshape(-1, 3), right.reshape(-1, 3)],
+        axis=0,
+    )
+    border_std = float(border.std())
+    border_mean = float(border.mean())
+    top_std = float(top.std())
+    center = arr[h // 5 : (4 * h) // 5, w // 5 : (4 * w) // 5, :]
+    center_std = float(center.std())
+    full_std = float(arr.std())
+
+    if full_std < 6.0 or center_std < 12.0:
+        return False, f"flat/blank subject (center_std={center_std:.1f}, full_std={full_std:.1f})"
+    if border_mean < 105.0:
+        return False, f"dark/corrupt background (border_mean={border_mean:.1f})"
+    if border_std > 24.0:
+        return False, f"noisy/patterned/cropped border (border_std={border_std:.1f})"
+    if top_std > 28.0:
+        return False, f"top edge cropped/noisy (top_std={top_std:.1f})"
+    return True, f"ok (center_std={center_std:.1f}, border_std={border_std:.1f}, border_mean={border_mean:.0f})"
 
 
 def filter_assets(assets: list[dict], category: str, tier: str, ids: list[str] | None) -> list[dict]:
@@ -59,26 +97,32 @@ def load_pipeline(model_key: str, model_id: str | None):
     from diffusers import FluxPipeline, StableDiffusionXLPipeline
 
     if model_key == "sdxl":
+        from diffusers import DPMSolverMultistepScheduler
+
         repo_id = model_id or "RunDiffusion/Juggernaut-XL-v9"
-        print(f"[Stage 0] Loading ungated SDXL ({repo_id}) in float16 (GPU UNet + exact CPU float32 VAE)...")
+        print(f"[Stage 0] Loading ungated SDXL ({repo_id}) in bfloat16 + DPM++ 2M Karras (CPU float32 VAE)...")
         pipe = StableDiffusionXLPipeline.from_pretrained(
             repo_id,
             torch_dtype=torch.float16,
             variant="fp16",
             use_safetensors=True,
         )
+        pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+            pipe.scheduler.config,
+            use_karras_sigmas=True,
+        )
         # Detach VAE onto CPU in exact float32 (setting pipe.vae = None so pipe.device
-        # resolves to cuda:0 from text_encoder/unet). Keeps UNet+CLIP on GPU (~6.8 GB VRAM,
-        # full speed) and eliminates BOTH SDXL FP16 VAE NaNs (black images) AND RDNA 4
-        # (gfx1200) ROCm VAE conv2d illegal-instruction crashes!
+        # resolves to cuda:0 from text_encoder/unet). Run UNet + CLIP in bfloat16 on
+        # RDNA 4 (native WMMA BF16 with FP32 exponent range -> zero FP16 NaN/dot-noise overflows!).
         vae_cpu = pipe.vae.to("cpu", dtype=torch.float32)
         vae_cpu.eval()
         pipe._abfp_vae_cpu = vae_cpu
         pipe.vae = None
-        pipe.unet.to("cuda", dtype=torch.float16)
-        pipe.text_encoder.to("cuda", dtype=torch.float16)
+        compute_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        pipe.unet.to("cuda", dtype=compute_dtype)
+        pipe.text_encoder.to("cuda", dtype=compute_dtype)
         if getattr(pipe, "text_encoder_2", None) is not None:
-            pipe.text_encoder_2.to("cuda", dtype=torch.float16)
+            pipe.text_encoder_2.to("cuda", dtype=compute_dtype)
         return pipe, "sdxl"
     elif model_key == "flux-lite":
         repo_id = model_id or "Freepik/flux.1-lite-8B-alpha"
@@ -175,12 +219,13 @@ def main() -> int:
                     generator=gen,
                 ).images[0]
             else:
-                # Put critical Image-to-3D studio cues FIRST and fit BOTH CLIP tokenizers <= 75 tokens
-                pose_hint = "wings spread wide" if entry.get("is_flying") else "neutral open A-pose"
+                # Put compact Image-to-3D studio cues FIRST (~16-18 tokens) so the full
+                # creature/item body description fits cleanly inside CLIP's 77-token window.
+                pose_hint = "wings spread" if entry.get("is_flying") else "front A-pose"
                 if entry["category"] == "item":
-                    prefix = "3D UE5 PBR RPG item render, solid light-gray studio background, no pedestal, no shadow, centered: "
+                    prefix = "3D UE5 PBR RPG item centered on plain gray studio background, no pedestal: "
                 else:
-                    prefix = f"full-body 3D UE5 PBR render, solid light-gray studio background, no pedestal, no shadow, {pose_hint}: "
+                    prefix = f"full-body head-to-toe 3D UE5 game creature on plain gray studio background, {pose_hint}: "
                 subject = entry["subject"]
                 words = subject.split()
                 tokenizers = [t for t in (getattr(pipe, "tokenizer", None), getattr(pipe, "tokenizer_2", None)) if t is not None]
@@ -188,22 +233,50 @@ def main() -> int:
                     words.pop()
                 sdxl_prompt = prefix + " ".join(words)
 
-                # Run diffusion on RX 9060 XT GPU -> decode latent in exact float32 on CPU
-                with torch.inference_mode():
-                    latents = pipe(
-                        prompt=sdxl_prompt,
-                        negative_prompt=SDXL_NEGATIVE,
-                        width=args.size,
-                        height=args.size,
-                        num_inference_steps=steps,
-                        guidance_scale=6.5,
-                        generator=gen,
-                        output_type="latent",
-                    ).images
-                    vae_cpu = pipe._abfp_vae_cpu
-                    latents_cpu = latents.detach().to("cpu", dtype=torch.float32) / vae_cpu.config.scaling_factor
-                    decoded = vae_cpu.decode(latents_cpu, return_dict=False)[0]
-                    img = pipe.image_processor.postprocess(decoded, output_type="pil")[0]
+                # Run diffusion on RX 9060 XT GPU (bfloat16) -> decode latent in exact float32 on CPU.
+                # Automatically retry up to 4 seeds if the studio border/framing quality gate fails.
+                import numpy as np
+
+                best_img = None
+                best_score = 1e9
+                max_attempts = 4
+                for attempt in range(max_attempts):
+                    try_gen = torch.Generator(device="cpu").manual_seed(asset_seed + attempt * 7919)
+                    with torch.inference_mode():
+                        latents = pipe(
+                            prompt=sdxl_prompt,
+                            negative_prompt=SDXL_NEGATIVE,
+                            width=args.size,
+                            height=args.size,
+                            num_inference_steps=steps,
+                            guidance_scale=5.5,
+                            generator=try_gen,
+                            output_type="latent",
+                        ).images
+                        vae_cpu = pipe._abfp_vae_cpu
+                        latents_cpu = latents.detach().to("cpu", dtype=torch.float32) / vae_cpu.config.scaling_factor
+                        decoded = vae_cpu.decode(latents_cpu, return_dict=False)[0]
+                        cand_img = pipe.image_processor.postprocess(decoded, output_type="pil")[0]
+                    cand_arr = np.asarray(cand_img.convert("RGB"), dtype=np.float32)
+                    ok, reason = check_studio_concept_quality(cand_arr)
+                    # Track cleanest candidate as fallback (lower border std = cleaner backdrop)
+                    h_c, w_c, _ = cand_arr.shape
+                    m_c = max(16, min(h_c, w_c) // 32)
+                    b_std = float(np.concatenate([
+                        cand_arr[:m_c].reshape(-1, 3), cand_arr[-m_c:].reshape(-1, 3),
+                        cand_arr[m_c:-m_c, :m_c].reshape(-1, 3), cand_arr[m_c:-m_c, -m_c:].reshape(-1, 3),
+                    ], axis=0).std())
+                    if ok:
+                        img = cand_img
+                        break
+                    if np.isfinite(cand_arr).all() and float(cand_arr.std()) >= 6.0 and b_std < best_score:
+                        best_score = b_std
+                        best_img = cand_img
+                    print(f"          [retry {attempt + 1}/{max_attempts}] rejected {entry['id']}: {reason}")
+                else:
+                    if best_img is None:
+                        raise RuntimeError(f"All {max_attempts} attempts failed quality gate for {entry['id']}")
+                    img = best_img
             import numpy as np
 
             arr = np.asarray(img.convert("RGB"), dtype=np.float32)
