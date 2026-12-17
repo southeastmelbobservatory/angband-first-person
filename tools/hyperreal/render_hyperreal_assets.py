@@ -457,6 +457,18 @@ def run_pass_paint(
                     )
             except Exception as sup_exc:
                 print(f"[Pass 1B] Note: could not wrap RealESRGAN offload: {sup_exc}")
+
+            # Preserve full 2048x2048 baked PBR textures (upstream defaults to downsample=True -> 1024x1024)
+            try:
+                _orig_save_mesh = paint_pipeline.render.save_mesh
+
+                def _save_mesh_fullres(save_path, downsample=False):
+                    return _orig_save_mesh(save_path, downsample=False)
+
+                paint_pipeline.render.save_mesh = _save_mesh_fullres
+                print("[Pass 1B] Preserving full 2048x2048 baked PBR textures (downsample=False).")
+            except Exception as save_exc:
+                print(f"[Pass 1B] Note: could not wrap save_mesh full-res: {save_exc}")
         else:
             sys.path.insert(0, str(hy_dir))
             from hy3dgen.texgen import Hunyuan3DPaintPipeline
