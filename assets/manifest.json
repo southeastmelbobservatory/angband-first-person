@@ -894,7 +894,8 @@
       "rigged": true,
       "keywords": [
         "revenant",
-        "wight",
+        "forest wight",
+        "grave wight",
         "hand druj",
         "skull druj"
       ],
@@ -961,8 +962,9 @@
       "unreal_dest": "/Game/Assets/Creatures/Unified/SkeletonMinion",
       "rigged": true,
       "keywords": [
-        "wight",
-        "barrow"
+        "barrow wight",
+        "barrow",
+        "wight"
       ],
       "scale": [
         1.0,
@@ -3985,8 +3987,8 @@
         4
       ],
       "rotation_offset": [
-        0,
-        0,
+        -86,
+        20,
         0
       ],
       "float_and_spin": false,
@@ -4054,8 +4056,8 @@
         4
       ],
       "rotation_offset": [
-        0,
-        0,
+        -86,
+        20,
         0
       ],
       "float_and_spin": false,
@@ -4163,13 +4165,19 @@
         "wine",
         "pint",
         "whisky",
-        "whiskey"
+        "whiskey",
+        "miruvor",
+        "liquor",
+        "draught"
       ],
       "keywords": [
         "ale",
         "wine",
         "pint",
-        "whisky"
+        "whisky",
+        "miruvor",
+        "liquor",
+        "draught"
       ],
       "scale": [
         1.25,
@@ -4528,9 +4536,6 @@
       "dest": "items/abfp_scythe.glb",
       "unreal_dest": "/Game/Assets/Items",
       "entry_name": "Scythe",
-      "category_ids": [
-        8
-      ],
       "keywords": [
         "scythe"
       ],
@@ -4551,7 +4556,11 @@
       ],
       "float_and_spin": false,
       "emit_light": false,
-      "license": "CC0-1.0"
+      "license": "CC0-1.0",
+      "scoped_category_id": 8,
+      "scoped_keywords": [
+        "scythe"
+      ]
     },
     {
       "id": "abfp_spear",
@@ -5090,8 +5099,8 @@
         2
       ],
       "rotation_offset": [
-        0,
-        0,
+        -86,
+        20,
         0
       ],
       "float_and_spin": false,
@@ -5132,8 +5141,8 @@
         2
       ],
       "rotation_offset": [
-        0,
-        0,
+        -86,
+        20,
         0
       ],
       "float_and_spin": false,
