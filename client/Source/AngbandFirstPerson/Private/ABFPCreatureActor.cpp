@@ -530,6 +530,90 @@ namespace
         return false;
     }
 
+    bool ShouldApplyColorVariantTint(const FString& Lower, bool bAttrMulti, bool bAttrClear, bool bAttrFlicker)
+    {
+        if (bAttrMulti || bAttrClear || bAttrFlicker)
+        {
+            return true;
+        }
+        static const TCHAR* ColorVariantWords[] = {
+            TEXT("white"), TEXT("black"), TEXT("red"), TEXT("crimson"), TEXT("scarlet"),
+            TEXT("blood"), TEXT("bloodshot"), TEXT("fire"), TEXT("flame"), TEXT("hell"),
+            TEXT("blue"), TEXT("azure"), TEXT("cobalt"), TEXT("frost"), TEXT("ice"),
+            TEXT("cold"), TEXT("water"), TEXT("snow"), TEXT("winter"),
+            TEXT("green"), TEXT("emerald"), TEXT("jade"), TEXT("acid"), TEXT("poison"),
+            TEXT("venom"), TEXT("rot"),
+            TEXT("yellow"), TEXT("gold"), TEXT("golden"), TEXT("amber"), TEXT("orange"),
+            TEXT("copper"), TEXT("copperhead"), TEXT("bronze"), TEXT("brass"),
+            TEXT("purple"), TEXT("violet"), TEXT("amethyst"), TEXT("magenta"), TEXT("pink"),
+            TEXT("rose"), TEXT("brown"), TEXT("umber"), TEXT("ochre"), TEXT("clay"),
+            TEXT("sand"), TEXT("earth"), TEXT("mud"),
+            TEXT("grey"), TEXT("gray"), TEXT("silver"), TEXT("mithril"), TEXT("platinum"),
+            TEXT("iron"), TEXT("steel"), TEXT("metallic"), TEXT("slate"), TEXT("stone"), TEXT("ash"),
+            TEXT("dark"), TEXT("shadow"), TEXT("night"), TEXT("ebony"), TEXT("obsidian"),
+            TEXT("ivory"), TEXT("pale"),
+            TEXT("clear"), TEXT("crystal"), TEXT("ethereal"), TEXT("spectral"),
+            TEXT("shimmering"), TEXT("multi-hued"), TEXT("rainbow"), TEXT("prismatic"),
+            TEXT("chaos"), TEXT("nexus"), TEXT("plasma"), TEXT("aether"), TEXT("gravity"),
+            TEXT("inertia"), TEXT("time"), TEXT("sound"), TEXT("shards"),
+            TEXT("disenchanter"), TEXT("radiation"), TEXT("light"), TEXT("air"),
+            TEXT("lightning"), TEXT("storm"), TEXT("electric"), TEXT("energy"), TEXT("mana"),
+            TEXT("law"), TEXT("balance"), TEXT("power"),
+        };
+        for (const TCHAR* Word : ColorVariantWords)
+        {
+            if (ContainsWholeWord(Lower, Word))
+            {
+                return true;
+            }
+        }
+        static const TCHAR* ChromaticFamilies[] = {
+            TEXT("jelly"), TEXT("ooze"), TEXT("icky thing"), TEXT("mold"),
+            TEXT("mushroom"), TEXT("worm mass"), TEXT("vortex"), TEXT("hound"),
+            TEXT("quylthulg"), TEXT("elemental"), TEXT("creeping"),
+        };
+        for (const TCHAR* Fam : ChromaticFamilies)
+        {
+            if (Lower.Contains(Fam))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    FLinearColor RefineVariantTintColor(const FString& Lower, int32 Attr, const FLinearColor& RawAttrColor)
+    {
+        /* Angband's classic terminal palette maps "black" monsters to COLOUR_L_DARK (medium grey)
+           or COLOUR_SLATE so they stay visible against black terminal backgrounds. On 3D PBR meshes
+           under torchlight, honour explicit color names cleanly so black ants/nagas/dragons are truly
+           glossy obsidian-black and white/silver/gold/copper variants are unmistakably distinct. */
+        if (!Lower.Contains(TEXT("multi-hued")))
+        {
+            if (ContainsWholeWord(Lower, TEXT("black")) || ContainsWholeWord(Lower, TEXT("ebony")) || ContainsWholeWord(Lower, TEXT("obsidian")))
+            {
+                return FLinearColor::FromSRGBColor(FColor(34, 36, 44));
+            }
+            if (ContainsWholeWord(Lower, TEXT("white")) || ContainsWholeWord(Lower, TEXT("ivory")) || ContainsWholeWord(Lower, TEXT("snow")))
+            {
+                return FLinearColor::FromSRGBColor(FColor(246, 248, 252));
+            }
+            if (ContainsWholeWord(Lower, TEXT("silver")) || ContainsWholeWord(Lower, TEXT("mithril")))
+            {
+                return FLinearColor::FromSRGBColor(FColor(206, 214, 226));
+            }
+            if (ContainsWholeWord(Lower, TEXT("gold")) || ContainsWholeWord(Lower, TEXT("golden")))
+            {
+                return FLinearColor::FromSRGBColor(FColor(250, 206, 44));
+            }
+            if (ContainsWholeWord(Lower, TEXT("copper")) || ContainsWholeWord(Lower, TEXT("copperhead")) || ContainsWholeWord(Lower, TEXT("bronze")))
+            {
+                return FLinearColor::FromSRGBColor(FColor(214, 118, 56));
+            }
+        }
+        return (Attr >= 0) ? RawAttrColor : FLinearColor::White;
+    }
+
     FVector ComputeVariantScaleMul(const FString& Lower, bool bUnique)
     {
         FVector Mul(1.0f, 1.0f, 1.0f);
@@ -828,8 +912,17 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
         bAttrFlicker = Lower.Contains(TEXT("chaos")) || Lower.Contains(TEXT("nexus")) || Lower.Contains(TEXT("illusionist"));
     }
 
-    bVariantHasTint = (Attr >= 0) || bAttrMulti;
-    VariantTintColor = (Attr >= 0) ? AngbandColorFromAttr(Attr) : FLinearColor::White;
+    if (Attr < 0)
+    {
+        Attr = InferAttrFromMonsterName(Lower);
+    }
+    const bool bApplyColorTint = ((Attr >= 0) || bAttrMulti) &&
+        ShouldApplyColorVariantTint(Lower, bAttrMulti, bAttrClear, bAttrFlicker);
+    bVariantHasTint = bApplyColorTint;
+    const FLinearColor RawAttrColor = (Attr >= 0) ? AngbandColorFromAttr(Attr) : FLinearColor::White;
+    VariantTintColor = bApplyColorTint
+        ? RefineVariantTintColor(Lower, Attr, RawAttrColor)
+        : FLinearColor::White;
     VariantScaleMul = ComputeVariantScaleMul(Lower, bIsUniqueBoss);
 
     if (bIsUniqueBoss)
@@ -847,7 +940,7 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
         BaseRimColor = VariantTintColor * 1.35f;
         BaseRimStrength = 0.48f;
     }
-    else
+    else if (bApplyColorTint)
     {
         BaseRimColor = FLinearColor(
             FMath::Clamp(VariantTintColor.R * 0.45f + 0.14f, 0.0f, 1.0f),
@@ -855,6 +948,12 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
             FMath::Clamp(VariantTintColor.B * 0.45f + 0.10f, 0.0f, 1.0f),
             1.0f);
         BaseRimStrength = 0.14f;
+    }
+    else
+    {
+        /* Neutral warm dungeon rim for uncolored natural creatures/townsfolk so ASCII colors never bleed */
+        BaseRimColor = FLinearColor(0.24f, 0.21f, 0.18f, 1.0f);
+        BaseRimStrength = 0.08f;
     }
 
     if (bUsingCustomVisual)
@@ -880,7 +979,7 @@ void AABFPCreatureActor::ApplyVariantMetadata(const FString& Name, int32 Variant
                 }
             }
 
-            const float TintAmt = bVariantHasTint ? (bAttrClear ? 0.52f : 0.82f) : 0.0f;
+            const float TintAmt = bVariantHasTint ? (bAttrClear ? 0.62f : 0.96f) : 0.0f;
             const bool bRootedFlora = bStationaryFloraSpecies || Lower.Contains(TEXT("mold")) ||
                 Lower.Contains(TEXT("mushroom")) || Lower.Contains(TEXT("shrieker")) || Lower.Contains(TEXT("statue"));
             const float VertexAnimAmp = bStatusHeld ? 0.0f

@@ -1571,32 +1571,66 @@ def build_creature_textured_master_material():
     except Exception as exc:
         unreal.log_warning(f"[ABFP] CreatureTexturedMaster UV mask fallback: {exc}")
 
-    lum_w = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -520, -340)
+    lum_w = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -640, -340)
     lum_w.set_editor_property("constant", unreal.LinearColor(0.299, 0.587, 0.114, 1.0))
-    lum_dot = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -360, -320)
+    lum_dot = mel.create_material_expression(mat, unreal.MaterialExpressionDotProduct, -480, -320)
     mel.connect_material_expressions(base_tex, "", lum_dot, "A")
     mel.connect_material_expressions(lum_w, "", lum_dot, "B")
 
-    lum_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, -240)
-    lum_k.set_editor_property("r", 1.42)
-    lum_sc = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -220, -320)
-    mel.connect_material_expressions(lum_dot, "", lum_sc, "A")
+    # BaseTexture is decoded to linear space in UE5 (so medium-dark red/brown albedos like abfp_ant
+    # have linear lum ~0.08-0.15). Taking Sqrt(Max(lum, 0.001)) restores perceptual detail contrast so
+    # white/silver/yellow variants of dark base meshes stay unmistakably bright while black variants stay obsidian.
+    lum_detail = lum_dot
+    try:
+        lum_eps = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -480, -240)
+        lum_eps.set_editor_property("r", 0.001)
+        lum_safe = mel.create_material_expression(mat, unreal.MaterialExpressionMax, -360, -320)
+        mel.connect_material_expressions(lum_dot, "", lum_safe, "A")
+        mel.connect_material_expressions(lum_eps, "", lum_safe, "B")
+        lum_sqrt = mel.create_material_expression(mat, unreal.MaterialExpressionSquareRoot, -250, -320)
+        if connect_single_input(mel, lum_safe, "", lum_sqrt):
+            lum_detail = lum_sqrt
+    except Exception as exc:
+        unreal.log_warning(f"[ABFP] CreatureTexturedMaster sqrt luminance fallback: {exc}")
+
+    lum_k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -250, -240)
+    lum_k.set_editor_property("r", 1.25)
+    lum_sc = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -140, -320)
+    mel.connect_material_expressions(lum_detail, "", lum_sc, "A")
     mel.connect_material_expressions(lum_k, "", lum_sc, "B")
 
-    lum_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -220, -240)
-    lum_b.set_editor_property("r", 0.06)
-    lum_add = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -90, -320)
+    lum_b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -140, -240)
+    lum_b.set_editor_property("r", 0.12)
+    lum_add = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -30, -320)
     mel.connect_material_expressions(lum_sc, "", lum_add, "A")
     mel.connect_material_expressions(lum_b, "", lum_add, "B")
 
-    recol = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 40, -380)
-    mel.connect_material_expressions(var_tint, "", recol, "A")
-    mel.connect_material_expressions(lum_add, "", recol, "B")
+    lum_clamped = lum_add
+    try:
+        cl_node = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, 50, -320)
+        cl_node.set_editor_property("min_default", 0.12)
+        cl_node.set_editor_property("max_default", 1.28)
+        if connect_single_input(mel, lum_add, "", cl_node):
+            lum_clamped = cl_node
+    except Exception:
+        pass
 
-    final_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 190, -220)
+    recol = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 140, -380)
+    mel.connect_material_expressions(var_tint, "", recol, "A")
+    mel.connect_material_expressions(lum_clamped, "", recol, "B")
+
+    alpha_sat = alpha_node
+    try:
+        sat_a = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, 80, 120)
+        if connect_single_input(mel, alpha_node, "", sat_a):
+            alpha_sat = sat_a
+    except Exception:
+        pass
+
+    final_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 250, -220)
     mel.connect_material_expressions(base_tex, "", final_lerp, "A")
     mel.connect_material_expressions(recol, "", final_lerp, "B")
-    mel.connect_material_expressions(alpha_node, "", final_lerp, "Alpha")
+    mel.connect_material_expressions(alpha_sat, "", final_lerp, "Alpha")
 
     mel.connect_material_property(final_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
@@ -1791,19 +1825,11 @@ def wrap_creature_mesh_with_variant_materials(
 
     rect = [0.0, 0.0, 1.0, 1.0] if is_hyperreal else entry.get("tint_uv_rect", [0.0, 0.0, 1.0, 1.0])
     roughness = float(entry.get("fallback_roughness", 0.78))
-    # For hyper-real 2K PBR creatures, preserve full natural albedo paint by default (TintScale=0.0)
-    # and only apply subtle Angband color-variant tinting (0.28) to chromatic monster families.
-    chromatic_tokens = (
-        "dragon", "wyvern", "hound", "jelly", "mold", "ooze", "pudding", "mushroom",
-        "coins", "spider", "worm", "lizard", "slime", "elemental", "demon", "ghost",
-        "wraith", "giant", "golem", "eye", "cube", "hydra", "serpent", "centipede",
-        "beetle", "ant", "drake", "vortex", "quylthulg",
-    )
-    eid_low = entry["id"].lower()
-    if is_hyperreal:
-        hr_tint_scale = 0.28 if any(tok in eid_low for tok in chromatic_tokens) else 0.0
-    else:
-        hr_tint_scale = 1.0
+    # Keep full TintScale=1.0 on all creature materials; ABFPCreatureActor.cpp selectively
+    # drives TintStrength=0.90 for explicit Angband color/elemental variants (giant white ant,
+    # giant black ant, blue yeek, green naga, silver mouse, dragons, jellies, molds, etc.)
+    # and TintStrength=0.0 for natural uncolored species (townsfolk, soldier ant, Morgoth).
+    hr_tint_scale = 1.0
     mel = unreal.MaterialEditingLibrary
     wrapped = 0
 
