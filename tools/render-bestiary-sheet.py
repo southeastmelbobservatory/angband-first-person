@@ -88,7 +88,7 @@ def write_gray_png(path: Path, gray: np.ndarray):
     path.write_bytes(png)
 
 
-def decode_image_bytes(img_bytes: bytes):
+def decode_image_bytes(img_bytes: bytes, tex_res: int = 512):
     """Decode PNG/JPEG bytes into an (H, W, 3) float32 [0..1] array using ffmpeg."""
     try:
         proc = subprocess.run(
@@ -100,7 +100,7 @@ def decode_image_bytes(img_bytes: bytes):
                 "-i",
                 "pipe:0",
                 "-vf",
-                "scale=256:256:flags=bilinear",
+                f"scale={tex_res}:{tex_res}:flags=bilinear",
                 "-f",
                 "rawvideo",
                 "-pix_fmt",
@@ -109,12 +109,12 @@ def decode_image_bytes(img_bytes: bytes):
             ],
             input=img_bytes,
             capture_output=True,
-            timeout=10,
+            timeout=15,
         )
-        if proc.returncode == 0 and len(proc.stdout) == 256 * 256 * 3:
+        if proc.returncode == 0 and len(proc.stdout) == tex_res * tex_res * 3:
             return (
                 np.frombuffer(proc.stdout, dtype=np.uint8)
-                .reshape((256, 256, 3))
+                .reshape((tex_res, tex_res, 3))
                 .astype(np.float32)
                 / 255.0
             )
@@ -285,9 +285,10 @@ def load_gltf_mesh(path: Path, entry: dict):
                     tex_img = get_image_rgb(int(src_idx))
         mat_textures.append(tex_img)
 
+    is_hyperreal = bool(entry.get("_is_hyperreal", False))
     has_skinned_mesh = any("mesh" in n and "skin" in n for n in nodes)
     fallback_srgb = None
-    if entry.get("fallback_color") and not entry.get("use_vertex_color"):
+    if not is_hyperreal and entry.get("fallback_color") and not entry.get("use_vertex_color"):
         fc = np.array(entry["fallback_color"], dtype=np.float32)
         fallback_srgb = np.power(np.clip(fc, 0.0, 1.0), 1.0 / 2.2)
 
@@ -357,9 +358,10 @@ def load_gltf_mesh(path: Path, entry: dict):
             uv_c = uv[tri_idx].mean(axis=1)
             if fallback_srgb is not None and tex_img is None:
                 pcol = np.tile(fallback_srgb, (n_tris, 1))
-            elif tex_img is not None and not bool(entry.get("use_vertex_color")):
-                ti = np.clip((np.mod(uv_c[:, 0], 1.0) * 255).astype(np.int32), 0, 255)
-                tj = np.clip((np.mod(uv_c[:, 1], 1.0) * 255).astype(np.int32), 0, 255)
+            elif tex_img is not None and (is_hyperreal or not bool(entry.get("use_vertex_color"))):
+                th, tw = tex_img.shape[0] - 1, tex_img.shape[1] - 1
+                ti = np.clip((np.mod(uv_c[:, 0], 1.0) * tw).astype(np.int32), 0, tw)
+                tj = np.clip((np.mod(uv_c[:, 1], 1.0) * th).astype(np.int32), 0, th)
                 pcol = np.clip(tex_img[tj, ti] * mc[None, :], 0.0, 1.0)
             elif "COLOR_0" in attrs:
                 vc = read_accessor_np(gltf, buffers, attrs["COLOR_0"]).astype(np.float32)
@@ -398,6 +400,8 @@ def load_gltf_mesh(path: Path, entry: dict):
 
 def preview_yaw_for_entry(entry: dict) -> float:
     """Compute a heroic 3/4 front preview yaw (degrees) from the creature's manifest rotation_offset."""
+    if entry.get("_is_hyperreal"):
+        return 28.0
     rot = entry.get("rotation_offset", [0.0, -90.0, 0.0])
     ue_yaw = float(rot[1]) if len(rot) >= 2 else -90.0
     # UE yaw=-90 => glTF +Z front (cam yaw=0), yaw=90 => glTF -Z front (cam yaw=180),
@@ -1269,10 +1273,12 @@ def main():
     parser.add_argument("--thumb-dir", default="/tmp/abfp_bestiary_thumbs", help="Cache directory for rendered PNG thumbnails")
     parser.add_argument("--reuse-thumbs", action="store_true", help="Reuse existing PNG thumbnails in --thumb-dir if present")
     parser.add_argument("--inline-mode", action="store_true", help="Bound scroll area cleanly for inline chat html_render")
+    parser.add_argument("--legacy", action="store_true", help="Ignore assets/hyperreal/meshes/ and render legacy assets/raw/ meshes")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
     raw_root = repo_root / "assets" / "raw"
+    hyperreal_root = repo_root / "assets" / "hyperreal" / "meshes" / "creatures"
     manifest = json.loads((repo_root / "assets" / "manifest.json").read_text(encoding="utf-8"))
     merge_fn = load_merger(repo_root)
 
@@ -1331,24 +1337,30 @@ def main():
     thumbs_b64 = {}
     masks_b64 = {}
     for cid in sorted(needed_ids):
-        c = by_id[cid]
-        src = raw_root / c["dest"]
-        render_src = src
-        if c.get("merge_kaykit_body"):
-            merged = draco_cache / f"{cid}_unified.glb"
-            draco_cache.mkdir(parents=True, exist_ok=True)
-            if not merged.is_file() or merged.stat().st_mtime < max(src.stat().st_mtime, merger_mtime):
-                merge_fn(src, merged)
-            render_src = merged
+        c = dict(by_id[cid])
+        hr_path = hyperreal_root / f"{cid}.glb"
+        if not args.legacy and hr_path.is_file() and hr_path.stat().st_size > 8192:
+            c["_is_hyperreal"] = True
+            render_src = hr_path
         else:
-            render_src = maybe_decode_draco(src, draco_cache, cid)
+            src = raw_root / c["dest"]
+            render_src = src
+            if c.get("merge_kaykit_body"):
+                merged = draco_cache / f"{cid}_unified.glb"
+                draco_cache.mkdir(parents=True, exist_ok=True)
+                if not merged.is_file() or merged.stat().st_mtime < max(src.stat().st_mtime, merger_mtime):
+                    merge_fn(src, merged)
+                render_src = merged
+            else:
+                render_src = maybe_decode_draco(src, draco_cache, cid)
         png_path = thumb_dir / f"{cid}.png"
         mask_path = thumb_dir / f"{cid}_mask.png"
         if not (args.reuse_thumbs and png_path.is_file() and mask_path.is_file()):
             render_mesh_thumbnail(render_src, png_path, c, size=args.thumb_size, out_mask_png=mask_path)
         thumbs_b64[cid] = "data:image/png;base64," + base64.b64encode(png_path.read_bytes()).decode("ascii")
         masks_b64[cid] = "data:image/png;base64," + base64.b64encode(mask_path.read_bytes()).decode("ascii")
-        print(f"Rendered {cid:28s} -> {png_path.name}")
+        tag = "[2K]" if c.get("_is_hyperreal") else "[raw]"
+        print(f"Rendered {tag} {cid:28s} -> {png_path.name}")
 
     html_doc = build_interactive_html(
         rows=rows,

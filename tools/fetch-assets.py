@@ -10,12 +10,20 @@ import importlib.util
 import json
 import os
 import sys
+import tarfile
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 USER_AGENT = "AngbandFirstPerson/1.0 (https://github.com/southeastmelbobservatory/angband-first-person)"
+HYPERREAL_RELEASE_TAG = "hyperreal-assets-v1"
+HYPERREAL_ARCHIVE_NAME = "abfp_hyperreal_all136.tar"
+HYPERREAL_RELEASE_URL = (
+    "https://github.com/southeastmelbobservatory/angband-first-person/"
+    f"releases/download/{HYPERREAL_RELEASE_TAG}/{HYPERREAL_ARCHIVE_NAME}"
+)
+HYPERREAL_EXPECTED_COUNT = 136
 
 
 def fetch_json(url: str) -> dict:
@@ -110,13 +118,109 @@ def resolve_polyhaven_model_tasks(entry: dict, raw_root: Path) -> list[tuple[str
     return tasks
 
 
+def fetch_hyperreal_release(repo_root: Path, force: bool = False, dry_run: bool = False) -> bool:
+    """Ensure all 136 hyper-real 2K PBR GLBs exist in assets/hyperreal/meshes/ by
+    downloading and extracting the GitHub Release archive when missing."""
+    meshes_root = repo_root / "assets" / "hyperreal" / "meshes"
+
+    def _valid_glb_count() -> int:
+        if not meshes_root.is_dir():
+            return 0
+        count = 0
+        for p in meshes_root.rglob("*.glb"):
+            if p.stat().st_size > 8192 and verify_magic(p):
+                count += 1
+        return count
+
+    existing = _valid_glb_count()
+    if not force and existing >= HYPERREAL_EXPECTED_COUNT:
+        print(
+            f"[OK] Hyper-real 2K PBR GLBs already cached "
+            f"({existing}/{HYPERREAL_EXPECTED_COUNT}) in assets/hyperreal/meshes/"
+        )
+        return True
+
+    if dry_run:
+        print(
+            f"  [DRY-RUN] assets/hyperreal/meshes/ ({existing}/{HYPERREAL_EXPECTED_COUNT} present) "
+            f"<- {HYPERREAL_RELEASE_URL}"
+        )
+        return True
+
+    url = os.environ.get("ABFP_HYPERREAL_ARCHIVE_URL", HYPERREAL_RELEASE_URL)
+    archive_tmp = repo_root / "assets" / "hyperreal" / f".{HYPERREAL_ARCHIVE_NAME}.part"
+    archive_tmp.parent.mkdir(parents=True, exist_ok=True)
+    print(
+        f"Downloading hyper-real 2K PBR GLB pack ({HYPERREAL_RELEASE_TAG}) from:\n"
+        f"  {url}"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp, archive_tmp.open("wb") as out:
+            total_hdr = int(resp.headers.get("Content-Length") or 0)
+            downloaded = 0
+            next_report = 100 * 1024 * 1024
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+                downloaded += len(chunk)
+                if downloaded >= next_report:
+                    if total_hdr > 0:
+                        pct = 100.0 * downloaded / total_hdr
+                        print(
+                            f"  ... {downloaded / (1024 * 1024):.0f} / "
+                            f"{total_hdr / (1024 * 1024):.0f} MiB ({pct:.0f}%)",
+                            flush=True,
+                        )
+                    else:
+                        print(f"  ... {downloaded / (1024 * 1024):.0f} MiB", flush=True)
+                    next_report += 100 * 1024 * 1024
+        print(f"  Downloaded {downloaded / (1024 * 1024):.1f} MiB. Extracting into assets/hyperreal/meshes/...")
+        extracted = 0
+        with tarfile.open(archive_tmp, "r:*") as tf:
+            for member in tf.getmembers():
+                norm = Path(member.name)
+                if norm.is_absolute() or ".." in norm.parts:
+                    raise RuntimeError(f"Refusing unsafe tar member path: {member.name}")
+                if not member.name.startswith("assets/hyperreal/meshes"):
+                    continue
+                if member.isfile():
+                    dest = repo_root / norm
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    src_f = tf.extractfile(member)
+                    if src_f is not None:
+                        with src_f, dest.open("wb") as dst_f:
+                            while True:
+                                buf = src_f.read(1024 * 1024)
+                                if not buf:
+                                    break
+                                dst_f.write(buf)
+                        extracted += 1
+        final_count = _valid_glb_count()
+        print(
+            f"  [OK] Extracted {extracted} files -> {final_count}/{HYPERREAL_EXPECTED_COUNT} "
+            f"valid hyper-real GLBs ready in assets/hyperreal/meshes/"
+        )
+        return final_count > 0
+    finally:
+        if archive_tmp.exists():
+            archive_tmp.unlink()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch CC0 graphics and audio assets for Angband: First Person.")
     parser.add_argument("--manifest", default=None, help="Path to manifest.json (default: assets/manifest.json)")
-    parser.add_argument("--category", choices=["all", "materials", "models", "terrain", "creatures", "items", "audio"], default="all")
+    parser.add_argument(
+        "--category",
+        choices=["all", "materials", "models", "terrain", "creatures", "items", "audio", "hyperreal"],
+        default="all",
+    )
     parser.add_argument("--force", action="store_true", help="Re-download existing files")
     parser.add_argument("--dry-run", action="store_true", help="Resolve URLs without downloading")
     parser.add_argument("--jobs", type=int, default=6, help="Concurrent download threads")
+    parser.add_argument("--skip-hyperreal", action="store_true", help="Skip downloading the GitHub Release hyper-real 2K GLB pack")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -194,6 +298,18 @@ def main() -> int:
             if entry.get("source") == "procedural" or not entry.get("url"):
                 continue
             tasks.append((entry["url"], raw_root / entry["dest"]))
+
+    hyperreal_ok = True
+    if include_cat("hyperreal") and not args.skip_hyperreal:
+        try:
+            hyperreal_ok = fetch_hyperreal_release(repo_root, force=args.force, dry_run=args.dry_run)
+        except Exception as exc:
+            hyperreal_ok = False
+            print(f"  [WARN] Hyper-real 2K GLB pack fetch failed: {exc}", file=sys.stderr)
+            if args.category == "hyperreal":
+                return 1
+        if args.category == "hyperreal":
+            return 0 if hyperreal_ok else 1
 
     print(f"Resolved {len(tasks)} asset files targeting {raw_root}")
     if args.dry_run:

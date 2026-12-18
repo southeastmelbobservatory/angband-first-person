@@ -276,6 +276,7 @@ class CreatureRule:
     dest: str
     rigged: bool
     has_raw_file: bool
+    is_hyperreal: bool = False
 
 
 @dataclasses.dataclass
@@ -287,17 +288,19 @@ class ItemRule:
     name_contains: str     # "" for blanket tval
     dest: str
     has_raw_file: bool
+    is_hyperreal: bool = False
 
 
 class VisualCatalogAuditor:
     """Reproduces Unreal's DA_DungeonVisualCatalog, ABFPCreatureActor,
     ABFPItemActor, ABFPDungeonActor, and ABFPFirstPersonPawn asset lookups
-    against assets/manifest.json and assets/raw/."""
+    against assets/manifest.json, assets/hyperreal/meshes/, and assets/raw/."""
 
     def __init__(self, repo_root: pathlib.Path, findings: dict[str, AuditFinding]) -> None:
         self.repo_root = repo_root
         self.manifest_path = repo_root / "assets" / "manifest.json"
         self.raw_root = repo_root / "assets" / "raw"
+        self.hyperreal_root = repo_root / "assets" / "hyperreal" / "meshes"
         self.findings = findings
         self.manifest: dict[str, Any] = json.loads(self.manifest_path.read_text(encoding="utf-8"))
 
@@ -308,6 +311,9 @@ class VisualCatalogAuditor:
         self.terrain_slots: dict[str, dict[str, Any]] = {}
         self.item_meshes_by_id: set[str] = set()
         self.raw_assets_present = self.raw_root.is_dir() and any(self.raw_root.iterdir())
+        self.hyperreal_assets_present = self.hyperreal_root.is_dir() and any(self.hyperreal_root.rglob("*.glb"))
+        self.hyperreal_creature_ids: set[str] = set()
+        self.hyperreal_item_ids: set[str] = set()
 
         # Dynamically inspect live C++ & importer wiring so resolved fixes stop flagging
         # and future regressions are caught immediately.
@@ -424,9 +430,18 @@ class VisualCatalogAuditor:
 
         for entry in self.manifest.get("item_meshes", []):
             dest = entry.get("dest", "")
-            has_raw = (self.raw_root / dest).is_file() if dest else False
+            hr_item = self.hyperreal_root / "items" / f"{entry['id']}.glb"
+            is_hr = hr_item.is_file() and hr_item.stat().st_size > 8192
+            if is_hr:
+                self.hyperreal_item_ids.add(entry["id"])
+            has_raw = is_hr or ((self.raw_root / dest).is_file() if dest else False)
             self.item_meshes_by_id.add(entry["id"])
-            _emit_item(entry["id"], entry, dest, has_raw)
+            _emit_item(entry["id"], entry, f"hyperreal/meshes/items/{entry['id']}.glb" if is_hr else dest, has_raw)
+            if is_hr:
+                for ir in reversed(self.item_rules):
+                    if ir.entry_id != entry["id"]:
+                        break
+                    ir.is_hyperreal = True
 
         for entry in self.manifest.get("polyhaven_models", []):
             dest_dir = entry.get("dest_dir", "")
@@ -447,7 +462,11 @@ class VisualCatalogAuditor:
         best_prio = 999
         for entry in self.manifest.get("creatures", []):
             dest = entry.get("dest", "")
-            has_raw = (self.raw_root / dest).is_file() if dest else False
+            hr_creature = self.hyperreal_root / "creatures" / f"{entry['id']}.glb"
+            is_hr = hr_creature.is_file() and hr_creature.stat().st_size > 8192
+            if is_hr:
+                self.hyperreal_creature_ids.add(entry["id"])
+            has_raw = is_hr or ((self.raw_root / dest).is_file() if dest else False)
             prio = default_candidates.get(entry["id"], 999)
             if prio < best_prio:
                 best_prio = prio
@@ -458,16 +477,118 @@ class VisualCatalogAuditor:
                         entry_id=entry["id"],
                         entry_name=f"{entry['id']}_{kw}",
                         keyword=kw,
-                        source=entry.get("source", "external"),
-                        dest=dest,
+                        source="hyperreal_2k" if is_hr else entry.get("source", "external"),
+                        dest=f"hyperreal/meshes/creatures/{entry['id']}.glb" if is_hr else dest,
                         rigged=bool(entry.get("rigged", False)),
                         has_raw_file=has_raw,
+                        is_hyperreal=is_hr,
                     )
                 )
 
     def audit_raw_assets_integrity(self) -> dict[str, int]:
-        """Verify all manifest files in assets/raw/ exist and have valid format/GLB geometry."""
-        stats = {"checked": 0, "ok": 0, "missing": 0, "corrupt": 0}
+        """Verify manifest files in assets/raw/ and hyper-real 2K GLBs in assets/hyperreal/meshes/."""
+        stats = {
+            "checked": 0,
+            "ok": 0,
+            "missing": 0,
+            "corrupt": 0,
+            "hyperreal_checked": 0,
+            "hyperreal_ok": 0,
+            "hyperreal_corrupt": 0,
+            "hyperreal_rigged": 0,
+            "hyperreal_5anim_ok": 0,
+            "hyperreal_textured": 0,
+        }
+
+        # Always audit hyper-real 2K GLBs when present (independent of assets/raw/)
+        if self.hyperreal_assets_present:
+            hr_catalog_path = self.repo_root / "assets" / "hyperreal" / "concepts" / "catalog.json"
+            rig_strategies: dict[str, str] = {}
+            if hr_catalog_path.is_file():
+                try:
+                    hr_cat = json.loads(hr_catalog_path.read_text(encoding="utf-8"))
+                    rig_strategies = {a["id"]: a.get("rig_strategy", "") for a in hr_cat.get("assets", [])}
+                except Exception:
+                    pass
+            expected_anim_keys = ("idle", "walk", "attack", "hit", "death")
+            for sub, section, kind in (("creatures", "creatures", "creature"), ("items", "item_meshes", "item")):
+                for entry in self.manifest.get(section, []):
+                    aid = entry["id"]
+                    p = self.hyperreal_root / sub / f"{aid}.glb"
+                    if not p.is_file():
+                        continue
+                    stats["hyperreal_checked"] += 1
+                    err = self._validate_binary_header(p)
+                    if err:
+                        stats["hyperreal_corrupt"] += 1
+                        self._add_finding(
+                            key=f"ASSET:hr_corrupt:{sub}/{aid}",
+                            severity="CRITICAL",
+                            domain="ASSET_INTEGRITY",
+                            code="CORRUPT_HYPERREAL_GLB",
+                            title=f"Corrupt hyper-real {kind} GLB: {aid}",
+                            details=f"Hyper-real GLB '{p.relative_to(self.repo_root)}' failed validation: {err}",
+                            depth=0,
+                            turn=0,
+                            example=str(p.relative_to(self.repo_root)),
+                        )
+                        continue
+                    stats["hyperreal_ok"] += 1
+                    # Inspect textures, skeleton, and baked animations from GLB JSON header
+                    try:
+                        data = p.read_bytes()
+                        jlen = struct.unpack_from("<I", data, 12)[0]
+                        gltf = json.loads(data[20 : 20 + jlen].decode("utf-8"))
+                        imgs = gltf.get("images", [])
+                        if imgs:
+                            stats["hyperreal_textured"] += 1
+                        else:
+                            self._add_finding(
+                                key=f"ASSET:hr_notex:{sub}/{aid}",
+                                severity="HIGH",
+                                domain="ASSET_INTEGRITY",
+                                code="HYPERREAL_GLB_NO_TEXTURES",
+                                title=f"Hyper-real {kind} GLB has no embedded textures: {aid}",
+                                details=f"'{p.relative_to(self.repo_root)}' has 0 embedded glTF images (will render untextured in UE 5.8).",
+                                depth=0,
+                                turn=0,
+                                example=aid,
+                            )
+                        if sub == "creatures":
+                            has_skin = bool(gltf.get("skins"))
+                            anim_names = [str(a.get("name", "")).lower() for a in gltf.get("animations", [])]
+                            if has_skin:
+                                stats["hyperreal_rigged"] += 1
+                                missing_clips = [k for k in expected_anim_keys if not any(k in an for an in anim_names)]
+                                if not missing_clips:
+                                    stats["hyperreal_5anim_ok"] += 1
+                                else:
+                                    self._add_finding(
+                                        key=f"ASSET:hr_missing_anims:{aid}",
+                                        severity="MEDIUM",
+                                        domain="ASSET_INTEGRITY",
+                                        code="HYPERREAL_MISSING_ANIM_CLIPS",
+                                        title=f"Hyper-real creature '{aid}' missing baked animation clips: {', '.join(missing_clips)}",
+                                        details=f"Found clips {anim_names} in '{p.relative_to(self.repo_root)}'.",
+                                        depth=0,
+                                        turn=0,
+                                        example=aid,
+                                    )
+                            elif rig_strategies.get(aid) == "skeletal_unirig":
+                                self._add_finding(
+                                    key=f"ASSET:hr_unrigged:{aid}",
+                                    severity="MEDIUM",
+                                    domain="ASSET_INTEGRITY",
+                                    code="HYPERREAL_CREATURE_UNRIGGED",
+                                    title=f"Expected articulated hyper-real creature '{aid}' has no glTF skin",
+                                    details=f"'{p.relative_to(self.repo_root)}' has rig_strategy=skeletal_unirig in catalog.json but 0 glTF skins.",
+                                    depth=0,
+                                    turn=0,
+                                    example=aid,
+                                )
+                    except Exception:
+                        pass
+
         if not self.raw_assets_present:
             self._add_finding(
                 key="ASSET:raw_dir_absent",
@@ -623,6 +744,7 @@ class VisualCatalogAuditor:
                 "resolved_mesh": matched_id,
                 "matched_keyword": matched_kw,
                 "is_default": is_default,
+                "is_hyperreal": (self.default_creature_id in self.hyperreal_creature_ids) if is_default else bool(rule.is_hyperreal),
                 "depths": set(),
                 "count": 0,
             },
@@ -3567,6 +3689,7 @@ def build_report_data(
             "resolved_mesh": c["resolved_mesh"],
             "matched_keyword": c["matched_keyword"],
             "is_default": c["is_default"],
+            "is_hyperreal": c.get("is_hyperreal", False),
             "depths": sorted(c["depths"]),
             "sightings": c["count"],
         }
@@ -3650,6 +3773,14 @@ def render_markdown_report(report: dict[str, Any]) -> str:
     lines.append(
         f"- **Host Latency:** avg `{lat['avg_ms']} ms`, p95 `{lat['p95_ms']} ms`, max `{lat['max_ms']} ms`"
     )
+    raw_a = report.get("raw_assets", {})
+    if raw_a.get("hyperreal_checked", 0) > 0:
+        lines.append(
+            f"- **Hyper-Real 2K GLBs:** `{raw_a['hyperreal_ok']}/{raw_a['hyperreal_checked']}` valid "
+            f"(`{raw_a.get('hyperreal_textured', 0)}` PBR-textured, "
+            f"`{raw_a.get('hyperreal_rigged', 0)}` skeletal-rigged, "
+            f"`{raw_a.get('hyperreal_5anim_ok', 0)}` with all 5 anim clips)"
+        )
     lines.append(
         f"- **Visual Coverage:** `{cov['unique_creatures']}` unique creatures "
         f"(`{cov['default_creatures']}` default-graphics fallbacks), "
@@ -3723,7 +3854,12 @@ def render_markdown_report(report: dict[str, Any]) -> str:
     lines.append("| Monster | Kind ID | Depths | Resolved Mesh | Matched Keyword | Status |")
     lines.append("|---------|--------:|--------|---------------|-----------------|--------|")
     for c in cov["creatures"]:
-        status = "**DEFAULT FALLBACK**" if c["is_default"] else "OK"
+        if c["is_default"]:
+            status = "**DEFAULT FALLBACK**"
+        elif c.get("is_hyperreal"):
+            status = "Hyper-Real 2K"
+        else:
+            status = "OK"
         depths_s = ",".join(f"DL{d}" for d in c["depths"])
         lines.append(
             f"| {c['name']} | {c['kind_id']} | {depths_s} | `{c['resolved_mesh']}` | `{c['matched_keyword']}` | {status} |"
