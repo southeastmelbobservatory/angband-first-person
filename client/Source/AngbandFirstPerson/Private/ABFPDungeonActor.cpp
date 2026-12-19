@@ -1775,6 +1775,78 @@ void AABFPDungeonActor::SpawnSpellEffectRing(const FVector& WorldPos, const FLin
     }
 }
 
+void AABFPDungeonActor::SetLockedTargetVisual(bool bVisible, const FVector& WorldPos, bool bClearLineOfFire, bool bIsUnique)
+{
+    if (!bVisible)
+    {
+        bTargetRingVisible = false;
+        if (TargetRingMesh)
+        {
+            TargetRingMesh->SetVisibility(false, true);
+        }
+        return;
+    }
+
+    if (!TargetRingMesh && GetWorld() && FallbackCubeMesh && BaseShapeMat)
+    {
+        TargetRingMesh = NewObject<UStaticMeshComponent>(this);
+        TargetRingMesh->SetupAttachment(SceneRoot);
+        TargetRingMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        TargetRingMesh->SetGenerateOverlapEvents(false);
+        TargetRingMesh->SetCanEverAffectNavigation(false);
+        TargetRingMesh->SetCastShadow(false);
+        TargetRingMesh->RegisterComponent();
+
+        TargetRingMat = UMaterialInstanceDynamic::Create(BaseShapeMat.Get(), this);
+
+        constexpr int32 SegCount = 12;
+        constexpr float RingRadius = 118.0f;
+        for (int32 SegIdx = 0; SegIdx < SegCount; ++SegIdx)
+        {
+            /* Leave 4 crisp cardinal notches by drawing 8 bright arc segments */
+            if ((SegIdx % 3) == 0) continue;
+            UStaticMeshComponent* Seg = NewObject<UStaticMeshComponent>(this);
+            Seg->SetupAttachment(TargetRingMesh);
+            Seg->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Seg->SetGenerateOverlapEvents(false);
+            Seg->SetCanEverAffectNavigation(false);
+            Seg->SetCastShadow(false);
+            Seg->bReceivesDecals = false;
+            Seg->SetStaticMesh(FallbackCubeMesh.Get());
+            if (TargetRingMat) Seg->SetMaterial(0, TargetRingMat.Get());
+
+            const float AngleRad = (2.0f * PI * static_cast<float>(SegIdx)) / static_cast<float>(SegCount);
+            const float AngleDeg = FMath::RadiansToDegrees(AngleRad);
+            Seg->SetRelativeLocation(FVector(
+                FMath::Cos(AngleRad) * RingRadius,
+                FMath::Sin(AngleRad) * RingRadius,
+                0.0f));
+            Seg->SetRelativeRotation(FRotator(0.0f, AngleDeg, 0.0f));
+            Seg->SetRelativeScale3D(FVector(0.075f, 0.44f, 0.028f));
+            Seg->RegisterComponent();
+        }
+    }
+
+    if (!TargetRingMesh) return;
+
+    const FLinearColor RingCol = !bClearLineOfFire
+        ? FLinearColor(1.00f, 0.24f, 0.14f)
+        : (bIsUnique
+            ? FLinearColor(1.00f, 0.80f, 0.18f)
+            : FLinearColor(0.20f, 0.94f, 0.72f));
+    if (TargetRingMat)
+    {
+        TargetRingMat->SetVectorParameterValue(TEXT("Color"), RingCol);
+    }
+
+    TargetRingMesh->SetWorldLocation(FVector(WorldPos.X, WorldPos.Y, 4.5f));
+    if (!bTargetRingVisible)
+    {
+        bTargetRingVisible = true;
+        TargetRingMesh->SetVisibility(true, true);
+    }
+}
+
 void AABFPDungeonActor::TickActiveSpellRings(float DeltaSeconds)
 {
     for (FABFPActiveSpellRing& Ring : ActiveSpellRings)
@@ -2148,6 +2220,14 @@ void AABFPDungeonActor::Tick(float DeltaSeconds)
     TickActiveProjectiles(DeltaSeconds);
     TickActiveSpellRings(DeltaSeconds);
     TickActiveHitEffects(DeltaSeconds);
+
+    if (bTargetRingVisible && TargetRingMesh)
+    {
+        TargetRingElapsed += DeltaSeconds;
+        const float Pulse = 1.0f + FMath::Sin(TargetRingElapsed * 4.4f) * 0.055f;
+        TargetRingMesh->SetWorldRotation(FRotator(0.0f, FMath::Fmod(TargetRingElapsed * 38.0f, 360.0f), 0.0f));
+        TargetRingMesh->SetWorldScale3D(FVector(Pulse, Pulse, 1.0f));
+    }
 
     if (LastDepth <= 0) return;
     FlickerUpdateAccum += DeltaSeconds;

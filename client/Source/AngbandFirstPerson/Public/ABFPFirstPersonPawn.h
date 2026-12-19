@@ -25,6 +25,17 @@ struct FABFPCombatCallout
     bool bScreenCentered = false;
 };
 
+struct FABFPHotbarSlot
+{
+    bool bBound = false;
+    bool bIsSpell = false;
+    int32 SpellIndex = INDEX_NONE;
+    int32 ItemCategoryId = 0;
+    FString MatchName;
+    FString ShortLabel;
+    FLinearColor Accent = FLinearColor(0.76f, 0.72f, 0.56f);
+};
+
 UCLASS(Config=Game, Blueprintable)
 class ANGBANDFIRSTPERSON_API AABFPFirstPersonPawn : public APawn
 {
@@ -59,6 +70,24 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     bool IsRunning() const { return bIsRunning; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    bool IsAutoExploring() const { return bAutoExploring; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    bool IsSmartResting() const { return bSmartResting; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    int32 GetEquippedLightFuelTurns() const { return EquippedLightFuelTurns; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    const FString& GetEquippedLightLabel() const { return EquippedLightLabel; }
+
+    UFUNCTION(BlueprintPure, Category="Angband|State")
+    int32 GetMessageScrollOffset() const { return MessageScrollOffset; }
+
+    const TArray<FABFPHotbarSlot>& GetHotbarSlots() const { return HotbarSlots; }
+    int32 ResolveHotbarItemQuantity(const FABFPHotbarSlot& Slot, bool* OutCanUse = nullptr) const;
 
     UFUNCTION(BlueprintPure, Category="Angband|State")
     float GetDamageFlashAlpha() const { return FMath::Clamp(PlayerDamageFlashSeconds / 0.35f, 0.0f, 1.0f); }
@@ -195,11 +224,29 @@ private:
     void MoveBackward();
     void TurnLeft();
     void TurnRight();
+    void StrafeLeft();
+    void StrafeRight();
+    void QuickTurnLeft90();
+    void QuickTurnRight90();
     void ToggleRun();
+    void ToggleAutoExplore();
+    void StartSmartRest();
+    void ToggleCharacterSheet();
+    void ScrollMessageLogUp();
+    void ScrollMessageLogDown();
     void InteractForward();
     void PrimaryContextAction();
-    void MenuScrollUp();
-    void MenuScrollDown();
+    void ExecuteHotbarSlot(int32 SlotIdx);
+    void PinSelectedToHotbar(int32 SlotIdx);
+    void ExecuteInventoryItem(const FABFPInventoryItem& Item);
+    void StopAutoExplore(const FString& Reason = FString());
+    void StopSmartRest(const FString& Reason = FString());
+    bool ComputeNextAutoExploreStep(int32& OutDX, int32& OutDY) const;
+    void ExecuteAutoExploreStep();
+    void ExecuteSmartRestStep();
+    void EvaluatePostStepAutomation(const TArray<FABFPEvent>& StepEvents, bool bLevelChanged);
+    void UpdateFuelFromEquipment(const FABFPInventoryItem* EquippedLight);
+    void SyncLockedTargetRing();
     void WaitTurn();
     void GoUp();
     void GoDown();
@@ -315,6 +362,19 @@ private:
     bool bInterpolatingMove = false;
     bool bRunModeEnabled = false;
     bool bIsRunning = false;
+    bool bAutoExploring = false;
+    int32 AutoExploreStepsTaken = 0;
+    FIntPoint AutoExploreLastGrid = FIntPoint::ZeroValue;
+    int32 AutoExploreLastHP = 0;
+    bool bSmartResting = false;
+    int32 SmartRestStepsTaken = 0;
+    int32 SmartRestLastHP = 0;
+    int32 SmartRestLastMP = 0;
+    int32 EquippedLightFuelTurns = -1;
+    FString EquippedLightLabel;
+    int32 MessageScrollOffset = 0;
+    float HitStopSeconds = 0.0f;
+    TArray<FABFPHotbarSlot> HotbarSlots;
     FIntPoint RunDirection = FIntPoint::ZeroValue;
     int32 RunStepsTaken = 0;
     FIntPoint RunLastPlayerGrid = FIntPoint::ZeroValue;
@@ -336,7 +396,7 @@ private:
     bool bAwaitingServerTurn = false;
     float AwaitingTurnSeconds = 0.0f;
     bool bHaveAuthoritativeState = false;
-    bool bShowHelpOverlay = true;
+    bool bShowHelpOverlay = false;
     bool bExpandedMinimap = false;
     EABFPMenuMode ActiveMenu = EABFPMenuMode::None;
     int32 SelectedMenuIndex = 0;

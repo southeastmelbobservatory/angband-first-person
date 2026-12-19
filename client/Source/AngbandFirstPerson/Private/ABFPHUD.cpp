@@ -113,6 +113,195 @@ namespace
         }
         return FLinearColor(0.88f, 0.89f, 0.90f);
     }
+
+    int32 ParseArmorClassFromName(const FString& Name)
+    {
+        const int32 OpenIdx = Name.Find(TEXT("["));
+        if (OpenIdx == INDEX_NONE) return -999;
+        const int32 CloseIdx = Name.Find(TEXT("]"), ESearchCase::CaseSensitive, ESearchDir::FromStart, OpenIdx + 1);
+        if (CloseIdx == INDEX_NONE || CloseIdx <= OpenIdx + 1) return -999;
+
+        const FString Inside = Name.Mid(OpenIdx + 1, CloseIdx - OpenIdx - 1).TrimStartAndEnd();
+        int32 CommaIdx = INDEX_NONE;
+        if (Inside.FindChar(TEXT(','), CommaIdx))
+        {
+            const int32 Base = FCString::Atoi(*Inside.Left(CommaIdx).TrimStartAndEnd());
+            const int32 Bonus = FCString::Atoi(*Inside.Mid(CommaIdx + 1).TrimStartAndEnd());
+            return Base + Bonus;
+        }
+        if (Inside.StartsWith(TEXT("+")) || Inside.StartsWith(TEXT("-")) || FChar::IsDigit(Inside[0]))
+        {
+            return FCString::Atoi(*Inside);
+        }
+        return -999;
+    }
+
+    float ParseWeaponAvgDmgFromName(const FString& Name)
+    {
+        /* Parse "(XdY)" and optional "(+H,+D)" from Angband melee weapons */
+        int32 SearchPos = 0;
+        float BaseAvg = -999.0f;
+        int32 BonusDam = 0;
+        while (SearchPos < Name.Len())
+        {
+            const int32 OpenIdx = Name.Find(TEXT("("), ESearchCase::CaseSensitive, ESearchDir::FromStart, SearchPos);
+            if (OpenIdx == INDEX_NONE) break;
+            const int32 CloseIdx = Name.Find(TEXT(")"), ESearchCase::CaseSensitive, ESearchDir::FromStart, OpenIdx + 1);
+            if (CloseIdx == INDEX_NONE) break;
+            const FString Inside = Name.Mid(OpenIdx + 1, CloseIdx - OpenIdx - 1).TrimStartAndEnd();
+            int32 DIdx = INDEX_NONE;
+            int32 CommaIdx = INDEX_NONE;
+            if (BaseAvg < -900.0f && Inside.FindChar(TEXT('d'), DIdx) && DIdx > 0 && DIdx + 1 < Inside.Len())
+            {
+                const FString L = Inside.Left(DIdx);
+                const FString R = Inside.Mid(DIdx + 1);
+                if (L.IsNumeric() && R.IsNumeric())
+                {
+                    const int32 NumDice = FCString::Atoi(*L);
+                    const int32 Sides = FCString::Atoi(*R);
+                    if (NumDice > 0 && Sides > 0)
+                    {
+                        BaseAvg = static_cast<float>(NumDice) * (static_cast<float>(Sides) + 1.0f) * 0.5f;
+                    }
+                }
+            }
+            else if (BaseAvg > -900.0f && Inside.FindChar(TEXT(','), CommaIdx))
+            {
+                BonusDam = FCString::Atoi(*Inside.Mid(CommaIdx + 1).TrimStartAndEnd());
+            }
+            SearchPos = CloseIdx + 1;
+        }
+        return (BaseAvg > -900.0f) ? (BaseAvg + static_cast<float>(BonusDam)) : -999.0f;
+    }
+
+    FString ComputeGearDeltaTag(int32 CategoryId, const FString& Name, const FABFPSnapshot& Snapshot, FLinearColor& OutColor)
+    {
+        /* Melee weapons: TV_DIGGING(6), TV_HAFTED(7), TV_POLEARM(8), TV_SWORD(9) */
+        if (CategoryId >= 6 && CategoryId <= 9)
+        {
+            const float CandDmg = ParseWeaponAvgDmgFromName(Name);
+            if (CandDmg <= -900.0f) return FString();
+            float EquippedDmg = 0.0f;
+            bool bFoundEquipped = false;
+            for (const FABFPInventoryItem& Eq : Snapshot.Inventory)
+            {
+                if (!Eq.bEquipped) continue;
+                if ((Eq.CategoryId >= 6 && Eq.CategoryId <= 9) || Eq.SlotName.Contains(TEXT("wield"), ESearchCase::IgnoreCase))
+                {
+                    const float D = ParseWeaponAvgDmgFromName(Eq.Name);
+                    if (D > -900.0f) { EquippedDmg = D; bFoundEquipped = true; }
+                    break;
+                }
+            }
+            const float Delta = bFoundEquipped ? (CandDmg - EquippedDmg) : CandDmg;
+            if (FMath::Abs(Delta) < 0.05f) return FString();
+            OutColor = (Delta > 0.0f) ? FLinearColor(0.34f, 0.94f, 0.52f) : FLinearColor(0.96f, 0.38f, 0.34f);
+            return FString::Printf(TEXT("%+.1f Dmg"), Delta);
+        }
+
+        /* Armor slots: Boots(10), Gloves(11), Helm(12), Crown(13), Shield(14), Cloak(15), Soft/Hard/Dragon Armor(16..18) */
+        if (CategoryId >= 10 && CategoryId <= 18)
+        {
+            const int32 CandAC = ParseArmorClassFromName(Name);
+            if (CandAC <= -900) return FString();
+            int32 EquippedAC = 0;
+            for (const FABFPInventoryItem& Eq : Snapshot.Inventory)
+            {
+                if (!Eq.bEquipped) continue;
+                const bool bSameArmorBody = (CategoryId >= 16 && CategoryId <= 18 && Eq.CategoryId >= 16 && Eq.CategoryId <= 18);
+                const bool bSameHead = ((CategoryId == 12 || CategoryId == 13) && (Eq.CategoryId == 12 || Eq.CategoryId == 13));
+                if (Eq.CategoryId == CategoryId || bSameArmorBody || bSameHead)
+                {
+                    const int32 A = ParseArmorClassFromName(Eq.Name);
+                    if (A > -900) EquippedAC = A;
+                    break;
+                }
+            }
+            const int32 Delta = CandAC - EquippedAC;
+            if (Delta == 0) return FString();
+            OutColor = (Delta > 0) ? FLinearColor(0.34f, 0.94f, 0.52f) : FLinearColor(0.96f, 0.38f, 0.34f);
+            return FString::Printf(TEXT("%+d AC"), Delta);
+        }
+
+        return FString();
+    }
+
+    FString GetMonsterHealthCondition(int32 HP, int32 MaxHP)
+    {
+        if (MaxHP <= 0) return FString();
+        const float Pct = static_cast<float>(HP) / static_cast<float>(MaxHP);
+        if (Pct >= 0.99f) return TEXT("Unhurt");
+        if (Pct >= 0.72f) return TEXT("Lightly Wounded");
+        if (Pct >= 0.40f) return TEXT("Wounded");
+        if (Pct >= 0.16f) return TEXT("Badly Wounded");
+        return TEXT("Near Death");
+    }
+
+    FString NormalizeHudItemMatchKey(const FString& RawName)
+    {
+        FString S = RawName.TrimStartAndEnd().ToLower();
+        const int32 ParenIdx = S.Find(TEXT(" ("));
+        if (ParenIdx != INDEX_NONE) S = S.Left(ParenIdx);
+        const int32 BrackIdx = S.Find(TEXT(" ["));
+        if (BrackIdx != INDEX_NONE) S = S.Left(BrackIdx);
+        const int32 BraceIdx = S.Find(TEXT(" {"));
+        if (BraceIdx != INDEX_NONE) S = S.Left(BraceIdx);
+        S = S.TrimStartAndEnd();
+        int32 SpaceIdx = INDEX_NONE;
+        if (S.FindChar(TEXT(' '), SpaceIdx) && SpaceIdx > 0)
+        {
+            const FString First = S.Left(SpaceIdx);
+            if (First.IsNumeric() || First == TEXT("a") || First == TEXT("an") || First == TEXT("the") || First == TEXT("no"))
+            {
+                S = S.Mid(SpaceIdx + 1).TrimStartAndEnd();
+            }
+        }
+        S.ReplaceInline(TEXT("potions of "), TEXT("potion of "));
+        S.ReplaceInline(TEXT("scrolls of "), TEXT("scroll of "));
+        S.ReplaceInline(TEXT("rations of "), TEXT("ration of "));
+        S.ReplaceInline(TEXT("flasks of "), TEXT("flask of "));
+        S.ReplaceInline(TEXT("wands of "), TEXT("wand of "));
+        S.ReplaceInline(TEXT("staves of "), TEXT("staff of "));
+        S.ReplaceInline(TEXT("rods of "), TEXT("rod of "));
+        S.ReplaceInline(TEXT("mushrooms of "), TEXT("mushroom of "));
+        S.ReplaceInline(TEXT("wooden torches"), TEXT("wooden torch"));
+        return S;
+    }
+
+    int32 FindHotbarSlotForInventoryItem(const AABFPFirstPersonPawn* Pawn, const FABFPInventoryItem& Item)
+    {
+        if (!Pawn) return INDEX_NONE;
+        const FString Key = NormalizeHudItemMatchKey(Item.Name);
+        const TArray<FABFPHotbarSlot>& Slots = Pawn->GetHotbarSlots();
+        for (int32 i = 0; i < Slots.Num(); ++i)
+        {
+            if (Slots[i].bBound && !Slots[i].bIsSpell && Slots[i].MatchName.Equals(Key, ESearchCase::IgnoreCase))
+            {
+                return i;
+            }
+        }
+        return INDEX_NONE;
+    }
+
+    int32 FindHotbarSlotForSpell(const AABFPFirstPersonPawn* Pawn, int32 SpellIndex)
+    {
+        if (!Pawn) return INDEX_NONE;
+        const TArray<FABFPHotbarSlot>& Slots = Pawn->GetHotbarSlots();
+        for (int32 i = 0; i < Slots.Num(); ++i)
+        {
+            if (Slots[i].bBound && Slots[i].bIsSpell && Slots[i].SpellIndex == SpellIndex)
+            {
+                return i;
+            }
+        }
+        return INDEX_NONE;
+    }
+}
+
+float AABFPHUD::GetHudScale() const
+{
+    if (!Canvas) return 1.0f;
+    return FMath::Clamp(Canvas->ClipY / 1080.0f, 0.78f, 1.80f);
 }
 
 void AABFPHUD::DrawHUD()
@@ -277,8 +466,8 @@ void AABFPHUD::DrawStatusOverlay(const AABFPFirstPersonPawn* Pawn, const FABFPSn
             (W - TextW) * 0.5f, BannerY, LargeFont, 1.8f);
 
         const FString Sub = Snapshot.Saves.Num() > 0
-            ? TEXT("Press [N] / [Enter] for New Hero   |   [O] Load Saved Character")
-            : TEXT("Press [N] or [Enter] to Create a New Character");
+            ? TEXT("Press [Enter] for New Hero   |   [O / F9] Load Saved Character")
+            : TEXT("Press [Enter] to Create a New Character");
         float SubW = 0.0f, SubH = 0.0f;
         GetTextSize(Sub, SubW, SubH, MedFont, 1.0f);
         DrawText(Sub, FLinearColor(0.96f, 0.85f, 0.48f, 1.0f),
@@ -607,17 +796,6 @@ void AABFPHUD::DrawCrosshair(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
         DrawRect(FLinearColor(0.14f, 0.04f, 0.03f, 0.80f), CX - PillW * 0.5f, TagY, PillW, 18.0f);
         DrawRect(FLinearColor(0.96f, 0.36f, 0.14f, 0.85f), CX - PillW * 0.5f, TagY, PillW, 1.5f);
         DrawText(TagText, FLinearColor(1.0f, 0.62f, 0.34f), CX - TW * 0.5f, TagY + 3.0f, SmallFont, 0.82f);
-        TagY += 22.0f;
-    }
-    if (Pawn->IsFreeLooking())
-    {
-        UFont* SmallFont = GEngine->GetSmallFont();
-        const FString LookText = TEXT("FREE LOOK");
-        float TW = 0.0f, TH = 0.0f;
-        GetTextSize(LookText, TW, TH, SmallFont, 0.78f);
-        const float PillW = TW + 14.0f;
-        DrawRect(FLinearColor(0.05f, 0.07f, 0.10f, 0.72f), CX - PillW * 0.5f, TagY, PillW, 17.0f);
-        DrawText(LookText, FLinearColor(0.76f, 0.88f, 1.0f), CX - TW * 0.5f, TagY + 2.5f, SmallFont, 0.78f);
     }
 }
 
@@ -824,8 +1002,8 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
     UFont* MedFont = GEngine->GetMediumFont();
 
     const bool bHasIdentity = !Snapshot.PlayerName.IsEmpty() || !Snapshot.PlayerClassName.IsEmpty();
-    const float PanelW = 342.0f;
-    float PanelH = 136.0f;
+    const float PanelW = 358.0f;
+    float PanelH = 152.0f;
     if (Snapshot.PlayerMaxMana > 0) PanelH += 22.0f;
     if (bHasIdentity) PanelH += 17.0f;
 
@@ -833,45 +1011,68 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
     const float Y = Canvas->ClipY - PanelH - 20.0f;
     float TopOfStackY = Y;
 
-    if (Pawn->IsRunModeEnabled() || Pawn->IsRunning())
+    auto DrawAutoModeBanner = [&](const FString& Text, const FLinearColor& Bg, const FLinearColor& Accent)
     {
         const float PillH = 22.0f;
-        const float PillY = Y - PillH - 6.0f;
+        const float PillY = TopOfStackY - PillH - 5.0f;
         TopOfStackY = PillY;
-        const bool bRunningNow = Pawn->IsRunning();
-        const FLinearColor PillBg = bRunningNow
-            ? FLinearColor(0.06f, 0.16f, 0.10f, 0.90f)
-            : FLinearColor(0.12f, 0.09f, 0.04f, 0.88f);
-        const FLinearColor PillAccent = bRunningNow
-            ? FLinearColor(0.32f, 0.94f, 0.52f, 0.95f)
-            : FLinearColor(0.95f, 0.74f, 0.24f, 0.92f);
-        const FString PillText = bRunningNow
-            ? TEXT(">> RUNNING  ([Any Key] stop | [Shift/.] off)")
-            : TEXT("RUN MODE: ON  ([Up/Dn] run | [Shift/.] off)");
+        DrawRect(Bg, X, PillY, PanelW, PillH);
+        DrawRect(Accent, X, PillY, PanelW, 2.0f);
+        DrawText(Text, Accent, X + 10.0f, PillY + 4.0f, SmallFont, 0.85f);
+    };
 
-        DrawRect(PillBg, X, PillY, PanelW, PillH);
-        DrawRect(PillAccent, X, PillY, PanelW, 2.0f);
-        DrawText(PillText, PillAccent, X + 10.0f, PillY + 4.0f, SmallFont, 0.86f);
+    if (Pawn->IsAutoExploring())
+    {
+        DrawAutoModeBanner(
+            TEXT(">> AUTO-EXPLORING  ([Any Move / Esc] stop)"),
+            FLinearColor(0.04f, 0.14f, 0.16f, 0.92f),
+            FLinearColor(0.32f, 0.92f, 0.96f, 0.96f));
+    }
+    else if (Pawn->IsSmartResting())
+    {
+        DrawAutoModeBanner(
+            TEXT(">> RESTING TO FULL  ([Any Move / Esc] stop)"),
+            FLinearColor(0.05f, 0.12f, 0.18f, 0.92f),
+            FLinearColor(0.54f, 0.86f, 1.00f, 0.96f));
+    }
+    else if (Pawn->IsRunModeEnabled() || Pawn->IsRunning())
+    {
+        const bool bRunningNow = Pawn->IsRunning();
+        DrawAutoModeBanner(
+            bRunningNow
+                ? TEXT(">> RUNNING  ([Any Key] stop | [Num. / .] off)")
+                : TEXT("RUN MODE: ON  ([Num8/Up] run | [Num. / .] off)"),
+            bRunningNow ? FLinearColor(0.06f, 0.16f, 0.10f, 0.90f) : FLinearColor(0.12f, 0.09f, 0.04f, 0.88f),
+            bRunningNow ? FLinearColor(0.32f, 0.94f, 0.52f, 0.95f) : FLinearColor(0.95f, 0.74f, 0.24f, 0.92f));
     }
 
     DrawStatusPills(Pawn, Snapshot, X, TopOfStackY, PanelW);
 
-    DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.84f), X, Y, PanelW, PanelH);
-    DrawRect(GetBiomeAccentForDepth(Snapshot.DungeonDepth), X, Y, PanelW, 2.0f);
+    DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.86f), X, Y, PanelW, PanelH);
+    DrawRect(GetBiomeAccentForDepth(Snapshot.DungeonDepth), X, Y, PanelW, 2.5f);
 
-    const FString ModeText = Pawn->IsLiveMode()
-        ? (Pawn->HasAuthoritativeState() ? TEXT("ANGBAND LIVE") : TEXT("CONNECTING..."))
-        : (Pawn->IsWaitingForManagedHost() ? TEXT("STARTING...") : TEXT("RENDERER DEMO"));
-    const FLinearColor ModeColor = Pawn->IsLiveMode()
-        ? (Pawn->HasAuthoritativeState() ? FLinearColor(0.32f, 0.90f, 0.48f) : FLinearColor(0.95f, 0.78f, 0.25f))
-        : FLinearColor(0.92f, 0.74f, 0.34f);
+    /* Sleek connection indicator dot + depth/biome header (replaces debug banner text) */
+    const FLinearColor DotColor = Pawn->IsLiveMode()
+        ? (Pawn->HasAuthoritativeState() ? FLinearColor(0.28f, 0.94f, 0.48f) : FLinearColor(0.96f, 0.78f, 0.22f))
+        : FLinearColor(0.94f, 0.68f, 0.24f);
+    DrawRect(DotColor, X + 12.0f, Y + 11.0f, 8.0f, 8.0f);
 
     const FString DepthLabel = Snapshot.DungeonDepth == 0
         ? TEXT("Town  ·  Surface")
-        : FString::Printf(TEXT("DL %d  ·  %s"), Snapshot.DungeonDepth, *GetBiomeNameForDepth(Snapshot.DungeonDepth));
+        : FString::Printf(TEXT("DL %d (%dft)  ·  %s"),
+            Snapshot.DungeonDepth, Snapshot.DungeonDepth * 50, *GetBiomeNameForDepth(Snapshot.DungeonDepth));
+    DrawText(DepthLabel, FLinearColor(0.94f, 0.89f, 0.74f), X + 26.0f, Y + 8.0f, SmallFont, 0.92f);
 
-    DrawText(ModeText, ModeColor, X + 12.0f, Y + 8.0f, SmallFont, 0.92f);
-    DrawText(DepthLabel, FLinearColor(0.92f, 0.87f, 0.74f), X + 148.0f, Y + 8.0f, SmallFont, 0.90f);
+    int32 PackSlotCount = 0;
+    for (const FABFPInventoryItem& It : Snapshot.Inventory)
+    {
+        if (!It.bEquipped && (It.Flags & ABFPItemFlags::Quiver) == 0) ++PackSlotCount;
+    }
+    const FString PackText = FString::Printf(TEXT("Pack %d/23"), PackSlotCount);
+    const FLinearColor PackCol = (PackSlotCount >= 21)
+        ? FLinearColor(0.98f, 0.44f, 0.28f)
+        : FLinearColor(0.72f, 0.78f, 0.84f);
+    DrawText(PackText, PackCol, X + PanelW - 76.0f, Y + 8.0f, SmallFont, 0.84f);
 
     float CurY = Y + 27.0f;
     if (bHasIdentity)
@@ -959,7 +1160,43 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
     DrawRect(FLinearColor(0.92f, 0.72f, 0.22f, 0.92f), BarX, XpBarY, BarW * XpRatio, 4.0f);
 
     DrawText(FString::Printf(TEXT("Food: %s (%d%%)"), *FoodLabel, Snapshot.PlayerFoodPct),
-        FoodColor, BarX, StatsY + 47.0f, SmallFont, 0.86f);
+        FoodColor, BarX, StatsY + 47.0f, SmallFont, 0.85f);
+
+    /* Live equipped light source & remaining fuel turns */
+    const int32 FuelTurns = Pawn->GetEquippedLightFuelTurns();
+    const FString& LightLabel = Pawn->GetEquippedLightLabel();
+    FString FuelText;
+    FLinearColor FuelCol(0.94f, 0.80f, 0.46f);
+    if (FuelTurns == -2)
+    {
+        FuelText = FString::Printf(TEXT("%s: Inf"), LightLabel.IsEmpty() ? TEXT("Light") : *LightLabel);
+        FuelCol = FLinearColor(0.58f, 0.90f, 1.0f);
+    }
+    else if (FuelTurns > 0)
+    {
+        FuelText = FString::Printf(TEXT("%s: %dt"), LightLabel.IsEmpty() ? TEXT("Light") : *LightLabel, FuelTurns);
+        if (FuelTurns < 150)
+        {
+            const float Now = GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds()) : 0.0f;
+            const float Pulse = 0.55f + 0.45f * FMath::Sin(Now * 6.5f);
+            FuelCol = FLinearColor(1.0f, 0.22f + 0.16f * Pulse, 0.16f);
+        }
+        else if (FuelTurns < 500)
+        {
+            FuelCol = FLinearColor(0.98f, 0.72f, 0.22f);
+        }
+    }
+    else if (FuelTurns == 0)
+    {
+        FuelText = FString::Printf(TEXT("%s: EMPTY!"), LightLabel.IsEmpty() ? TEXT("Light") : *LightLabel);
+        FuelCol = FLinearColor(1.0f, 0.24f, 0.18f);
+    }
+    else
+    {
+        FuelText = TEXT("Light: None");
+        FuelCol = FLinearColor(0.62f, 0.64f, 0.70f);
+    }
+    DrawText(FuelText, FuelCol, BarX + 148.0f, StatsY + 47.0f, SmallFont, 0.84f);
 
     if (Snapshot.bHasLauncher)
     {
@@ -977,7 +1214,12 @@ void AABFPHUD::DrawVitalsPanel(const AABFPFirstPersonPawn* Pawn, const FABFPSnap
         const FLinearColor AmmoColor = AmmoTotal > 0
             ? FLinearColor(0.62f, 0.84f, 0.96f)
             : FLinearColor(0.92f, 0.62f, 0.28f);
-        DrawText(AmmoText, AmmoColor, BarX + BarW - 102.0f, StatsY + 47.0f, SmallFont, 0.85f);
+        DrawText(AmmoText, AmmoColor, BarX, StatsY + 64.0f, SmallFont, 0.84f);
+    }
+    else
+    {
+        DrawText(TEXT("[K] Sheet   [I] Pack   [Num*] Explore"),
+            FLinearColor(0.62f, 0.68f, 0.76f), BarX, StatsY + 64.0f, SmallFont, 0.80f);
     }
 }
 
@@ -988,16 +1230,19 @@ void AABFPHUD::DrawMessageLog(const AABFPFirstPersonPawn* Pawn)
 
     UFont* SmallFont = GEngine->GetSmallFont();
     const int32 VisibleLines = FMath::Min(History.Num(), 7);
+    const int32 MaxScroll = FMath::Max(0, History.Num() - VisibleLines);
+    const int32 ScrollOff = FMath::Clamp(Pawn->GetMessageScrollOffset(), 0, MaxScroll);
     const float LineHeight = 18.0f;
     const float PanelW = FMath::Min(620.0f, Canvas->ClipX * 0.48f);
     const float PanelH = VisibleLines * LineHeight + 18.0f;
     const float X = Canvas->ClipX - PanelW - 20.0f;
     const float Y = Canvas->ClipY - PanelH - 20.0f;
 
-    DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.76f), X, Y, PanelW, PanelH);
-    DrawRect(FLinearColor(0.55f, 0.43f, 0.22f, 0.60f), X, Y, PanelW, 2.0f);
+    DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.78f), X, Y, PanelW, PanelH);
+    DrawRect(ScrollOff > 0 ? FLinearColor(0.94f, 0.76f, 0.28f, 0.86f) : FLinearColor(0.55f, 0.43f, 0.22f, 0.60f),
+        X, Y, PanelW, 2.0f);
 
-    const int32 StartIdx = History.Num() - VisibleLines;
+    const int32 StartIdx = FMath::Max(0, History.Num() - VisibleLines - ScrollOff);
     const int32 MaxChars = FMath::Max(24, static_cast<int32>((PanelW - 20.0f) / 7.5f));
     for (int32 Row = 0; Row < VisibleLines; ++Row)
     {
@@ -1058,6 +1303,17 @@ void AABFPHUD::DrawMessageLog(const AABFPFirstPersonPawn* Pawn)
         }
         DrawText(DisplayText, TextColor, X + 10.0f, Y + 9.0f + Row * LineHeight, SmallFont, 0.92f);
     }
+    if (MaxScroll > 0)
+    {
+        const FString ScrollHint = ScrollOff > 0
+            ? FString::Printf(TEXT("[-/=] +%d older"), ScrollOff)
+            : FString::Printf(TEXT("[-/=] Log (%d)"), History.Num());
+        float SW = 0.0f, SH = 0.0f;
+        GetTextSize(ScrollHint, SW, SH, SmallFont, 0.76f);
+        DrawText(ScrollHint,
+            ScrollOff > 0 ? FLinearColor(1.0f, 0.86f, 0.36f) : FLinearColor(0.58f, 0.62f, 0.70f),
+            X + PanelW - SW - 8.0f, Y + 4.0f, SmallFont, 0.76f);
+    }
 }
 
 void AABFPHUD::DrawMinimap(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
@@ -1116,7 +1372,7 @@ void AABFPHUD::DrawMinimap(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot
 
         DrawRect(FLinearColor(0.03f, 0.035f, 0.05f, 0.84f), OriginX, OriginY, MapSize + Pad * 2.0f, MapSize + Pad * 2.0f + HeaderH);
         DrawRect(FLinearColor(0.55f, 0.43f, 0.22f, 0.70f), OriginX, OriginY, MapSize + Pad * 2.0f, 2.0f);
-        DrawText(TEXT("MAP  ([M] full level)"),
+        DrawText(TEXT("MAP  ([M / Num/] full)"),
             FLinearColor(0.90f, 0.82f, 0.56f), OriginX + Pad, OriginY + 5.0f, SmallFont, 0.80f);
 
         const float BaseX = OriginX + Pad;
@@ -1369,28 +1625,31 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             : FLinearColor(0.86f, 0.18f, 0.14f);
         DrawRect(BarFill, PlateX + 10.0f, BarY, (PlateW - 20.0f) * Ratio, BarH);
 
+        const FString CondStr = GetMonsterHealthCondition(TargetMonster->HitPoints, TargetMonster->MaxHitPoints);
         const FString HpOverlay = TargetMonster->MaxHitPoints > 0
-            ? FString::Printf(TEXT("%d / %d HP%s"), TargetMonster->HitPoints, TargetMonster->MaxHitPoints, *StatusTags)
+            ? FString::Printf(TEXT("%d / %d HP  (%s)%s"),
+                TargetMonster->HitPoints, TargetMonster->MaxHitPoints, *CondStr, *StatusTags)
             : StatusTags;
-        DrawText(HpOverlay, FLinearColor(0.98f, 0.96f, 0.92f), PlateX + 16.0f, BarY, SmallFont, 0.82f);
+        DrawText(HpOverlay, FLinearColor(0.98f, 0.96f, 0.92f), PlateX + 16.0f, BarY, SmallFont, 0.80f);
 
+        const bool bClearLOF = Pawn->HasClearLineOfFireTo(TargetMonster->X, TargetMonster->Y);
         FString ActionHint;
         if (Dist == 1)
         {
-            ActionHint += TEXT("[Up / LMB] Melee   ");
+            ActionHint += TEXT("[Num8 / Enter] Melee   ");
         }
         if (Snapshot.bHasLauncher)
         {
-            ActionHint += TEXT("[Z] Fire   ");
+            ActionHint += bClearLOF ? TEXT("[Z] Fire   ") : TEXT("[Z] Blocked   ");
         }
         if (const FABFPSpellEntry* QuickSp = Pawn->GetQuickCastSpell())
         {
             FString SpLabel = QuickSp->Name;
-            if (SpLabel.Len() > 16) SpLabel = SpLabel.Left(15) + TEXT(".");
+            if (SpLabel.Len() > 14) SpLabel = SpLabel.Left(13) + TEXT(".");
             ActionHint += FString::Printf(TEXT("[V] %s   "), *SpLabel);
         }
         ActionHint += TEXT("[Tab] Cycle   [L] Lore");
-        DrawText(ActionHint, FLinearColor(0.78f, 0.84f, 0.90f), PlateX + 10.0f, PlateY + 49.0f, SmallFont, 0.80f);
+        DrawText(ActionHint, FLinearColor(0.78f, 0.84f, 0.90f), PlateX + 10.0f, PlateY + 49.0f, SmallFont, 0.78f);
     }
 
     /* Context action hint (active shop, underfoot items/stairs, item ahead, or door/trap/rubble ahead). */
@@ -1399,7 +1658,7 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
     if (Snapshot.Shop.bActive)
     {
         const FString ShopName = Snapshot.Shop.Name.IsEmpty() ? TEXT("Shop") : Snapshot.Shop.Name;
-        Prompt = FString::Printf(TEXT("[B / F] Enter %s"), *ShopName);
+        Prompt = FString::Printf(TEXT("[B / F / Enter] Enter %s"), *ShopName);
     }
 
     if (Prompt.IsEmpty())
@@ -1435,8 +1694,8 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
                 PromptAccent = FLinearColor(0.92f, 0.26f, 0.34f, 0.92f);
             }
             Prompt = UnderfootCount > 1
-                ? FString::Printf(TEXT("[E / F] Pick up %s (+%d more underfoot)"), *FirstItemName, UnderfootCount - 1)
-                : FString::Printf(TEXT("[E / F] Pick up %s"), *FirstItemName);
+                ? FString::Printf(TEXT("[Num0 / E / Enter] Pick up %s (+%d more)"), *FirstItemName, UnderfootCount - 1)
+                : FString::Printf(TEXT("[Num0 / E / Enter] Pick up %s"), *FirstItemName);
         }
     }
 
@@ -1445,9 +1704,9 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
         const FABFPCell* Underfoot = Snapshot.Cells.FindByPredicate(
             [&Snapshot](const FABFPCell& C) { return C.X == Snapshot.PlayerX && C.Y == Snapshot.PlayerY; });
         if (Underfoot && Underfoot->Terrain == EABFPTerrain::StairsDown)
-            Prompt = TEXT("[PgDn / F] Descend Stairs");
+            Prompt = TEXT("[Num+ / > / Enter] Descend Stairs");
         else if (Underfoot && Underfoot->Terrain == EABFPTerrain::StairsUp)
-            Prompt = TEXT("[PgUp / F] Ascend Stairs");
+            Prompt = TEXT("[Num- / < / Enter] Ascend Stairs");
         else if (Underfoot && Underfoot->Terrain == EABFPTerrain::Lava)
         {
             Prompt = TEXT("Standing in Molten Lava!");
@@ -1463,13 +1722,13 @@ void AABFPHUD::DrawTargetAndPrompt(const AABFPFirstPersonPawn* Pawn, const FABFP
             [AheadX, AheadY](const FABFPCell& C) { return C.X == AheadX && C.Y == AheadY; });
         if (Ahead)
         {
-            if (Ahead->Terrain == EABFPTerrain::Door) Prompt = TEXT("[F] Open Door");
+            if (Ahead->Terrain == EABFPTerrain::Door) Prompt = TEXT("[Num8 / F] Open Door");
             else if (Ahead->Terrain == EABFPTerrain::DoorOpen) Prompt = TEXT("[F] Close Door");
-            else if (Ahead->Terrain == EABFPTerrain::Trap) Prompt = TEXT("[F] Disarm Trap");
-            else if (Ahead->Terrain == EABFPTerrain::Rubble) Prompt = TEXT("[F] Clear Rubble");
+            else if (Ahead->Terrain == EABFPTerrain::Trap) Prompt = TEXT("[F / Enter] Disarm Trap");
+            else if (Ahead->Terrain == EABFPTerrain::Rubble) Prompt = TEXT("[F / Enter] Clear Rubble");
             else if (Ahead->Terrain == EABFPTerrain::Vein)
             {
-                Prompt = TEXT("[F] Dig Mineral Vein");
+                Prompt = TEXT("[F / Enter] Dig Mineral Vein");
                 PromptAccent = FLinearColor(0.95f, 0.78f, 0.28f, 0.90f);
             }
             else if (Ahead->Terrain == EABFPTerrain::Wall && Snapshot.DungeonDepth > 0)
@@ -1583,10 +1842,25 @@ void AABFPHUD::DrawQuickActionBar(const AABFPFirstPersonPawn* Pawn, const FABFPS
         Slots.Add({ TEXT("V"), FString::Printf(TEXT("%s (%dm)"), *ShortName, QuickSp->Mana),
             FLinearColor(0.56f, 0.68f, 1.0f), bCanCast, false });
     }
-    else if (Snapshot.bHasLauncher)
+    if (Snapshot.bHasLauncher)
     {
         Slots.Add({ TEXT("Z"), FString::Printf(TEXT("Fire x%d"), AmmoCount),
             FLinearColor(0.96f, 0.82f, 0.40f), AmmoCount > 0, false });
+    }
+
+    /* Collect any pinned top-row [1]-[9] custom hotbar slots */
+    TArray<FQuickSlot> CustomSlots;
+    const TArray<FABFPHotbarSlot>& Hotbar = Pawn->GetHotbarSlots();
+    for (int32 SlotIdx = 0; SlotIdx < Hotbar.Num(); ++SlotIdx)
+    {
+        const FABFPHotbarSlot& HS = Hotbar[SlotIdx];
+        if (!HS.bBound) continue;
+        bool bCanUse = false;
+        const int32 Val = Pawn->ResolveHotbarItemQuantity(HS, &bCanUse);
+        const FString Label = HS.bIsSpell
+            ? FString::Printf(TEXT("%s (%dm)"), *HS.ShortLabel, Val)
+            : FString::Printf(TEXT("%s x%d"), *HS.ShortLabel, Val);
+        CustomSlots.Add({ FString::Printf(TEXT("%d"), SlotIdx + 1), Label, HS.Accent, bCanUse, false });
     }
 
     const TArray<FABFPMessage>& History = Pawn->GetMessageHistory();
@@ -1600,24 +1874,58 @@ void AABFPHUD::DrawQuickActionBar(const AABFPFirstPersonPawn* Pawn, const FABFPS
         : (Canvas->ClipY - BarH - 20.0f);
 
     const float Gap = 6.0f;
-    float TotalW = 0.0f;
-    TArray<float> SlotWidths;
-    SlotWidths.Reserve(Slots.Num());
-    for (const FQuickSlot& S : Slots)
-    {
-        const FString Text = FString::Printf(TEXT("[%s] %s"), *S.Key, *S.Label);
-        float TW = 0.0f, TH = 0.0f;
-        GetTextSize(Text, TW, TH, SmallFont, 0.84f);
-        const float W = TW + 16.0f;
-        SlotWidths.Add(W);
-        TotalW += W;
-    }
-    if (Slots.Num() > 1) TotalW += Gap * (Slots.Num() - 1);
-
     const float Now = GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds()) : 0.0f;
-    float CurX = FMath::Max(Canvas->ClipX - MsgPanelW - 20.0f, MsgRightX - TotalW);
 
-    /* Urgent low-HP survival banner directly above quick slots */
+    auto DrawSlotRow = [&](const TArray<FQuickSlot>& RowSlots, float RowY) -> float
+    {
+        float RowTotalW = 0.0f;
+        TArray<float> Widths;
+        Widths.Reserve(RowSlots.Num());
+        for (const FQuickSlot& S : RowSlots)
+        {
+            const FString Text = FString::Printf(TEXT("[%s] %s"), *S.Key, *S.Label);
+            float TW = 0.0f, TH = 0.0f;
+            GetTextSize(Text, TW, TH, SmallFont, 0.82f);
+            const float W = TW + 15.0f;
+            Widths.Add(W);
+            RowTotalW += W;
+        }
+        if (RowSlots.Num() > 1) RowTotalW += Gap * (RowSlots.Num() - 1);
+
+        float CurX = FMath::Max(20.0f, MsgRightX - RowTotalW);
+        for (int32 i = 0; i < RowSlots.Num(); ++i)
+        {
+            const FQuickSlot& S = RowSlots[i];
+            const float W = Widths[i];
+            const float Pulse = S.bUrgent ? (0.55f + 0.45f * FMath::Sin(Now * 6.5f)) : 0.0f;
+            const FLinearColor Bg = S.bUrgent
+                ? FLinearColor(0.14f + 0.14f * Pulse, 0.06f, 0.06f, 0.90f)
+                : FLinearColor(0.04f, 0.045f, 0.062f, S.bAvailable ? 0.84f : 0.56f);
+            DrawRect(Bg, CurX, RowY, W, BarH);
+            const FLinearColor TopCol = S.bAvailable
+                ? FLinearColor(S.Accent.R, S.Accent.G, S.Accent.B, 0.88f)
+                : FLinearColor(0.32f, 0.34f, 0.38f, 0.48f);
+            DrawRect(TopCol, CurX, RowY, W, 2.0f);
+
+            const FLinearColor TxtCol = S.bAvailable
+                ? FLinearColor(0.94f, 0.93f, 0.88f)
+                : FLinearColor(0.50f, 0.52f, 0.56f);
+            DrawText(FString::Printf(TEXT("[%s] %s"), *S.Key, *S.Label),
+                TxtCol, CurX + 7.5f, RowY + 6.0f, SmallFont, 0.82f);
+            CurX += W + Gap;
+        }
+        return RowTotalW;
+    };
+
+    const float TotalW = DrawSlotRow(Slots, BarY);
+    float TopOfBarsY = BarY;
+    if (CustomSlots.Num() > 0)
+    {
+        TopOfBarsY = BarY - BarH - 5.0f;
+        DrawSlotRow(CustomSlots, TopOfBarsY);
+    }
+
+    /* Urgent low-HP survival banner directly above quick/hotbar strips */
     if (HpPct < 0.32f && Snapshot.PlayerMaxHitPoints > 0)
     {
         const int32 HpPctInt = FMath::RoundToInt(HpPct * 100.0f);
@@ -1629,40 +1937,18 @@ void AABFPHUD::DrawQuickActionBar(const AABFPFirstPersonPawn* Pawn, const FABFPS
         else if (EscapeCount > 0)
             Advice = FString::Printf(TEXT("CRITICAL HP (%d%%)  —  Press [T] Escape (x%d)"), HpPctInt, EscapeCount);
         else
-            Advice = FString::Printf(TEXT("CRITICAL HP (%d%%)  —  Retreat or Rest [R]"), HpPctInt);
+            Advice = FString::Printf(TEXT("CRITICAL HP (%d%%)  —  Retreat or Rest [Shift+R]"), HpPctInt);
 
         float AW = 0.0f, AH = 0.0f;
         GetTextSize(Advice, AW, AH, SmallFont, 0.88f);
         const float AlertW = FMath::Max(AW + 20.0f, TotalW);
         const float AlertH = 22.0f;
         const float AlertX = MsgRightX - AlertW;
-        const float AlertY = BarY - AlertH - 5.0f;
+        const float AlertY = TopOfBarsY - AlertH - 5.0f;
         const float AlertPulse = 0.55f + 0.45f * FMath::Sin(Now * 7.2f);
         DrawRect(FLinearColor(0.24f + 0.16f * AlertPulse, 0.04f, 0.04f, 0.92f), AlertX, AlertY, AlertW, AlertH);
         DrawRect(FLinearColor(1.0f, 0.24f, 0.18f, 0.95f), AlertX, AlertY, AlertW, 2.0f);
         DrawText(Advice, FLinearColor(1.0f, 0.88f, 0.82f), AlertX + 10.0f, AlertY + 4.0f, SmallFont, 0.88f);
-    }
-
-    for (int32 i = 0; i < Slots.Num(); ++i)
-    {
-        const FQuickSlot& S = Slots[i];
-        const float W = SlotWidths[i];
-        const float Pulse = S.bUrgent ? (0.55f + 0.45f * FMath::Sin(Now * 6.5f)) : 0.0f;
-        const FLinearColor Bg = S.bUrgent
-            ? FLinearColor(0.14f + 0.14f * Pulse, 0.06f, 0.06f, 0.90f)
-            : FLinearColor(0.04f, 0.045f, 0.062f, S.bAvailable ? 0.82f : 0.56f);
-        DrawRect(Bg, CurX, BarY, W, BarH);
-        const FLinearColor TopCol = S.bAvailable
-            ? FLinearColor(S.Accent.R, S.Accent.G, S.Accent.B, 0.85f)
-            : FLinearColor(0.32f, 0.34f, 0.38f, 0.48f);
-        DrawRect(TopCol, CurX, BarY, W, 2.0f);
-
-        const FLinearColor TxtCol = S.bAvailable
-            ? FLinearColor(0.94f, 0.93f, 0.88f)
-            : FLinearColor(0.50f, 0.52f, 0.56f);
-        DrawText(FString::Printf(TEXT("[%s] %s"), *S.Key, *S.Label),
-            TxtCol, CurX + 8.0f, BarY + 6.0f, SmallFont, 0.84f);
-        CurX += W + Gap;
     }
 }
 
@@ -1774,8 +2060,12 @@ void AABFPHUD::DrawSpellbookMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSn
             }
 
             const TCHAR Letter = static_cast<TCHAR>('a' + (Row % 26));
-            const FString NameText = FString::Printf(TEXT("%s%c) %s"),
-                bIsQuick ? TEXT("*") : TEXT(" "), Letter, *Sp.Name);
+            const int32 HotbarSlot = FindHotbarSlotForSpell(Pawn, Sp.Index);
+            const FString PinPrefix = (HotbarSlot != INDEX_NONE)
+                ? FString::Printf(TEXT("[%d] "), HotbarSlot + 1)
+                : FString();
+            const FString NameText = FString::Printf(TEXT("%s%c) %s%s"),
+                bIsQuick ? TEXT("*") : TEXT(" "), Letter, *PinPrefix, *Sp.Name);
             DrawText(NameText, NameColor, ColNameX, RowY + 3.0f, SmallFont, 0.90f);
             DrawText(FString::Printf(TEXT("%2d"), Sp.Level), NameColor, ColLvX, RowY + 3.0f, SmallFont, 0.88f);
             DrawText(FString::Printf(TEXT("%2d"), Sp.Mana),
@@ -1793,8 +2083,8 @@ void AABFPHUD::DrawSpellbookMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSn
     }
 
     DrawRect(FLinearColor(0.24f, 0.34f, 0.52f, 0.65f), X + 12.0f, Y + PanelH - FooterH, PanelW - 24.0f, 1.0f);
-    DrawText(TEXT("[a-z / Up/Dn] Select   [Enter] Cast or Study   [Esc / Bksp] Close"),
-        FLinearColor(0.82f, 0.88f, 0.98f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.85f);
+    DrawText(TEXT("[a-z / Up/Dn] Select   [Enter] Cast or Study   [1-9] Pin Hotbar   [Esc / Bksp] Close"),
+        FLinearColor(0.82f, 0.88f, 0.98f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.84f);
 }
 
 void AABFPHUD::DrawCharacterCreationMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
@@ -2115,7 +2405,7 @@ void AABFPHUD::DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSna
     {
         DrawText(TEXT("(No saved characters found yet)"),
             FLinearColor(0.72f, 0.72f, 0.76f), X + 22.0f, ListTop + 14.0f, SmallFont, 0.96f);
-        DrawText(TEXT("Press [P] during gameplay to save your hero, or [N] to create a new character."),
+        DrawText(TEXT("Press [P / F5] during gameplay to save, or [Shift+N] here for a new hero."),
             FLinearColor(0.58f, 0.62f, 0.68f), X + 22.0f, ListTop + 38.0f, SmallFont, 0.86f);
     }
     else
@@ -2245,6 +2535,224 @@ void AABFPHUD::DrawMonsterLoreMenu(const AABFPFirstPersonPawn* Pawn, const FABFP
         FLinearColor(0.88f, 0.80f, 0.56f), X + 16.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.86f);
 }
 
+void AABFPHUD::DrawCharacterSheetMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
+{
+    UFont* SmallFont = GEngine->GetSmallFont();
+    UFont* MedFont = GEngine->GetMediumFont();
+
+    DrawRect(FLinearColor(0.01f, 0.012f, 0.02f, 0.54f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+
+    const float PanelW = FMath::Min(820.0f, Canvas->ClipX - 64.0f);
+    const float PanelH = FMath::Min(500.0f, Canvas->ClipY - 170.0f);
+    const float X = (Canvas->ClipX - PanelW) * 0.5f;
+    const float Y = FMath::Max(24.0f, (Canvas->ClipY - PanelH) * 0.44f);
+
+    DrawRect(FLinearColor(0.042f, 0.048f, 0.070f, 0.96f), X, Y, PanelW, PanelH);
+    DrawRect(FLinearColor(0.86f, 0.68f, 0.28f, 0.95f), X, Y, PanelW, 3.0f);
+    DrawRect(FLinearColor(0.34f, 0.28f, 0.14f, 0.78f), X, Y + PanelH - 2.0f, PanelW, 2.0f);
+
+    const FString HeroName = Snapshot.PlayerName.IsEmpty() ? TEXT("Adventurer") : Snapshot.PlayerName;
+    const FString RoleStr = FString::Printf(TEXT("%s %s"), *Snapshot.PlayerRaceName, *Snapshot.PlayerClassName).TrimStartAndEnd();
+    DrawText(FString::Printf(TEXT("CHARACTER SHEET  —  %s"), *HeroName),
+        FLinearColor(0.98f, 0.86f, 0.46f), X + 18.0f, Y + 12.0f, MedFont, 1.04f);
+
+    const FString DepthStr = Snapshot.DungeonDepth == 0
+        ? TEXT("Town (Surface)")
+        : FString::Printf(TEXT("DL %d (%dft) · %s"),
+            Snapshot.DungeonDepth, Snapshot.DungeonDepth * 50, *GetBiomeNameForDepth(Snapshot.DungeonDepth));
+    DrawText(FString::Printf(TEXT("Lv %d %s   |   %s   |   Turn %lld   |   Gold %d gp"),
+            Snapshot.PlayerLevel, *RoleStr, *DepthStr, Snapshot.Turn, Snapshot.PlayerGold),
+        FLinearColor(0.80f, 0.84f, 0.90f), X + 18.0f, Y + 38.0f, SmallFont, 0.88f);
+    DrawRect(FLinearColor(0.32f, 0.27f, 0.16f, 0.65f), X + 14.0f, Y + 58.0f, PanelW - 28.0f, 1.0f);
+
+    const float LeftX = X + 20.0f;
+    const float ColGap = 24.0f;
+    const float LeftW = (PanelW - 40.0f - ColGap) * 0.48f;
+    const float RightX = LeftX + LeftW + ColGap;
+    const float RightW = PanelW - 40.0f - ColGap - LeftW;
+    const float BodyY = Y + 68.0f;
+
+    /* Left Column: Core Vitals, Combat & 5 Attributes */
+    DrawText(TEXT("VITALS & COMBAT"), FLinearColor(0.96f, 0.82f, 0.42f), LeftX, BodyY, SmallFont, 0.90f);
+    DrawRect(FLinearColor(0.45f, 0.36f, 0.18f, 0.65f), LeftX, BodyY + 17.0f, LeftW, 1.0f);
+
+    const float Blows = static_cast<float>(FMath::Max(100, Snapshot.PlayerBlowsX100)) / 100.0f;
+    const FString SpeedStr = (Snapshot.PlayerSpeed == 0) ? TEXT("Normal (+0)") : FormatSigned(Snapshot.PlayerSpeed);
+    int32 PackCount = 0;
+    FString WeaponDesc = TEXT("Unarmed");
+    FString LauncherDesc = TEXT("None");
+    for (const FABFPInventoryItem& It : Snapshot.Inventory)
+    {
+        if (!It.bEquipped)
+        {
+            if ((It.Flags & ABFPItemFlags::Quiver) == 0) ++PackCount;
+            continue;
+        }
+        if ((It.CategoryId >= 6 && It.CategoryId <= 9) || It.SlotName.Contains(TEXT("wield"), ESearchCase::IgnoreCase))
+            WeaponDesc = It.Name;
+        else if (It.CategoryId == 5 || It.SlotName.Contains(TEXT("shoot"), ESearchCase::IgnoreCase))
+            LauncherDesc = It.Name;
+    }
+
+    const int32 FuelTurns = Pawn->GetEquippedLightFuelTurns();
+    const FString FuelSummary = (FuelTurns == -2) ? FString::Printf(TEXT("%s (Infinite)"), *Pawn->GetEquippedLightLabel())
+        : (FuelTurns > 0 ? FString::Printf(TEXT("%s (%d turns)"), *Pawn->GetEquippedLightLabel(), FuelTurns)
+            : (FuelTurns == 0 ? TEXT("Empty (0 turns)") : TEXT("None")));
+
+    float LY = BodyY + 24.0f;
+    auto DrawKV = [&](float KX, float KY, const TCHAR* Key, const FString& Val, const FLinearColor& ValCol)
+    {
+        DrawText(Key, FLinearColor(0.68f, 0.72f, 0.78f), KX, KY, SmallFont, 0.86f);
+        DrawText(Val, ValCol, KX + 106.0f, KY, SmallFont, 0.88f);
+    };
+
+    DrawKV(LeftX, LY, TEXT("Hit Points"), FString::Printf(TEXT("%d / %d"), Snapshot.PlayerHitPoints, Snapshot.PlayerMaxHitPoints),
+        FLinearColor(0.42f, 0.92f, 0.56f)); LY += 19.0f;
+    DrawKV(LeftX, LY, TEXT("Spell Mana"), Snapshot.PlayerMaxMana > 0
+        ? FString::Printf(TEXT("%d / %d"), Snapshot.PlayerMana, Snapshot.PlayerMaxMana) : TEXT("N/A"),
+        FLinearColor(0.52f, 0.80f, 1.0f)); LY += 19.0f;
+    DrawKV(LeftX, LY, TEXT("Armor Class"), FString::Printf(TEXT("%d AC"), Snapshot.PlayerArmorClass),
+        FLinearColor(0.96f, 0.88f, 0.58f)); LY += 19.0f;
+    DrawKV(LeftX, LY, TEXT("Speed / Blows"), FString::Printf(TEXT("%s   ·   %.1f / rd"), *SpeedStr, Blows),
+        FLinearColor(0.90f, 0.92f, 0.94f)); LY += 19.0f;
+    DrawKV(LeftX, LY, TEXT("Experience"), FString::Printf(TEXT("%d / %d"), Snapshot.PlayerExp, FMath::Max(Snapshot.PlayerExp, Snapshot.PlayerNextExp)),
+        FLinearColor(0.95f, 0.82f, 0.36f)); LY += 19.0f;
+    DrawKV(LeftX, LY, TEXT("Food / Pack"), FString::Printf(TEXT("%d%%   ·   %d / 23 slots"), Snapshot.PlayerFoodPct, PackCount),
+        FLinearColor(0.86f, 0.86f, 0.84f)); LY += 19.0f;
+    DrawKV(LeftX, LY, TEXT("Light Source"), FuelSummary,
+        (FuelTurns > 0 && FuelTurns < 150) ? FLinearColor(1.0f, 0.34f, 0.24f) : FLinearColor(0.96f, 0.82f, 0.46f)); LY += 26.0f;
+
+    DrawText(TEXT("ATTRIBUTES"), FLinearColor(0.96f, 0.82f, 0.42f), LeftX, LY, SmallFont, 0.90f);
+    DrawRect(FLinearColor(0.45f, 0.36f, 0.18f, 0.65f), LeftX, LY + 17.0f, LeftW, 1.0f);
+    LY += 24.0f;
+
+    static const TCHAR* StatLabels[5] = { TEXT("Strength (STR)"), TEXT("Intel.   (INT)"), TEXT("Wisdom   (WIS)"), TEXT("Dexter.  (DEX)"), TEXT("Constit. (CON)") };
+    for (int32 s = 0; s < 5; ++s)
+    {
+        const int32 Val = Snapshot.PlayerLiveStats.IsValidIndex(s) ? Snapshot.PlayerLiveStats[s] : 10;
+        const FLinearColor StatCol = (Val >= 18) ? FLinearColor(0.40f, 0.96f, 0.58f) : FLinearColor(0.96f, 0.90f, 0.68f);
+        DrawText(StatLabels[s], FLinearColor(0.76f, 0.80f, 0.86f), LeftX, LY, SmallFont, 0.88f);
+        DrawText(FormatAngbandStat(Val), StatCol, LeftX + 132.0f, LY, MedFont, 0.84f);
+        LY += 21.0f;
+    }
+
+    LY += 8.0f;
+    FString ShortWeapon = WeaponDesc;
+    if (ShortWeapon.Len() > 36) ShortWeapon = ShortWeapon.Left(35) + TEXT(".");
+    FString ShortLauncher = LauncherDesc;
+    if (ShortLauncher.Len() > 36) ShortLauncher = ShortLauncher.Left(35) + TEXT(".");
+    DrawKV(LeftX, LY, TEXT("Melee"), ShortWeapon, FLinearColor(0.94f, 0.90f, 0.78f)); LY += 18.0f;
+    DrawKV(LeftX, LY, TEXT("Launcher"), ShortLauncher, FLinearColor(0.76f, 0.86f, 0.94f));
+
+    /* Right Column: Elemental & Status Resistances Matrix (Live Status + Equipped Gear Inference) */
+    DrawText(TEXT("RESISTANCES & IMMUNITIES"), FLinearColor(0.96f, 0.82f, 0.42f), RightX, BodyY, SmallFont, 0.90f);
+    DrawRect(FLinearColor(0.45f, 0.36f, 0.18f, 0.65f), RightX, BodyY + 17.0f, RightW, 1.0f);
+
+    FString AllGearNamesLower;
+    for (const FABFPInventoryItem& It : Snapshot.Inventory)
+    {
+        if (It.bEquipped)
+        {
+            AllGearNamesLower += TEXT(" ");
+            AllGearNamesLower += It.Name.ToLower();
+        }
+    }
+
+    const int32 SF = Snapshot.PlayerStatusFlags;
+    const bool bBaseFour = AllGearNamesLower.Contains(TEXT("elvenkind")) ||
+        AllGearNamesLower.Contains(TEXT("permanence")) ||
+        AllGearNamesLower.Contains(TEXT("resistance")) ||
+        AllGearNamesLower.Contains(TEXT("multi-hued dragon")) ||
+        AllGearNamesLower.Contains(TEXT("power dragon"));
+
+    struct FResRow
+    {
+        const TCHAR* Name;
+        bool bTemp;
+        bool bGear;
+    };
+    const FResRow ResRows[] = {
+        { TEXT("Acid"),        (SF & ABFPPlayerStatusFlags::OppAcid) != 0,   bBaseFour || AllGearNamesLower.Contains(TEXT("resist acid")) || AllGearNamesLower.Contains(TEXT("black dragon")) },
+        { TEXT("Lightning"),   (SF & ABFPPlayerStatusFlags::OppElec) != 0,   bBaseFour || AllGearNamesLower.Contains(TEXT("resist lightning")) || AllGearNamesLower.Contains(TEXT("blue dragon")) },
+        { TEXT("Fire"),        (SF & ABFPPlayerStatusFlags::OppFire) != 0,   bBaseFour || AllGearNamesLower.Contains(TEXT("resist fire")) || AllGearNamesLower.Contains(TEXT("red dragon")) || AllGearNamesLower.Contains(TEXT("resist heat")) },
+        { TEXT("Cold"),        (SF & ABFPPlayerStatusFlags::OppCold) != 0,   bBaseFour || AllGearNamesLower.Contains(TEXT("resist cold")) || AllGearNamesLower.Contains(TEXT("white dragon")) },
+        { TEXT("Poison"),      (SF & ABFPPlayerStatusFlags::OppPois) != 0,   AllGearNamesLower.Contains(TEXT("resist poison")) || AllGearNamesLower.Contains(TEXT("green dragon")) || Snapshot.PlayerRaceName.Equals(TEXT("Kobold"), ESearchCase::IgnoreCase) },
+        { TEXT("Free Action"), false,                                        AllGearNamesLower.Contains(TEXT("free action")) || AllGearNamesLower.Contains(TEXT("westernesse")) || AllGearNamesLower.Contains(TEXT("gondolin")) },
+        { TEXT("See Invis"),   (SF & ABFPPlayerStatusFlags::SeeInvis) != 0,  AllGearNamesLower.Contains(TEXT("see invisible")) || AllGearNamesLower.Contains(TEXT("seeing")) || Snapshot.PlayerRaceName.Equals(TEXT("High-Elf"), ESearchCase::IgnoreCase) },
+        { TEXT("Blindness"),   false,                                        AllGearNamesLower.Contains(TEXT("seeing")) || Snapshot.PlayerRaceName.Equals(TEXT("Dwarf"), ESearchCase::IgnoreCase) },
+        { TEXT("Confusion"),   false,                                        AllGearNamesLower.Contains(TEXT("chaos")) || AllGearNamesLower.Contains(TEXT("confusion")) },
+        { TEXT("Prot. Evil"),  (SF & ABFPPlayerStatusFlags::ProtEvil) != 0,  AllGearNamesLower.Contains(TEXT("protection")) || AllGearNamesLower.Contains(TEXT("holy avenger")) },
+        { TEXT("Telepathy"),   (SF & ABFPPlayerStatusFlags::Telepathy) != 0, AllGearNamesLower.Contains(TEXT("telepathy")) || AllGearNamesLower.Contains(TEXT("esp")) },
+        { TEXT("Infravision"), (SF & ABFPPlayerStatusFlags::Infra) != 0,     Snapshot.PlayerRaceName.Contains(TEXT("Elf")) || Snapshot.PlayerRaceName.Contains(TEXT("Dwarf")) || Snapshot.PlayerRaceName.Contains(TEXT("Orc")) || Snapshot.PlayerRaceName.Contains(TEXT("Gnome")) || Snapshot.PlayerRaceName.Contains(TEXT("Kobold")) }
+    };
+
+    float RY = BodyY + 26.0f;
+    const float HalfW = RightW * 0.5f;
+    for (int32 i = 0; i < UE_ARRAY_COUNT(ResRows); ++i)
+    {
+        const int32 Col = i % 2;
+        const int32 Row = i / 2;
+        const float CellX = RightX + Col * HalfW;
+        const float CellY = RY + Row * 24.0f;
+
+        DrawRect(FLinearColor(0.06f, 0.068f, 0.095f, 0.85f), CellX, CellY, HalfW - 8.0f, 20.0f);
+        DrawText(ResRows[i].Name, FLinearColor(0.84f, 0.86f, 0.90f), CellX + 8.0f, CellY + 3.0f, SmallFont, 0.84f);
+
+        FString Badge = TEXT("--");
+        FLinearColor BadgeCol(0.44f, 0.48f, 0.54f);
+        if (ResRows[i].bTemp && ResRows[i].bGear)
+        {
+            Badge = TEXT("BOTH");
+            BadgeCol = FLinearColor(0.32f, 0.98f, 0.68f);
+        }
+        else if (ResRows[i].bTemp)
+        {
+            Badge = TEXT("TEMP");
+            BadgeCol = FLinearColor(0.36f, 0.88f, 1.0f);
+        }
+        else if (ResRows[i].bGear)
+        {
+            Badge = TEXT("GEAR");
+            BadgeCol = FLinearColor(1.0f, 0.84f, 0.30f);
+        }
+        DrawText(Badge, BadgeCol, CellX + HalfW - 54.0f, CellY + 3.0f, SmallFont, 0.82f);
+    }
+
+    /* Active Effects Summary */
+    const float EffTop = RY + 6 * 24.0f + 16.0f;
+    DrawText(TEXT("ACTIVE EFFECTS & BUFFS"), FLinearColor(0.96f, 0.82f, 0.42f), RightX, EffTop, SmallFont, 0.90f);
+    DrawRect(FLinearColor(0.45f, 0.36f, 0.18f, 0.65f), RightX, EffTop + 17.0f, RightW, 1.0f);
+
+    TArray<FString> ActiveEffects;
+    if (SF & ABFPPlayerStatusFlags::Fast)      ActiveEffects.Add(TEXT("Haste"));
+    if (SF & ABFPPlayerStatusFlags::Hero)      ActiveEffects.Add(TEXT("Heroism"));
+    if (SF & ABFPPlayerStatusFlags::Blessed)   ActiveEffects.Add(TEXT("Blessed"));
+    if (SF & ABFPPlayerStatusFlags::Berserk)   ActiveEffects.Add(TEXT("Berserk"));
+    if (SF & ABFPPlayerStatusFlags::Shield)    ActiveEffects.Add(TEXT("Shield"));
+    if (SF & ABFPPlayerStatusFlags::Recall)    ActiveEffects.Add(FString::Printf(TEXT("Word of Recall (%d)"), Snapshot.PlayerRecallTurns));
+    if (SF & ABFPPlayerStatusFlags::Poisoned)  ActiveEffects.Add(TEXT("POISONED"));
+    if (SF & ABFPPlayerStatusFlags::Blind)     ActiveEffects.Add(TEXT("BLIND"));
+    if (SF & ABFPPlayerStatusFlags::Confused)  ActiveEffects.Add(TEXT("CONFUSED"));
+    if (SF & ABFPPlayerStatusFlags::Cut)       ActiveEffects.Add(TEXT("BLEEDING"));
+    if (SF & ABFPPlayerStatusFlags::Stunned)   ActiveEffects.Add(TEXT("STUNNED"));
+    if (SF & ABFPPlayerStatusFlags::Afraid)    ActiveEffects.Add(TEXT("AFRAID"));
+    if (SF & ABFPPlayerStatusFlags::Slow)      ActiveEffects.Add(TEXT("SLOWED"));
+
+    const FString EffLine = ActiveEffects.Num() > 0
+        ? FString::Join(ActiveEffects, TEXT("  ·  "))
+        : TEXT("None — clear of temporary buffs and afflictions.");
+    DrawText(EffLine, ActiveEffects.Num() > 0 ? FLinearColor(0.76f, 0.92f, 1.0f) : FLinearColor(0.58f, 0.62f, 0.68f),
+        RightX, EffTop + 26.0f, SmallFont, 0.84f);
+
+    DrawText(TEXT("Tip: Pin your favorite potions, scrolls, or spells to [1]-[9] from [I] Pack or [S] Spellbook."),
+        FLinearColor(0.62f, 0.68f, 0.76f), RightX, EffTop + 56.0f, SmallFont, 0.78f);
+
+    const float FooterH = 34.0f;
+    DrawRect(FLinearColor(0.30f, 0.26f, 0.16f, 0.65f), X + 14.0f, Y + PanelH - FooterH, PanelW - 28.0f, 1.0f);
+    DrawText(TEXT("[Tab] Backpack   [I] Pack   [C] Equipment   [K / Esc / Bksp] Close"),
+        FLinearColor(0.88f, 0.80f, 0.56f), X + 18.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.86f);
+}
+
 void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot)
 {
     const EABFPMenuMode Mode = Pawn->GetActiveMenu();
@@ -2257,6 +2765,11 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
     if (Mode == EABFPMenuMode::MonsterLore)
     {
         DrawMonsterLoreMenu(Pawn, Snapshot);
+        return;
+    }
+    if (Mode == EABFPMenuMode::CharacterSheet)
+    {
+        DrawCharacterSheetMenu(Pawn, Snapshot);
         return;
     }
     if (Mode == EABFPMenuMode::Spellbook)
@@ -2302,19 +2815,19 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
             if (!It.bEquipped && (It.Flags & ABFPItemFlags::Quiver) == 0) ++PackSlots;
         }
         Title = TEXT("BACKPACK & QUIVER");
-        Subtitle = FString::Printf(TEXT("Pack: %d/23 slots   |   Gold: %d gp   |   [a-z] Quick Select   |   [Tab] Equipment"),
+        Subtitle = FString::Printf(TEXT("Pack: %d/23 slots   |   Gold: %d gp   |   [1-9] Pin Hotbar   |   [Tab] Equipment"),
             PackSlots, Snapshot.PlayerGold);
-        Footer = TEXT("[a-z] Sel  [Enter] Use/Wield  [Sh+W] Wield  [Sh+K] Throw  [Sh+L] Fuel  [Del/Sh+D] Drop  [Esc] Close");
+        Footer = TEXT("[a-z] Sel  [Enter] Use/Wield  [1-9] Pin Hotbar  [Sh+W] Wield  [Sh+K] Throw  [Sh+L] Fuel  [Del] Drop  [Esc] Close");
     }
     else if (Mode == EABFPMenuMode::Equipment)
     {
-        Title = TEXT("WORN EQUIPMENT & CHARACTER");
+        Title = TEXT("WORN EQUIPMENT");
         const float Blows = static_cast<float>(FMath::Max(100, Snapshot.PlayerBlowsX100)) / 100.0f;
-        Subtitle = FString::Printf(TEXT("Lv %d   AC %d   HP %d/%d   Blows %.1f/rd   Spd %s   |   [Tab] Backpack"),
+        Subtitle = FString::Printf(TEXT("Lv %d   AC %d   HP %d/%d   Blows %.1f/rd   Spd %s   |   [Tab] Character Sheet"),
             Snapshot.PlayerLevel, Snapshot.PlayerArmorClass,
             Snapshot.PlayerHitPoints, Snapshot.PlayerMaxHitPoints,
             Blows, *FormatSigned(Snapshot.PlayerSpeed));
-        Footer = TEXT("[a-z / Up/Dn] Select   [Enter] Take Off   [Del / Shift+D] Drop   [Tab] Backpack   [Esc / Bksp] Close");
+        Footer = TEXT("[a-z / Up/Dn] Select   [Enter] Take Off   [Del / Shift+D] Drop   [Tab] Sheet   [Esc / Bksp] Close");
     }
     else if (Mode == EABFPMenuMode::ShopBuy)
     {
@@ -2405,6 +2918,13 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
                     Item.CategoryId, 0, Item.Name, bSel, !bAffordable);
                 DrawText(FString::Printf(TEXT("%c) %s"), Letter, *Item.Name),
                     NameColor, X + 18.0f, RowY + 3.0f, SmallFont, 0.92f);
+
+                FLinearColor DeltaCol;
+                const FString DeltaTag = ComputeGearDeltaTag(Item.CategoryId, Item.Name, Snapshot, DeltaCol);
+                if (!DeltaTag.IsEmpty())
+                {
+                    DrawText(DeltaTag, DeltaCol, X + PanelW - 186.0f, RowY + 3.0f, SmallFont, 0.84f);
+                }
 
                 if (!Snapshot.Shop.bIsHome)
                 {
@@ -2504,6 +3024,20 @@ void AABFPHUD::DrawActiveMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnaps
                 }
                 else if (Mode == EABFPMenuMode::Inventory)
                 {
+                    const int32 HotbarSlot = FindHotbarSlotForInventoryItem(Pawn, Item);
+                    if (HotbarSlot != INDEX_NONE)
+                    {
+                        DrawText(FString::Printf(TEXT("[%d]"), HotbarSlot + 1),
+                            FLinearColor(1.0f, 0.88f, 0.36f), X + PanelW - 216.0f, RowY + 3.0f, SmallFont, 0.84f);
+                    }
+
+                    FLinearColor DeltaCol;
+                    const FString DeltaTag = ComputeGearDeltaTag(Item.CategoryId, Item.Name, Snapshot, DeltaCol);
+                    if (!DeltaTag.IsEmpty())
+                    {
+                        DrawText(DeltaTag, DeltaCol, X + PanelW - 184.0f, RowY + 3.0f, SmallFont, 0.84f);
+                    }
+
                     FString Tag;
                     FLinearColor TagColor(0.62f, 0.76f, 0.92f);
                     if ((Item.Flags & ABFPItemFlags::Quiver) != 0)
@@ -2544,8 +3078,8 @@ void AABFPHUD::DrawPauseMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
     const float H = Canvas->ClipY;
     DrawRect(FLinearColor(0.01f, 0.012f, 0.02f, 0.62f), 0.0f, 0.0f, W, H);
 
-    const float PanelW = FMath::Min(460.0f, W - 40.0f);
-    const float PanelH = 312.0f;
+    const float PanelW = FMath::Min(480.0f, W - 40.0f);
+    const float PanelH = 346.0f;
     const float X = (W - PanelW) * 0.5f;
     const float Y = (H - PanelH) * 0.5f;
 
@@ -2576,10 +3110,11 @@ void AABFPHUD::DrawPauseMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
         ? TEXT("Display: Borderless Fullscreen  [F11]")
         : TEXT("Display: Windowed (1280x720)    [F11]");
 
-    const FString Options[5] = {
+    const FString Options[6] = {
         TEXT("Resume Game"),
-        TEXT("Save Game                       [P]"),
-        TEXT("Save & Load Characters          [O]"),
+        TEXT("Save Game                       [P / F5]"),
+        TEXT("Save & Load Characters          [O / F9]"),
+        TEXT("New Character                   [Confirm x2]"),
         DisplayLabel,
         TEXT("Save & Quit to Desktop")
     };
@@ -2587,17 +3122,17 @@ void AABFPHUD::DrawPauseMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
     const int32 Selected = Pawn->GetSelectedMenuIndex();
     const float StartY = Y + 82.0f;
     const float RowH = 34.0f;
-    for (int32 Idx = 0; Idx < 5; ++Idx)
+    for (int32 Idx = 0; Idx < 6; ++Idx)
     {
         const float RowY = StartY + Idx * RowH;
         const bool bSel = (Idx == Selected);
         if (bSel)
         {
-            const FLinearColor Highlight = (Idx == 4)
+            const FLinearColor Highlight = (Idx == 5)
                 ? FLinearColor(0.34f, 0.12f, 0.12f, 0.92f)
                 : FLinearColor(0.28f, 0.22f, 0.10f, 0.92f);
             DrawRect(Highlight, X + 16.0f, RowY, PanelW - 32.0f, RowH - 4.0f);
-            const FLinearColor Bar = (Idx == 4)
+            const FLinearColor Bar = (Idx == 5)
                 ? FLinearColor(0.95f, 0.34f, 0.28f, 0.96f)
                 : FLinearColor(0.98f, 0.82f, 0.34f, 0.96f);
             DrawRect(Bar, X + 16.0f, RowY, 3.0f, RowH - 4.0f);
@@ -2605,71 +3140,144 @@ void AABFPHUD::DrawPauseMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapsh
 
         const bool bDisabled = (Idx == 1 && (Snapshot.Birth.bActive || Snapshot.bPlayerDead));
         FLinearColor TextColor = bSel
-            ? ((Idx == 4) ? FLinearColor(1.0f, 0.78f, 0.72f) : FLinearColor(1.0f, 0.95f, 0.74f))
-            : ((Idx == 4) ? FLinearColor(0.90f, 0.62f, 0.58f) : FLinearColor(0.86f, 0.87f, 0.88f));
+            ? ((Idx == 5) ? FLinearColor(1.0f, 0.78f, 0.72f) : FLinearColor(1.0f, 0.95f, 0.74f))
+            : ((Idx == 5) ? FLinearColor(0.90f, 0.62f, 0.58f) : FLinearColor(0.86f, 0.87f, 0.88f));
         if (bDisabled)
         {
             TextColor = FLinearColor(0.48f, 0.50f, 0.54f);
         }
 
         const FString Prefix = bSel ? TEXT("> ") : TEXT("  ");
-        DrawText(Prefix + Options[Idx], TextColor, X + 26.0f, RowY + 7.0f, SmallFont, 0.96f);
+        DrawText(Prefix + Options[Idx], TextColor, X + 26.0f, RowY + 7.0f, SmallFont, 0.95f);
     }
 
     const float FooterH = 32.0f;
     DrawRect(FLinearColor(0.28f, 0.25f, 0.18f, 0.65f), X + 16.0f, Y + PanelH - FooterH, PanelW - 32.0f, 1.0f);
-    DrawText(TEXT("[Up/Down] Select   [Enter] Confirm   [Esc] Resume"),
-        FLinearColor(0.86f, 0.78f, 0.56f), X + 22.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.86f);
+    DrawText(TEXT("[Num8/2 / Up/Dn] Select   [Enter] Confirm   [Esc] Resume"),
+        FLinearColor(0.86f, 0.78f, 0.56f), X + 22.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.85f);
 }
 
 void AABFPHUD::DrawControlsHelp(const AABFPFirstPersonPawn* Pawn)
 {
     UFont* SmallFont = GEngine->GetSmallFont();
-    const float X = 20.0f;
-    const float Y = 20.0f;
+    UFont* MedFont = GEngine->GetMediumFont();
 
     if (!Pawn->IsHelpVisible())
     {
-        DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.68f), X, Y, 118.0f, 24.0f);
-        DrawText(TEXT("[H] Controls"), FLinearColor(0.80f, 0.78f, 0.72f), X + 10.0f, Y + 5.0f, SmallFont, 0.90f);
+        const float PillX = 20.0f;
+        const float PillY = 20.0f;
+        DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.74f), PillX, PillY, 134.0f, 24.0f);
+        DrawRect(FLinearColor(0.76f, 0.60f, 0.26f, 0.75f), PillX, PillY, 134.0f, 2.0f);
+        DrawText(TEXT("[H / F1] Keys"), FLinearColor(0.90f, 0.84f, 0.66f), PillX + 12.0f, PillY + 5.0f, SmallFont, 0.88f);
         return;
     }
 
-    const FString RunLine = Pawn->IsRunModeEnabled()
-        ? TEXT("Shift / .      Run mode [ON]")
-        : TEXT("Shift / .      Toggle Run mode");
-    const FString Lines[] = {
-        TEXT("CONTROLS  ([H] hide)"),
-        TEXT("Up / Down      Step / Run fwd & back"),
-        RunLine,
-        TEXT("Left / Right   Turn 45 deg"),
-        TEXT("RMB (hold)     Free-look camera"),
-        TEXT("LMB / F        Attack / Interact / Dig"),
-        TEXT("E / G          Pick up item"),
-        TEXT("Z              Fire bow / sling"),
-        TEXT("S / V          Spells / Quick cast"),
-        TEXT("Tab / L        Target / Monster lore"),
-        TEXT("I / C / Wheel  Inventory / Gear / Scroll"),
-        TEXT("B              Open Town Shop"),
-        TEXT("Q / T / X / R  Heal / Escape / Eat / Rest"),
-        TEXT("M / N          Full Map / New hero"),
-        TEXT("P / O          Quick Save / Save & Load"),
-        TEXT("Space          Wait 1 turn"),
-        TEXT("PgUp / PgDn    Ascend / Descend stairs"),
-        TEXT("Esc / F11      Pause Menu / Fullscreen")
+    /* Centered 2-column pure-keyboard & Numpad reference modal */
+    DrawRect(FLinearColor(0.01f, 0.012f, 0.02f, 0.54f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+
+    const float PanelW = FMath::Min(900.0f, Canvas->ClipX - 56.0f);
+    const float PanelH = FMath::Min(548.0f, Canvas->ClipY - 96.0f);
+    const float X = (Canvas->ClipX - PanelW) * 0.5f;
+    const float Y = FMath::Max(20.0f, (Canvas->ClipY - PanelH) * 0.46f);
+
+    DrawRect(FLinearColor(0.040f, 0.046f, 0.068f, 0.96f), X, Y, PanelW, PanelH);
+    DrawRect(FLinearColor(0.86f, 0.68f, 0.28f, 0.96f), X, Y, PanelW, 3.0f);
+    DrawRect(FLinearColor(0.36f, 0.28f, 0.14f, 0.80f), X, Y + PanelH - 2.0f, PanelW, 2.0f);
+
+    DrawText(TEXT("KEYBOARD & NUMPAD CONTROLS"), FLinearColor(0.98f, 0.86f, 0.46f), X + 20.0f, Y + 12.0f, MedFont, 1.04f);
+    DrawText(TEXT("Pure Keyboard  ·  Right Hand on Numpad (or Arrows)  ·  Left Hand on Combat, Magic & 1-9 Hotbar"),
+        FLinearColor(0.76f, 0.82f, 0.88f), X + 20.0f, Y + 37.0f, SmallFont, 0.86f);
+    DrawRect(FLinearColor(0.32f, 0.27f, 0.16f, 0.65f), X + 16.0f, Y + 57.0f, PanelW - 32.0f, 1.0f);
+
+    struct FKeyRow
+    {
+        const TCHAR* Keys;
+        const TCHAR* Desc;
     };
 
-    const float LineH = 16.0f;
-    const float PanelW = 286.0f;
-    const float PanelH = UE_ARRAY_COUNT(Lines) * LineH + 14.0f;
-    DrawRect(FLinearColor(0.04f, 0.045f, 0.06f, 0.76f), X, Y, PanelW, PanelH);
-    DrawRect(FLinearColor(0.55f, 0.43f, 0.22f, 0.65f), X, Y, PanelW, 2.0f);
+    const FString RunStatus = Pawn->IsRunModeEnabled() ? TEXT("Toggle Run Mode [ON]  (or hold Shift)") : TEXT("Toggle Run Mode  (or hold Shift+Move)");
+    const FKeyRow MoveRows[] = {
+        { TEXT("Num 8 / Up"),       TEXT("Step / Melee ahead (auto-opens doors)") },
+        { TEXT("Num 2 / Down"),     TEXT("Step backward") },
+        { TEXT("Num 4 / 6 (L / R)"),TEXT("Turn 45 deg left / right") },
+        { TEXT("Num 7 / 9 ([ / ])"),TEXT("Strafe left / right") },
+        { TEXT("Num 1 / 3"),        TEXT("Quick-turn 90 deg left / right") },
+        { TEXT("Num 5 / Space"),    TEXT("Wait 1 turn") },
+        { TEXT("Num . / . / Shift"),*RunStatus },
+        { TEXT("Num * / A"),        TEXT("Auto-Explore level (stops on danger)") },
+        { TEXT("Num - / < / PgUp"), TEXT("Ascend stairs") },
+        { TEXT("Num + / > / PgDn"), TEXT("Descend stairs") }
+    };
 
-    for (int32 Idx = 0; Idx < UE_ARRAY_COUNT(Lines); ++Idx)
+    const FKeyRow SystemRows[] = {
+        { TEXT("Num / / M"),        TEXT("Toggle full explored level map") },
+        { TEXT("Num 0 / E / G"),    TEXT("Pick up item underfoot") },
+        { TEXT("F / Enter"),        TEXT("Interact / Open / Disarm / Dig / Stairs") },
+        { TEXT("- / ="),            TEXT("Scroll message log older / newer") },
+        { TEXT("P / F5"),           TEXT("Quick Save current character") },
+        { TEXT("O / F9"),           TEXT("Save & Load character roster") },
+        { TEXT("H / F1"),           TEXT("Toggle this Keys Reference") },
+        { TEXT("Esc / F11"),        TEXT("Pause Menu (New Hero / Quit) / Fullscreen") }
+    };
+
+    const FKeyRow CombatRows[] = {
+        { TEXT("Enter / NumEnter"), TEXT("Context Attack / Interact / Pickup / Fire") },
+        { TEXT("Tab"),              TEXT("Cycle / Lock visible ranged target") },
+        { TEXT("Z"),                TEXT("Fire equipped bow / crossbow / sling") },
+        { TEXT("S / V"),            TEXT("Spellbook / Quick-cast active spell") },
+        { TEXT("L"),                TEXT("Inspect target Monster Lore") },
+        { TEXT("1 - 9 (top row)"),  TEXT("Use pinned Hotbar item or cast spell") },
+        { TEXT("Q / T"),            TEXT("Quick Heal potion / Quick Escape scroll") },
+        { TEXT("X"),                TEXT("Quick Eat food ration") },
+        { TEXT("R / Shift+R"),      TEXT("Rest / Smart Rest to full HP & MP") }
+    };
+
+    const FKeyRow MenuRows[] = {
+        { TEXT("I / C / K"),        TEXT("Backpack / Equipment / Character Sheet") },
+        { TEXT("B"),                TEXT("Enter Town Shop / Home") },
+        { TEXT("a-z / Up / Down"),  TEXT("Select item or spell row in menus") },
+        { TEXT("Tab (in menus)"),   TEXT("Cycle Pack -> Gear -> Sheet / Buy <-> Sell") },
+        { TEXT("1-9 (Pack/Spell)"), TEXT("Pin highlighted item or spell to Hotbar") },
+        { TEXT("Shift + W / T / K"),TEXT("Wield / Take Off / Throw selected item") },
+        { TEXT("Shift + L / Del"),  TEXT("Refill Light fuel / Drop selected item") },
+        { TEXT("Esc / Backspace"),  TEXT("Close menu or stop Run / Explore / Rest") }
+    };
+
+    const float ColGap = 24.0f;
+    const float ColW = (PanelW - 40.0f - ColGap) * 0.5f;
+    const float ColLeftX = X + 20.0f;
+    const float ColRightX = ColLeftX + ColW + ColGap;
+    const float KeyColW = 136.0f;
+    const float RowH = 19.0f;
+
+    auto DrawSection = [&](float SX, float SY, const TCHAR* Title, const FKeyRow* Rows, int32 Count) -> float
     {
-        const FLinearColor Color = (Idx == 0)
-            ? FLinearColor(0.95f, 0.82f, 0.45f)
-            : FLinearColor(0.84f, 0.84f, 0.80f);
-        DrawText(Lines[Idx], Color, X + 10.0f, Y + 7.0f + Idx * LineH, SmallFont, 0.88f);
-    }
+        DrawText(Title, FLinearColor(0.98f, 0.84f, 0.40f), SX, SY, SmallFont, 0.90f);
+        DrawRect(FLinearColor(0.55f, 0.44f, 0.20f, 0.72f), SX, SY + 16.0f, ColW, 1.5f);
+        float CurY = SY + 22.0f;
+        for (int32 i = 0; i < Count; ++i)
+        {
+            if ((i & 1) == 0)
+            {
+                DrawRect(FLinearColor(0.06f, 0.068f, 0.095f, 0.58f), SX, CurY - 1.0f, ColW, RowH - 1.0f);
+            }
+            DrawText(Rows[i].Keys, FLinearColor(0.98f, 0.90f, 0.56f), SX + 6.0f, CurY + 2.0f, SmallFont, 0.83f);
+            DrawText(Rows[i].Desc, FLinearColor(0.84f, 0.87f, 0.90f), SX + KeyColW, CurY + 2.0f, SmallFont, 0.82f);
+            CurY += RowH;
+        }
+        return CurY + 12.0f;
+    };
+
+    float LeftY = Y + 68.0f;
+    LeftY = DrawSection(ColLeftX, LeftY, TEXT("NUMPAD & MOVEMENT"), MoveRows, UE_ARRAY_COUNT(MoveRows));
+    DrawSection(ColLeftX, LeftY, TEXT("WORLD & SYSTEM"), SystemRows, UE_ARRAY_COUNT(SystemRows));
+
+    float RightY = Y + 68.0f;
+    RightY = DrawSection(ColRightX, RightY, TEXT("COMBAT, MAGIC & HOTBAR"), CombatRows, UE_ARRAY_COUNT(CombatRows));
+    DrawSection(ColRightX, RightY, TEXT("MENUS & CHARACTER"), MenuRows, UE_ARRAY_COUNT(MenuRows));
+
+    const float FooterH = 32.0f;
+    DrawRect(FLinearColor(0.32f, 0.27f, 0.16f, 0.65f), X + 16.0f, Y + PanelH - FooterH, PanelW - 32.0f, 1.0f);
+    DrawText(TEXT("Press [H], [F1], or [Esc] to return to the dungeon  ·  NumLock ON recommended for Numpad play"),
+        FLinearColor(0.88f, 0.80f, 0.56f), X + 20.0f, Y + PanelH - FooterH + 9.0f, SmallFont, 0.85f);
 }

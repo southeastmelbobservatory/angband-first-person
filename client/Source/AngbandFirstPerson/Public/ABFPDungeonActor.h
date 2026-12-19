@@ -123,6 +123,7 @@ public:
     void SetPlayerWeaponImpactStyle(EABFPWeaponImpactStyle InStyle) { ActiveWeaponImpactStyle = InStyle; }
     void SpawnSpellEffectRing(const FVector& WorldPos, const FLinearColor& Color,
         float StartScale = 0.35f, float EndScale = 2.45f, float Duration = 0.56f, float LightIntensity = 5.5f);
+    void SetLockedTargetVisual(bool bVisible, const FVector& WorldPos, bool bClearLineOfFire, bool bIsUnique);
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon")
     float CellSize = 400.0f;
@@ -262,6 +263,10 @@ private:
     UPROPERTY(Transient) TArray<FABFPActiveProjectile> ActiveProjectiles;
     UPROPERTY(Transient) TArray<FABFPActiveSpellRing> ActiveSpellRings;
     UPROPERTY(Transient) TArray<FABFPActiveHitEffect> ActiveHitEffects;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> TargetRingMesh;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TargetRingMat;
+    float TargetRingElapsed = 0.0f;
+    bool bTargetRingVisible = false;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> BaseShapeMat;
 
     EABFPWeaponImpactStyle ActiveWeaponImpactStyle = EABFPWeaponImpactStyle::Slash;

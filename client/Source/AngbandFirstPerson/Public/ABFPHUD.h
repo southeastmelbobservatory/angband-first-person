@@ -37,8 +37,10 @@ private:
     void DrawCharacterCreationMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawSaveLoadMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawMonsterLoreMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+    void DrawCharacterSheetMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawPauseMenu(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
     void DrawStatusOverlay(const AABFPFirstPersonPawn* Pawn, const FABFPSnapshot& Snapshot);
+    float GetHudScale() const;
 
     int32 LastObservedDepth = INDEX_NONE;
     int32 LastObservedLevel = 0;

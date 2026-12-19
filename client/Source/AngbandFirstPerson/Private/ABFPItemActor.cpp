@@ -75,6 +75,8 @@ AABFPItemActor::AABFPItemActor()
         TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(
         TEXT("/Engine/BasicShapes/Cone.Cone"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(
+        TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(
         TEXT("/Engine/BasicShapes/Plane.Plane"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMaterial(
@@ -82,6 +84,7 @@ AABFPItemActor::AABFPItemActor()
 
     CachedSphereMesh = SphereMesh.Succeeded() ? SphereMesh.Object : nullptr;
     CachedConeMesh = ConeMesh.Succeeded() ? ConeMesh.Object.Get() : CachedSphereMesh.Get();
+    CachedCylinderMesh = CylinderMesh.Succeeded() ? CylinderMesh.Object : nullptr;
     CachedPlaneMesh = PlaneMesh.Succeeded() ? PlaneMesh.Object : nullptr;
     CachedBasicMat = BasicMaterial.Succeeded() ? BasicMaterial.Object : nullptr;
 
@@ -139,6 +142,28 @@ void AABFPItemActor::EnsureAccentLight()
     AccentLight->SetCastShadows(false);
     AccentLight->SetVisibility(false);
     AccentLight->RegisterComponent();
+}
+
+void AABFPItemActor::EnsureRarityBeam()
+{
+    if (RarityBeamComp || !GetWorld() || !CachedCylinderMesh || !CachedBasicMat) return;
+    RarityBeamComp = NewObject<UStaticMeshComponent>(this);
+    RarityBeamComp->SetupAttachment(SceneRoot);
+    RarityBeamComp->SetStaticMesh(CachedCylinderMesh);
+    RarityBeamComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RarityBeamComp->SetGenerateOverlapEvents(false);
+    RarityBeamComp->SetCanEverAffectNavigation(false);
+    RarityBeamComp->SetCastShadow(false);
+    RarityBeamComp->bReceivesDecals = false;
+    RarityBeamComp->SetRelativeLocation(FVector(0.0f, 0.0f, 72.0f));
+    RarityBeamComp->SetRelativeScale3D(FVector(0.028f, 0.028f, 1.25f));
+    RarityBeamMat = UMaterialInstanceDynamic::Create(CachedBasicMat, this);
+    if (RarityBeamMat)
+    {
+        RarityBeamComp->SetMaterial(0, RarityBeamMat);
+    }
+    RarityBeamComp->SetVisibility(false);
+    RarityBeamComp->RegisterComponent();
 }
 
 void AABFPItemActor::EnsureCustomDynamicMaterials()
@@ -431,9 +456,33 @@ void AABFPItemActor::ApplyItemVisualMetadata(const FABFPEntity& Entity)
         AccentLight->SetVisibility(false);
     }
 
+    /* Slender vertical rarity spire for Artifact (gold), Ego/Magic (cyan), and Cursed (crimson) loot */
+    if (bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem)
+    {
+        EnsureRarityBeam();
+        if (RarityBeamComp && RarityBeamMat)
+        {
+            const FLinearColor BeamCol = bIsArtifactItem
+                ? FLinearColor(1.00f, 0.82f, 0.22f)
+                : (bIsCursedItem
+                    ? FLinearColor(0.92f, 0.16f, 0.56f)
+                    : FLinearColor(0.32f, 0.82f, 1.00f));
+            const float BeamHeight = bIsArtifactItem ? 1.45f : 0.95f;
+            const float BeamWidth = bIsArtifactItem ? 0.032f : 0.022f;
+            RarityBeamMat->SetVectorParameterValue(TEXT("Color"), BeamCol);
+            RarityBeamComp->SetRelativeLocation(FVector(0.0f, 0.0f, BeamHeight * 52.0f));
+            RarityBeamComp->SetRelativeScale3D(FVector(BeamWidth, BeamWidth, BeamHeight));
+            RarityBeamComp->SetVisibility(true);
+        }
+    }
+    else if (RarityBeamComp)
+    {
+        RarityBeamComp->SetVisibility(false);
+    }
+
     /* Artifacts hover with a gentle arcane pulse; ordinary armor/weapons stay grounded */
     bFloatAndSpin = bCatalogFloatAndSpin || bIsArtifactItem;
-    const bool bNeedTick = bFloatAndSpin || bIsArtifactItem || bIsEgoMagicItem;
+    const bool bNeedTick = bFloatAndSpin || bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem;
     SetActorTickEnabled(bNeedTick);
 }
 
@@ -535,9 +584,18 @@ void AABFPItemActor::Tick(float DeltaSeconds)
         }
     }
 
-    if (AccentLight && AccentLight->IsVisible() && (bIsArtifactItem || bIsEgoMagicItem))
+    if (AccentLight && AccentLight->IsVisible() && (bIsArtifactItem || bIsEgoMagicItem || bIsCursedItem))
     {
         const float Pulse = 1.0f + FMath::Sin(Elapsed * (bIsArtifactItem ? 4.2f : 2.6f)) * 0.22f;
         AccentLight->SetIntensity(BaseAccentIntensity * Pulse);
+    }
+
+    if (RarityBeamComp && RarityBeamComp->IsVisible())
+    {
+        const float SpirePulse = 1.0f + FMath::Sin(Elapsed * (bIsArtifactItem ? 3.8f : 2.5f)) * 0.18f;
+        const float BaseHeight = bIsArtifactItem ? 1.45f : 0.95f;
+        const float BaseWidth = bIsArtifactItem ? 0.032f : 0.022f;
+        RarityBeamComp->SetWorldRotation(FRotator::ZeroRotator);
+        RarityBeamComp->SetRelativeScale3D(FVector(BaseWidth * SpirePulse, BaseWidth * SpirePulse, BaseHeight * (0.95f + 0.08f * SpirePulse)));
     }
 }

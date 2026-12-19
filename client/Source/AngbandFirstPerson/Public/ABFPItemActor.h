@@ -50,14 +50,18 @@ protected:
 private:
     void EnsureProceduralParts();
     void EnsureAccentLight();
+    void EnsureRarityBeam();
     void EnsureCustomDynamicMaterials();
     void RefreshContactShadowSize();
     void ApplyItemVisualMetadata(const FABFPEntity& Entity);
 
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedSphereMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedConeMesh;
+    UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedCylinderMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMesh> CachedPlaneMesh;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> CachedBasicMat;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RarityBeamComp;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RarityBeamMat;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Core;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShardA;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShardB;

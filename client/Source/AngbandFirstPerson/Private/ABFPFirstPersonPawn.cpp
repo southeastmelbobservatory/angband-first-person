@@ -106,6 +106,8 @@ AABFPFirstPersonPawn::AABFPFirstPersonPawn()
     {
         HeldTorchFlameMesh->SetStaticMesh(TorchFlameSphere.Object);
     }
+
+    HotbarSlots.SetNum(9);
 }
 
 void AABFPFirstPersonPawn::ApplyViewModelVariant(UStaticMeshComponent* MeshComp, const FABFPMeshVariant& Variant)
@@ -440,6 +442,8 @@ void AABFPFirstPersonPawn::UpdateEquippedViewModels(bool bForceRefresh)
     }
 
     /* 2. Left-hand light source viewmodel & dynamic illumination */
+    UpdateFuelFromEquipment(EquippedLight);
+
     FString LightKey = TEXT("NONE");
     if (EquippedLight)
     {
@@ -592,6 +596,8 @@ void AABFPFirstPersonPawn::ToggleFullscreenMode()
 void AABFPFirstPersonPawn::SaveAndQuitGame()
 {
     StopRunning();
+    StopAutoExplore();
+    StopSmartRest();
     if (bLiveMode && bHaveAuthoritativeState && !CurrentSnapshot.bPlayerDead &&
         !CurrentSnapshot.Birth.bActive && NetworkClient.IsConnected())
     {
@@ -911,7 +917,8 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             CombatCallouts.RemoveAtSwap(CalloutIdx);
         }
     }
-    AttackSwingSeconds = FMath::Max(0.0f, AttackSwingSeconds - DeltaSeconds);
+    AttackSwingSeconds = FMath::Max(0.0f, AttackSwingSeconds - (HitStopSeconds > 0.0f ? 0.0f : DeltaSeconds));
+    HitStopSeconds = FMath::Max(0.0f, HitStopSeconds - DeltaSeconds);
     SpellCastFlashSeconds = FMath::Max(0.0f, SpellCastFlashSeconds - DeltaSeconds);
     CameraTrauma = FMath::Max(0.0f, CameraTrauma - DeltaSeconds * 3.4f);
     CameraKickPitch = FMath::FInterpTo(CameraKickPitch, 0.0f, DeltaSeconds, 14.0f);
@@ -928,8 +935,32 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
     {
         TickMenuLetterInput();
     }
+    else if (ActiveMenu == EABFPMenuMode::None && !CurrentSnapshot.Birth.bActive && !CurrentSnapshot.bPlayerDead)
+    {
+        if (APlayerController* HotbarPC = Cast<APlayerController>(GetController()))
+        {
+            const bool bMod = HotbarPC->IsInputKeyDown(EKeys::LeftControl) || HotbarPC->IsInputKeyDown(EKeys::RightControl) ||
+                HotbarPC->IsInputKeyDown(EKeys::LeftAlt) || HotbarPC->IsInputKeyDown(EKeys::RightAlt) ||
+                HotbarPC->IsInputKeyDown(EKeys::LeftShift) || HotbarPC->IsInputKeyDown(EKeys::RightShift);
+            if (!bMod)
+            {
+                static const FKey HotbarKeys[9] = {
+                    EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
+                    EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine
+                };
+                for (int32 SlotIdx = 0; SlotIdx < 9; ++SlotIdx)
+                {
+                    if (HotbarPC->WasInputKeyJustPressed(HotbarKeys[SlotIdx]))
+                    {
+                        ExecuteHotbarSlot(SlotIdx);
+                        break;
+                    }
+                }
+            }
+        }
+    }
 
-    /* Smoothly interpolate discrete 45-degree tank turns and optional hold-RMB free-look. */
+    /* Smoothly interpolate discrete 45/90-degree pure-keyboard turns. */
     if (!FMath::IsNearlyEqual(CurrentControlYaw, TargetControlYaw, 0.1f))
     {
         const FRotator InterpRot = FMath::RInterpTo(
@@ -943,37 +974,10 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         }
     }
 
-    if (APlayerController* FreeLookPC = Cast<APlayerController>(GetController()))
-    {
-        if (ActiveMenu == EABFPMenuMode::None && !CurrentSnapshot.bPlayerDead &&
-            !CurrentSnapshot.Birth.bActive && FreeLookPC->IsInputKeyDown(EKeys::RightMouseButton))
-        {
-            float MouseDX = 0.0f;
-            float MouseDY = 0.0f;
-            FreeLookPC->GetInputMouseDelta(MouseDX, MouseDY);
-            if (!bFreeLooking)
-            {
-                /* Consume initial press delta so holding RMB never jumps the view. */
-                bFreeLooking = true;
-            }
-            else
-            {
-                FreeLookYawOffset = FMath::Clamp(FreeLookYawOffset + MouseDX * 2.4f, -110.0f, 110.0f);
-                FreeLookPitchOffset = FMath::Clamp(FreeLookPitchOffset + MouseDY * 2.1f, -55.0f, 55.0f);
-            }
-        }
-        else
-        {
-            bFreeLooking = false;
-            if (!FMath::IsNearlyZero(FreeLookYawOffset, 0.05f) || !FMath::IsNearlyZero(FreeLookPitchOffset, 0.05f))
-            {
-                FreeLookYawOffset = FMath::FInterpTo(FreeLookYawOffset, 0.0f, DeltaSeconds, 11.0f);
-                FreeLookPitchOffset = FMath::FInterpTo(FreeLookPitchOffset, 0.0f, DeltaSeconds, 11.0f);
-                if (FMath::Abs(FreeLookYawOffset) < 0.08f) FreeLookYawOffset = 0.0f;
-                if (FMath::Abs(FreeLookPitchOffset) < 0.08f) FreeLookPitchOffset = 0.0f;
-            }
-        }
-    }
+    /* Pure-keyboard controls: keep free-look offsets zeroed. */
+    bFreeLooking = false;
+    FreeLookYawOffset = 0.0f;
+    FreeLookPitchOffset = 0.0f;
 
     if (bAwaitingServerTurn)
     {
@@ -983,6 +987,8 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             bAwaitingServerTurn = false;
             AwaitingTurnSeconds = 0.0f;
             if (bIsRunning) StopRunning();
+            if (bAutoExploring) StopAutoExplore();
+            if (bSmartResting) StopSmartRest();
         }
     }
 
@@ -1201,6 +1207,12 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                 }
                 else if (Event.Type == EABFPEventType::Damage && Event.TargetId != 1 && Event.Value > 0)
                 {
+                    if (Event.Value >= 15)
+                    {
+                        HitStopSeconds = FMath::Max(HitStopSeconds, 0.028f);
+                        CameraKickPitch = FMath::Min(CameraKickPitch, -1.5f);
+                        CameraTrauma = FMath::Max(CameraTrauma, 0.30f);
+                    }
                     const float Jitter = static_cast<float>((CombatCallouts.Num() % 5) - 2) * 14.0f;
                     const FVector HitWorldPos(
                         Event.ToX * CalloutCellSize + Jitter,
@@ -1229,7 +1241,9 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
                 else if (Event.Type == EABFPEventType::Death && Event.SubjectId != 1 &&
                          Event.TargetId != 1 && !AuthoritativeSnapshot.bPlayerDead)
                 {
-                    CameraTrauma = FMath::Max(CameraTrauma, 0.34f);
+                    HitStopSeconds = FMath::Max(HitStopSeconds, 0.042f);
+                    CameraKickPitch = FMath::Min(CameraKickPitch, -1.9f);
+                    CameraTrauma = FMath::Max(CameraTrauma, 0.38f);
                     const FVector SlainPos(
                         Event.ToX * CalloutCellSize,
                         Event.ToY * CalloutCellSize,
@@ -1452,17 +1466,30 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             {
                 EvaluatePostStepRunStop(CurrentSnapshot.Events, bLevelChanged);
             }
+            if (bAutoExploring || bSmartResting)
+            {
+                EvaluatePostStepAutomation(CurrentSnapshot.Events, bLevelChanged);
+            }
+            SyncLockedTargetRing();
         }
     }
 
     const bool bPlayerBlind = (CurrentSnapshot.PlayerStatusFlags & ABFPPlayerStatusFlags::Blind) != 0;
     const bool bPlayerConfused = (CurrentSnapshot.PlayerStatusFlags & (ABFPPlayerStatusFlags::Confused | ABFPPlayerStatusFlags::Image)) != 0;
     const bool bPlayerFast = (CurrentSnapshot.PlayerStatusFlags & ABFPPlayerStatusFlags::Fast) != 0;
+    const bool bLowFuelLight = (EquippedLightFuelTurns > 0 && EquippedLightFuelTurns < 500 && CurrentSnapshot.DungeonDepth > 0);
+    const float LowFuelUrgency = bLowFuelLight
+        ? FMath::Clamp((500.0f - static_cast<float>(EquippedLightFuelTurns)) / 420.0f, 0.0f, 1.0f)
+        : 0.0f;
 
     if (Lantern)
     {
         LanternFlickerAccum += DeltaSeconds;
         FLinearColor DesiredColor = ActiveLightColor;
+        if (bLowFuelLight)
+        {
+            DesiredColor = FLinearColor::LerpUsingHSV(DesiredColor, FLinearColor(1.0f, 0.34f, 0.08f), LowFuelUrgency * 0.45f);
+        }
         if (PlayerDamageFlashSeconds > 0.0f)
         {
             DesiredColor = FLinearColor(1.0f, 0.08f, 0.04f);
@@ -1484,7 +1511,12 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             }
             LastAppliedLanternColor = DesiredColor;
         }
-        const float EffectiveRadius = bPlayerBlind ? 540.0f : ActiveLightRadius;
+        float EffectiveRadius = bPlayerBlind ? 540.0f : ActiveLightRadius;
+        if (!bPlayerBlind && EquippedLightFuelTurns > 0 && EquippedLightFuelTurns < 150 && CurrentSnapshot.DungeonDepth > 0)
+        {
+            const float FuelScale = FMath::Lerp(0.56f, 0.90f, static_cast<float>(EquippedLightFuelTurns) / 150.0f);
+            EffectiveRadius *= FuelScale;
+        }
         if (FMath::Abs(EffectiveRadius - LastAppliedLanternRadius) > 1.0f)
         {
             Lantern->SetAttenuationRadius(EffectiveRadius);
@@ -1498,14 +1530,20 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             {
                 BaseLanternIntensity *= 0.14f;
             }
+            else if (EquippedLightFuelTurns > 0 && EquippedLightFuelTurns < 150 && CurrentSnapshot.DungeonDepth > 0)
+            {
+                BaseLanternIntensity *= FMath::Lerp(0.62f, 0.92f, static_cast<float>(EquippedLightFuelTurns) / 150.0f);
+            }
             if (SpellCastFlashSeconds > 0.0f)
             {
                 BaseLanternIntensity += (SpellCastFlashSeconds / 0.30f) * 4.2f;
             }
-            const float Flicker = (ActiveLightFlickerAmp > 0.0001f)
+            const float EffectiveFlickerAmp = ActiveLightFlickerAmp +
+                (bLowFuelLight ? (0.04f + LowFuelUrgency * 0.14f) : 0.0f);
+            const float Flicker = (EffectiveFlickerAmp > 0.0001f)
                 ? (1.0f +
-                    FMath::Sin(LanternElapsed * 7.2f) * ActiveLightFlickerAmp +
-                    FMath::Sin(LanternElapsed * 15.8f) * (ActiveLightFlickerAmp * 0.55f))
+                    FMath::Sin(LanternElapsed * 7.2f) * EffectiveFlickerAmp +
+                    FMath::Sin(LanternElapsed * 15.8f) * (EffectiveFlickerAmp * 0.55f))
                 : 1.0f;
             const float DesiredIntensity = BaseLanternIntensity * Flicker;
             if (FMath::Abs(DesiredIntensity - LastAppliedLanternIntensity) > 0.02f)
@@ -1532,8 +1570,11 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         const float FlamePulse = 1.0f + FMath::Sin(LanternElapsed * 17.0f) * 0.12f +
             FMath::Sin(LanternElapsed * 29.0f) * 0.08f;
         const float FlameStretch = 1.0f + FMath::Sin(LanternElapsed * 21.0f + 0.7f) * 0.16f;
-        const float BaseXY = bUsingSculptedTorchFlame ? 0.11f : 0.095f;
-        const float BaseZ = bUsingSculptedTorchFlame ? 0.145f : 0.155f;
+        const float FuelFlameScale = (EquippedLightFuelTurns > 0 && EquippedLightFuelTurns < 200)
+            ? FMath::Lerp(0.45f, 1.0f, static_cast<float>(EquippedLightFuelTurns) / 200.0f)
+            : 1.0f;
+        const float BaseXY = (bUsingSculptedTorchFlame ? 0.11f : 0.095f) * FuelFlameScale;
+        const float BaseZ = (bUsingSculptedTorchFlame ? 0.145f : 0.155f) * FuelFlameScale;
         HeldTorchFlameMesh->SetRelativeScale3D(FVector(
             BaseXY * FlamePulse,
             BaseXY * FlamePulse,
@@ -1827,18 +1868,33 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
             ExecuteRunStep();
         }
     }
+    else if (bAutoExploring && !bAwaitingServerTurn)
+    {
+        const float DistSqToTarget = FVector::DistSquared(GetActorLocation(), TargetPawnLocation);
+        if (!bInterpolatingMove || DistSqToTarget <= 1600.0f)
+        {
+            ExecuteAutoExploreStep();
+        }
+    }
+    else if (bSmartResting && !bAwaitingServerTurn)
+    {
+        ExecuteSmartRestStep();
+    }
+
+    SyncLockedTargetRing();
 
     if (bInterpolatingMove)
     {
         StepBobElapsed += DeltaSeconds;
-        const FVector Current = bIsRunning
+        const bool bFastMove = bIsRunning || bAutoExploring;
+        const FVector Current = bFastMove
             ? FMath::VInterpConstantTo(GetActorLocation(), TargetPawnLocation, DeltaSeconds, 2200.0f)
             : FMath::VInterpTo(GetActorLocation(), TargetPawnLocation, DeltaSeconds, 12.0f);
         SetActorLocation(Current);
         if (Camera)
         {
-            const float BobFreq = bIsRunning ? 18.0f : 12.0f;
-            const float BobAmp = bIsRunning ? 7.0f : 5.0f;
+            const float BobFreq = bFastMove ? 18.0f : 12.0f;
+            const float BobAmp = bFastMove ? 7.0f : 5.0f;
             const float BobZ = FMath::Abs(FMath::Sin(StepBobElapsed * BobFreq)) * BobAmp;
             Camera->SetRelativeLocation(FVector(0.0f, 0.0f, CameraBaseHeight + BobZ));
         }
@@ -1846,7 +1902,7 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
         {
             SetActorLocation(TargetPawnLocation);
             bInterpolatingMove = false;
-            if (!bIsRunning)
+            if (!bFastMove)
             {
                 StepBobElapsed = 0.0f;
                 if (Camera) Camera->SetRelativeLocation(FVector(0.0f, 0.0f, CameraBaseHeight));
@@ -1867,6 +1923,8 @@ void AABFPFirstPersonPawn::Tick(float DeltaSeconds)
 void AABFPFirstPersonPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     StopRunning();
+    StopAutoExplore();
+    StopSmartRest();
     if (bLiveMode && bHaveAuthoritativeState && !CurrentSnapshot.bPlayerDead &&
         !CurrentSnapshot.Birth.bActive && NetworkClient.IsConnected())
     {
@@ -1889,7 +1947,12 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     PlayerInputComponent->BindAction("MoveBackward", IE_Pressed, this, &AABFPFirstPersonPawn::MoveBackward);
     PlayerInputComponent->BindAction("TurnLeft", IE_Pressed, this, &AABFPFirstPersonPawn::TurnLeft);
     PlayerInputComponent->BindAction("TurnRight", IE_Pressed, this, &AABFPFirstPersonPawn::TurnRight);
+    PlayerInputComponent->BindAction("StrafeLeft", IE_Pressed, this, &AABFPFirstPersonPawn::StrafeLeft);
+    PlayerInputComponent->BindAction("StrafeRight", IE_Pressed, this, &AABFPFirstPersonPawn::StrafeRight);
+    PlayerInputComponent->BindAction("QuickTurnLeft", IE_Pressed, this, &AABFPFirstPersonPawn::QuickTurnLeft90);
+    PlayerInputComponent->BindAction("QuickTurnRight", IE_Pressed, this, &AABFPFirstPersonPawn::QuickTurnRight90);
     PlayerInputComponent->BindAction("ToggleRun", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleRun);
+    PlayerInputComponent->BindAction("AutoExplore", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleAutoExplore);
     PlayerInputComponent->BindAction("Interact", IE_Pressed, this, &AABFPFirstPersonPawn::InteractForward);
     PlayerInputComponent->BindAction("WaitTurn", IE_Pressed, this, &AABFPFirstPersonPawn::WaitTurn);
     PlayerInputComponent->BindAction("GoUp", IE_Pressed, this, &AABFPFirstPersonPawn::GoUp);
@@ -1899,6 +1962,7 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     PlayerInputComponent->BindAction("ToggleMinimap", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleMinimap);
     PlayerInputComponent->BindAction("ToggleInventory", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleInventory);
     PlayerInputComponent->BindAction("ToggleEquipment", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleEquipment);
+    PlayerInputComponent->BindAction("ToggleCharacterSheet", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleCharacterSheet);
     PlayerInputComponent->BindAction("ToggleShop", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleShop);
     PlayerInputComponent->BindAction("QuickQuaff", IE_Pressed, this, &AABFPFirstPersonPawn::QuickQuaff);
     PlayerInputComponent->BindAction("QuickEat", IE_Pressed, this, &AABFPFirstPersonPawn::QuickEat);
@@ -1909,42 +1973,59 @@ void AABFPFirstPersonPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
     PlayerInputComponent->BindAction("QuickFire", IE_Pressed, this, &AABFPFirstPersonPawn::QuickFire);
     PlayerInputComponent->BindAction("ToggleSpells", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleSpells);
     PlayerInputComponent->BindAction("QuickCast", IE_Pressed, this, &AABFPFirstPersonPawn::QuickCast);
-    PlayerInputComponent->BindAction("NewCharacter", IE_Pressed, this, &AABFPFirstPersonPawn::NewCharacter);
     PlayerInputComponent->BindAction("QuickSave", IE_Pressed, this, &AABFPFirstPersonPawn::QuickSave);
     PlayerInputComponent->BindAction("ToggleSaves", IE_Pressed, this, &AABFPFirstPersonPawn::ToggleSaves);
 
-    /* Guarantee PIE-safe P (QuickSave) and O (ToggleSaves) bindings even if an older DefaultInput.ini
-       still maps F5/F9 (which conflict with Unreal Editor's Shader Complexity / Screenshot hotkeys). */
-    bool bHasQuickSaveP = false;
-    bool bHasToggleSavesO = false;
-    if (const UInputSettings* InputSettings = UInputSettings::GetInputSettings())
+    /* Guarantee keybindings remain active even if a user has an older Saved/Config Input.ini. */
+    auto HasActionKey = [](const FName ActionName, const FKey& Key) -> bool
     {
-        TArray<FInputActionKeyMapping> QuickSaveMaps;
-        InputSettings->GetActionMappingByName(FName("QuickSave"), QuickSaveMaps);
-        for (const FInputActionKeyMapping& Mapping : QuickSaveMaps)
+        if (const UInputSettings* InputSettings = UInputSettings::GetInputSettings())
         {
-            if (Mapping.Key == EKeys::P) { bHasQuickSaveP = true; break; }
+            TArray<FInputActionKeyMapping> Maps;
+            InputSettings->GetActionMappingByName(ActionName, Maps);
+            for (const FInputActionKeyMapping& Mapping : Maps)
+            {
+                if (Mapping.Key == Key) return true;
+            }
         }
-        TArray<FInputActionKeyMapping> ToggleSavesMaps;
-        InputSettings->GetActionMappingByName(FName("ToggleSaves"), ToggleSavesMaps);
-        for (const FInputActionKeyMapping& Mapping : ToggleSavesMaps)
-        {
-            if (Mapping.Key == EKeys::O) { bHasToggleSavesO = true; break; }
-        }
-    }
-    if (!bHasQuickSaveP)
+        return false;
+    };
+    if (!HasActionKey(FName("QuickSave"), EKeys::P))
     {
         PlayerInputComponent->BindKey(EKeys::P, IE_Pressed, this, &AABFPFirstPersonPawn::QuickSave);
     }
-    if (!bHasToggleSavesO)
+    if (!HasActionKey(FName("ToggleSaves"), EKeys::O))
     {
         PlayerInputComponent->BindKey(EKeys::O, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleSaves);
     }
+    if (!HasActionKey(FName("ToggleCharacterSheet"), EKeys::K))
+    {
+        PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleCharacterSheet);
+    }
+    if (!HasActionKey(FName("AutoExplore"), EKeys::Multiply))
+    {
+        PlayerInputComponent->BindKey(EKeys::Multiply, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleAutoExplore);
+    }
+    if (!HasActionKey(FName("StrafeLeft"), EKeys::NumPadSeven))
+    {
+        PlayerInputComponent->BindKey(EKeys::NumPadSeven, IE_Pressed, this, &AABFPFirstPersonPawn::StrafeLeft);
+    }
+    if (!HasActionKey(FName("StrafeRight"), EKeys::NumPadNine))
+    {
+        PlayerInputComponent->BindKey(EKeys::NumPadNine, IE_Pressed, this, &AABFPFirstPersonPawn::StrafeRight);
+    }
+    if (!HasActionKey(FName("QuickTurnLeft"), EKeys::NumPadOne))
+    {
+        PlayerInputComponent->BindKey(EKeys::NumPadOne, IE_Pressed, this, &AABFPFirstPersonPawn::QuickTurnLeft90);
+    }
+    if (!HasActionKey(FName("QuickTurnRight"), EKeys::NumPadThree))
+    {
+        PlayerInputComponent->BindKey(EKeys::NumPadThree, IE_Pressed, this, &AABFPFirstPersonPawn::QuickTurnRight90);
+    }
     PlayerInputComponent->BindKey(EKeys::L, IE_Pressed, this, &AABFPFirstPersonPawn::ToggleMonsterLore);
     PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, this, &AABFPFirstPersonPawn::QuickEscape);
-    PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AABFPFirstPersonPawn::PrimaryContextAction);
-    PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AABFPFirstPersonPawn::MenuScrollUp);
-    PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AABFPFirstPersonPawn::MenuScrollDown);
+    PlayerInputComponent->BindKey(EKeys::Hyphen, IE_Pressed, this, &AABFPFirstPersonPawn::ScrollMessageLogUp);
+    PlayerInputComponent->BindKey(EKeys::Equals, IE_Pressed, this, &AABFPFirstPersonPawn::ScrollMessageLogDown);
 }
 
 FIntPoint AABFPFirstPersonPawn::GetFacingGridDelta() const
@@ -2073,15 +2154,42 @@ void AABFPFirstPersonPawn::AddStatusMessage(const FString& Text)
 
 void AABFPFirstPersonPawn::AppendMessages(const TArray<FABFPMessage>& NewMessages)
 {
+    bool bAddedAny = false;
     for (const FABFPMessage& Msg : NewMessages)
     {
         if (Msg.Text.IsEmpty()) continue;
+        bAddedAny = true;
+
+        if (MessageHistory.Num() > 0 && MessageHistory.Last().Type == Msg.Type)
+        {
+            FString PrevBase = MessageHistory.Last().Text;
+            int32 PrevCount = 1;
+            const int32 SuffixIdx = PrevBase.Find(TEXT(" (x"), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+            if (SuffixIdx != INDEX_NONE && PrevBase.EndsWith(TEXT(")")))
+            {
+                const FString NumPart = PrevBase.Mid(SuffixIdx + 3, PrevBase.Len() - SuffixIdx - 4);
+                if (NumPart.IsNumeric())
+                {
+                    PrevCount = FMath::Max(1, FCString::Atoi(*NumPart));
+                    PrevBase = PrevBase.Left(SuffixIdx);
+                }
+            }
+            if (PrevBase.Equals(Msg.Text, ESearchCase::CaseSensitive))
+            {
+                MessageHistory.Last().Text = FString::Printf(TEXT("%s (x%d)"), *PrevBase, PrevCount + 1);
+                continue;
+            }
+        }
         MessageHistory.Add(Msg);
     }
-    constexpr int32 MaxHistory = 24;
+    constexpr int32 MaxHistory = 120;
     if (MessageHistory.Num() > MaxHistory)
     {
         MessageHistory.RemoveAt(0, MessageHistory.Num() - MaxHistory);
+    }
+    if (bAddedAny)
+    {
+        MessageScrollOffset = 0;
     }
 }
 
@@ -2133,7 +2241,9 @@ int32 AABFPFirstPersonPawn::GetActiveMenuItemCount() const
     case EABFPMenuMode::SaveLoad:
         return CurrentSnapshot.Saves.Num();
     case EABFPMenuMode::PauseMenu:
-        return 5;
+        return 6;
+    case EABFPMenuMode::CharacterSheet:
+        return 0;
     default:
         return 0;
     }
@@ -2301,7 +2411,15 @@ void AABFPFirstPersonPawn::TickMenuLetterInput()
     {
         if (PC->WasInputKeyJustPressed(Pair.Key))
         {
-            SelectMenuItemByDigit(Pair.Value);
+            if ((ActiveMenu == EABFPMenuMode::Inventory || ActiveMenu == EABFPMenuMode::Spellbook) &&
+                Pair.Value >= TEXT('1') && Pair.Value <= TEXT('9'))
+            {
+                PinSelectedToHotbar(static_cast<int32>(Pair.Value - TEXT('1')));
+            }
+            else
+            {
+                SelectMenuItemByDigit(Pair.Value);
+            }
             return;
         }
     }
@@ -2778,6 +2896,8 @@ void AABFPFirstPersonPawn::TurnLeft()
         return;
     }
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
     FreeLookYawOffset = 0.0f;
     FreeLookPitchOffset = 0.0f;
     bFreeLooking = false;
@@ -2825,16 +2945,60 @@ void AABFPFirstPersonPawn::TurnRight()
         return;
     }
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
     FreeLookYawOffset = 0.0f;
     FreeLookPitchOffset = 0.0f;
     bFreeLooking = false;
     TargetControlYaw = FRotator::NormalizeAxis(TargetControlYaw + 45.0f);
 }
 
+void AABFPFirstPersonPawn::StrafeLeft()
+{
+    if (ActiveMenu != EABFPMenuMode::None || CurrentSnapshot.bPlayerDead) return;
+    MoveRelative(FVector2D(0.0f, -1.0f));
+}
+
+void AABFPFirstPersonPawn::StrafeRight()
+{
+    if (ActiveMenu != EABFPMenuMode::None || CurrentSnapshot.bPlayerDead) return;
+    MoveRelative(FVector2D(0.0f, 1.0f));
+}
+
+void AABFPFirstPersonPawn::QuickTurnLeft90()
+{
+    if (ActiveMenu != EABFPMenuMode::None) return;
+    if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
+    TargetControlYaw = FRotator::NormalizeAxis(TargetControlYaw - 90.0f);
+}
+
+void AABFPFirstPersonPawn::QuickTurnRight90()
+{
+    if (ActiveMenu != EABFPMenuMode::None) return;
+    if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
+    TargetControlYaw = FRotator::NormalizeAxis(TargetControlYaw + 90.0f);
+}
+
 void AABFPFirstPersonPawn::ToggleRun()
 {
     if (IsTypingCharacterName() || ActiveMenu != EABFPMenuMode::None) return;
     if (CurrentSnapshot.bPlayerDead) return;
+
+    /* Ignore Shift+. ('>' GoDown) so descending stairs never toggles Run Mode. */
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        if (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift))
+        {
+            return;
+        }
+    }
+
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     if (bIsRunning)
     {
@@ -2846,8 +3010,43 @@ void AABFPFirstPersonPawn::ToggleRun()
 
     bRunModeEnabled = !bRunModeEnabled;
     AddStatusMessage(bRunModeEnabled
-        ? TEXT("Run mode ON: press [Up] or [Down] to run, [Shift / .] to toggle off.")
+        ? TEXT("Run mode ON: press [Num8/Up] or [Num2/Down] to run, [Num. / .] to toggle off.")
         : TEXT("Run mode OFF."));
+}
+
+void AABFPFirstPersonPawn::ToggleCharacterSheet()
+{
+    if (IsTypingCharacterName() || ActiveMenu == EABFPMenuMode::CharacterCreation ||
+        ActiveMenu == EABFPMenuMode::PauseMenu || CurrentSnapshot.Birth.bActive)
+    {
+        return;
+    }
+    if (ActiveMenu == EABFPMenuMode::CharacterSheet)
+    {
+        ActiveMenu = EABFPMenuMode::None;
+        SelectedMenuIndex = 0;
+        return;
+    }
+    if (IsLetterMenuActive()) return;
+    if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
+    ActiveMenu = EABFPMenuMode::CharacterSheet;
+    SelectedMenuIndex = 0;
+}
+
+void AABFPFirstPersonPawn::ScrollMessageLogUp()
+{
+    if (IsTypingCharacterName()) return;
+    const int32 MaxOffset = FMath::Max(0, MessageHistory.Num() - 7);
+    if (MaxOffset <= 0) return;
+    MessageScrollOffset = FMath::Clamp(MessageScrollOffset + 3, 0, MaxOffset);
+}
+
+void AABFPFirstPersonPawn::ScrollMessageLogDown()
+{
+    if (IsTypingCharacterName()) return;
+    MessageScrollOffset = FMath::Max(0, MessageScrollOffset - 3);
 }
 
 void AABFPFirstPersonPawn::ToggleHelp()
@@ -2867,6 +3066,8 @@ void AABFPFirstPersonPawn::ToggleInventory()
     if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
         CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
     ActiveMenu = EABFPMenuMode::Inventory;
     SelectedMenuIndex = 0;
     bSuppressMenuLetterInputThisTick = true;
@@ -2878,6 +3079,8 @@ void AABFPFirstPersonPawn::ToggleEquipment()
     if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
         CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
     ActiveMenu = EABFPMenuMode::Equipment;
     SelectedMenuIndex = 0;
     bSuppressMenuLetterInputThisTick = true;
@@ -2889,6 +3092,8 @@ void AABFPFirstPersonPawn::ToggleShop()
     if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
         CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
     if (!CurrentSnapshot.Shop.bActive)
     {
         AddStatusMessage(TEXT("Stand in a town shop entrance to trade."));
@@ -2905,6 +3110,8 @@ void AABFPFirstPersonPawn::ToggleSpells()
     if (ActiveMenu == EABFPMenuMode::CharacterCreation || ActiveMenu == EABFPMenuMode::PauseMenu ||
         CurrentSnapshot.Birth.bActive || IsLetterMenuActive()) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
     ActiveMenu = EABFPMenuMode::Spellbook;
     SelectedMenuIndex = 0;
     bSuppressMenuLetterInputThisTick = true;
@@ -2916,6 +3123,8 @@ void AABFPFirstPersonPawn::QuickFire()
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (CurrentSnapshot.bPlayerDead) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     if (!CurrentSnapshot.bHasLauncher)
     {
@@ -2948,6 +3157,8 @@ void AABFPFirstPersonPawn::QuickCast()
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (CurrentSnapshot.bPlayerDead) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     const FABFPSpellEntry* Spell = GetQuickCastSpell();
     if (!Spell)
@@ -3016,7 +3227,7 @@ void AABFPFirstPersonPawn::ExecuteNewCharacter()
         NewCharConfirmSeconds = 4.0f;
         AddStatusMessage(ActiveMenu == EABFPMenuMode::SaveLoad
             ? TEXT("Press [Shift+N] again within 4s to save & create a brand-new character.")
-            : TEXT("Press [N] again within 4s to save & create a brand-new character."));
+            : TEXT("Press [Enter] on New Character again within 4s to save & roll a new hero."));
         return;
     }
 
@@ -3237,9 +3448,21 @@ void AABFPFirstPersonPawn::MenuClose()
     {
         bExpandedMinimap = false;
     }
+    else if (bShowHelpOverlay)
+    {
+        bShowHelpOverlay = false;
+    }
     else if (bIsRunning)
     {
         StopRunning();
+    }
+    else if (bAutoExploring)
+    {
+        StopAutoExplore(TEXT("Auto-explore cancelled."));
+    }
+    else if (bSmartResting)
+    {
+        StopSmartRest(TEXT("Resting cancelled."));
     }
     else if (bEscapePressed)
     {
@@ -3276,6 +3499,10 @@ void AABFPFirstPersonPawn::MenuTab()
         ActiveMenu = EABFPMenuMode::Equipment;
     }
     else if (ActiveMenu == EABFPMenuMode::Equipment)
+    {
+        ActiveMenu = EABFPMenuMode::CharacterSheet;
+    }
+    else if (ActiveMenu == EABFPMenuMode::CharacterSheet)
     {
         ActiveMenu = EABFPMenuMode::Inventory;
     }
@@ -3325,10 +3552,13 @@ void AABFPFirstPersonPawn::MenuConfirm()
             bSuppressMenuLetterInputThisTick = true;
             ClampSelectedMenuIndex();
             break;
-        case 3: /* Toggle Fullscreen / Windowed */
+        case 3: /* New Character */
+            ExecuteNewCharacter();
+            break;
+        case 4: /* Toggle Fullscreen / Windowed */
             ToggleFullscreenMode();
             break;
-        case 4: /* Save & Quit to Desktop */
+        case 5: /* Save & Quit to Desktop */
             SaveAndQuitGame();
             break;
         default:
@@ -3343,6 +3573,10 @@ void AABFPFirstPersonPawn::MenuConfirm()
         if (CurrentSnapshot.bPlayerDead)
         {
             NewCharacter();
+        }
+        else
+        {
+            PrimaryContextAction();
         }
         return;
     }
@@ -3562,26 +3796,25 @@ void AABFPFirstPersonPawn::MenuConfirm()
     }
 }
 
-void AABFPFirstPersonPawn::MenuUseSelected()
+void AABFPFirstPersonPawn::ExecuteInventoryItem(const FABFPInventoryItem& Item)
 {
-    if (ActiveMenu == EABFPMenuMode::Spellbook)
-    {
-        MenuConfirm();
-        return;
-    }
-    if (ActiveMenu != EABFPMenuMode::Inventory) return;
-    const TArray<int32> Pack = GetMenuInventoryIndices(false);
-    if (!Pack.IsValidIndex(SelectedMenuIndex)) return;
-    const FABFPInventoryItem& Item = CurrentSnapshot.Inventory[Pack[SelectedMenuIndex]];
-
     if (bLiveMode)
     {
+        if ((Item.Flags & ABFPItemFlags::Ammo) != 0 && CurrentSnapshot.bHasLauncher)
+        {
+            ActiveMenu = EABFPMenuMode::None;
+            SelectedMenuIndex = 0;
+            PlayPlayerRangedShot();
+            SendSimpleCommand(FString::Printf(TEXT("FIRE %d %s"), Item.Index, *BuildAimSuffix()));
+            return;
+        }
         if ((Item.Flags & ABFPItemFlags::Potion) != 0)
         {
             SendSimpleCommand(FString::Printf(TEXT("QUAFF %d"), Item.Index));
         }
         else if ((Item.Flags & ABFPItemFlags::Scroll) != 0)
         {
+            PendingEffectSpellName = Item.Name;
             SendSimpleCommand(FString::Printf(TEXT("READ %d"), Item.Index));
         }
         else if ((Item.Flags & ABFPItemFlags::Food) != 0)
@@ -3596,7 +3829,12 @@ void AABFPFirstPersonPawn::MenuUseSelected()
         {
             ActiveMenu = EABFPMenuMode::None;
             SelectedMenuIndex = 0;
+            PendingEffectSpellName = Item.Name;
             SendSimpleCommand(FString::Printf(TEXT("USE %d %s"), Item.Index, *BuildAimSuffix()));
+        }
+        else if ((Item.Flags & ABFPItemFlags::Wearable) != 0)
+        {
+            SendSimpleCommand(FString::Printf(TEXT("WIELD %d"), Item.Index));
         }
         else
         {
@@ -3611,6 +3849,20 @@ void AABFPFirstPersonPawn::MenuUseSelected()
         CurrentSnapshot.PlayerHitPoints = CurrentSnapshot.PlayerMaxHitPoints;
     }
     ++CurrentSnapshot.Turn;
+}
+
+void AABFPFirstPersonPawn::MenuUseSelected()
+{
+    if (ActiveMenu == EABFPMenuMode::Spellbook)
+    {
+        MenuConfirm();
+        return;
+    }
+    if (ActiveMenu != EABFPMenuMode::Inventory) return;
+    const TArray<int32> Pack = GetMenuInventoryIndices(false);
+    if (!Pack.IsValidIndex(SelectedMenuIndex)) return;
+    const FABFPInventoryItem& Item = CurrentSnapshot.Inventory[Pack[SelectedMenuIndex]];
+    ExecuteInventoryItem(Item);
 }
 
 void AABFPFirstPersonPawn::MenuWieldSelected()
@@ -3747,6 +3999,8 @@ void AABFPFirstPersonPawn::QuickQuaff()
 {
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     int32 BestIdx = INDEX_NONE;
     FString BestName;
@@ -3783,6 +4037,8 @@ void AABFPFirstPersonPawn::QuickEscape()
     if (IsTypingCharacterName() || IsLetterMenuActive()) return;
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     int32 BestIdx = INDEX_NONE;
     int32 BestScore = -1;
@@ -3839,6 +4095,8 @@ void AABFPFirstPersonPawn::QuickEat()
     }
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     for (const FABFPInventoryItem& Item : CurrentSnapshot.Inventory)
     {
@@ -3881,6 +4139,22 @@ void AABFPFirstPersonPawn::RestTurn()
     }
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        if (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift))
+        {
+            StartSmartRest();
+            return;
+        }
+    }
+
+    if (bSmartResting)
+    {
+        StopSmartRest(TEXT("Resting stopped."));
+        return;
+    }
 
     if (bLiveMode)
     {
@@ -3904,6 +4178,8 @@ void AABFPFirstPersonPawn::InteractForward()
     }
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     if (CurrentSnapshot.Shop.bActive)
     {
@@ -3958,11 +4234,21 @@ void AABFPFirstPersonPawn::InteractForward()
 
 void AABFPFirstPersonPawn::PrimaryContextAction()
 {
-    if (ActiveMenu != EABFPMenuMode::None || bExpandedMinimap || bFreeLooking) return;
+    if (ActiveMenu != EABFPMenuMode::None || bExpandedMinimap) return;
     if (CurrentSnapshot.bPlayerDead || CurrentSnapshot.Birth.bActive) return;
     if (bIsRunning)
     {
         StopRunning();
+        return;
+    }
+    if (bAutoExploring)
+    {
+        StopAutoExplore(TEXT("Auto-explore stopped."));
+        return;
+    }
+    if (bSmartResting)
+    {
+        StopSmartRest(TEXT("Resting stopped."));
         return;
     }
 
@@ -4004,7 +4290,22 @@ void AABFPFirstPersonPawn::PrimaryContextAction()
         return;
     }
 
-    /* 4. Fire equipped launcher at aimed visible monster with clear line of fire */
+    /* 4. Ascend / descend stairs underfoot */
+    if (const FABFPCell* UnderfootCell = FindCellAt(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY))
+    {
+        if (UnderfootCell->Terrain == EABFPTerrain::StairsDown)
+        {
+            GoDown();
+            return;
+        }
+        if (UnderfootCell->Terrain == EABFPTerrain::StairsUp)
+        {
+            GoUp();
+            return;
+        }
+    }
+
+    /* 5. Fire equipped launcher at aimed visible monster with clear line of fire */
     if (CurrentSnapshot.bHasLauncher)
     {
         const FABFPEntity* AimTarget = GetActiveRangedTarget(nullptr);
@@ -4028,27 +4329,693 @@ void AABFPFirstPersonPawn::PrimaryContextAction()
     }
 }
 
-void AABFPFirstPersonPawn::MenuScrollUp()
+namespace
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation)
+    FString NormalizeHotbarItemKey(const FString& RawName)
     {
-        MoveForward();
+        FString S = RawName.TrimStartAndEnd().ToLower();
+        const int32 ParenIdx = S.Find(TEXT(" ("));
+        if (ParenIdx != INDEX_NONE) S = S.Left(ParenIdx);
+        const int32 BrackIdx = S.Find(TEXT(" ["));
+        if (BrackIdx != INDEX_NONE) S = S.Left(BrackIdx);
+        const int32 BraceIdx = S.Find(TEXT(" {"));
+        if (BraceIdx != INDEX_NONE) S = S.Left(BraceIdx);
+        S = S.TrimStartAndEnd();
+
+        /* Strip leading quantity ("2 ", "15 ") or article ("a ", "an ", "the "). */
+        int32 SpaceIdx = INDEX_NONE;
+        if (S.FindChar(TEXT(' '), SpaceIdx) && SpaceIdx > 0)
+        {
+            const FString First = S.Left(SpaceIdx);
+            if (First.IsNumeric() || First == TEXT("a") || First == TEXT("an") || First == TEXT("the") || First == TEXT("no"))
+            {
+                S = S.Mid(SpaceIdx + 1).TrimStartAndEnd();
+            }
+        }
+        S.ReplaceInline(TEXT("potions of "), TEXT("potion of "));
+        S.ReplaceInline(TEXT("scrolls of "), TEXT("scroll of "));
+        S.ReplaceInline(TEXT("rations of "), TEXT("ration of "));
+        S.ReplaceInline(TEXT("flasks of "), TEXT("flask of "));
+        S.ReplaceInline(TEXT("wands of "), TEXT("wand of "));
+        S.ReplaceInline(TEXT("staves of "), TEXT("staff of "));
+        S.ReplaceInline(TEXT("rods of "), TEXT("rod of "));
+        S.ReplaceInline(TEXT("mushrooms of "), TEXT("mushroom of "));
+        S.ReplaceInline(TEXT("wooden torches"), TEXT("wooden torch"));
+        return S;
     }
-    else if (ActiveMenu != EABFPMenuMode::None)
+
+    FString MakeShortHotbarLabel(const FString& RawName)
     {
-        MoveMenuSelection(-1);
+        FString Clean = NormalizeHotbarItemKey(RawName);
+        const int32 OfIdx = Clean.Find(TEXT(" of "));
+        if (OfIdx != INDEX_NONE && OfIdx + 4 < Clean.Len())
+        {
+            Clean = Clean.Mid(OfIdx + 4);
+        }
+        /* Title-case and cap at 11 chars for crisp HUD badge readability. */
+        bool bCapNext = true;
+        for (int32 i = 0; i < Clean.Len(); ++i)
+        {
+            if (Clean[i] == TEXT(' ') || Clean[i] == TEXT('-'))
+            {
+                bCapNext = true;
+            }
+            else if (bCapNext)
+            {
+                Clean[i] = FChar::ToUpper(Clean[i]);
+                bCapNext = false;
+            }
+        }
+        if (Clean.Len() > 11)
+        {
+            Clean = Clean.Left(10) + TEXT(".");
+        }
+        return Clean;
     }
 }
 
-void AABFPFirstPersonPawn::MenuScrollDown()
+void AABFPFirstPersonPawn::UpdateFuelFromEquipment(const FABFPInventoryItem* EquippedLight)
 {
-    if (ActiveMenu == EABFPMenuMode::CharacterCreation)
+    const int32 PrevFuel = EquippedLightFuelTurns;
+    if (!EquippedLight)
     {
-        MoveBackward();
+        EquippedLightFuelTurns = -1;
+        EquippedLightLabel = TEXT("None");
+        return;
     }
-    else if (ActiveMenu != EABFPMenuMode::None)
+
+    const FString Lower = EquippedLight->Name.ToLower();
+    if (Lower.Contains(TEXT("phial")) || Lower.Contains(TEXT("arkenstone")) ||
+        Lower.Contains(TEXT("palantir")) || Lower.Contains(TEXT("elendil")) ||
+        Lower.Contains(TEXT("galadriel")) || Lower.Contains(TEXT("thrain")) ||
+        Lower.Contains(TEXT("star of")) || (EquippedLight->Flags & ABFPItemFlags::Artifact) != 0)
     {
-        MoveMenuSelection(1);
+        EquippedLightFuelTurns = -2;
+        EquippedLightLabel = Lower.Contains(TEXT("phial")) ? TEXT("Phial") : TEXT("Artifact");
+        return;
+    }
+
+    EquippedLightLabel = Lower.Contains(TEXT("torch")) ? TEXT("Torch") : TEXT("Lantern");
+    if (Lower.Contains(TEXT("(empty)")) || Lower.Contains(TEXT("(0 turns")) || Lower.Contains(TEXT("0 turns of light")))
+    {
+        EquippedLightFuelTurns = 0;
+        if (PrevFuel > 0)
+        {
+            AddStatusMessage(TEXT("Your light has gone out! Refill or equip a fresh torch in [I]."));
+        }
+        return;
+    }
+
+    /* Parse integer immediately preceding " turn" (e.g., "(with 3420 turns of light)"). */
+    const int32 TurnsPos = Lower.Find(TEXT(" turn"));
+    if (TurnsPos != INDEX_NONE && TurnsPos > 0)
+    {
+        int32 EndIdx = TurnsPos - 1;
+        while (EndIdx >= 0 && Lower[EndIdx] == TEXT(' ')) --EndIdx;
+        int32 StartIdx = EndIdx;
+        while (StartIdx >= 0 && FChar::IsDigit(Lower[StartIdx])) --StartIdx;
+        if (EndIdx > StartIdx)
+        {
+            const FString NumStr = Lower.Mid(StartIdx + 1, EndIdx - StartIdx);
+            EquippedLightFuelTurns = FCString::Atoi(*NumStr);
+            if (PrevFuel >= 150 && EquippedLightFuelTurns > 0 && EquippedLightFuelTurns < 150)
+            {
+                AddStatusMessage(FString::Printf(
+                    TEXT("Warning: %s fuel low (%d turns left)! Refill or swap in [I]."),
+                    *EquippedLightLabel, EquippedLightFuelTurns));
+            }
+            return;
+        }
+    }
+
+    EquippedLightFuelTurns = -2;
+}
+
+void AABFPFirstPersonPawn::SyncLockedTargetRing()
+{
+    if (!Dungeon) return;
+    if (CurrentSnapshot.bPlayerDead || CurrentSnapshot.Birth.bActive || ActiveMenu == EABFPMenuMode::CharacterCreation)
+    {
+        Dungeon->SetLockedTargetVisual(false, FVector::ZeroVector, true, false);
+        return;
+    }
+
+    bool bManualLock = false;
+    const FABFPEntity* Target = GetActiveRangedTarget(&bManualLock);
+    if (!Target || Target->HitPoints <= 0)
+    {
+        Dungeon->SetLockedTargetVisual(false, FVector::ZeroVector, true, false);
+        return;
+    }
+
+    const float GridCellSize = Dungeon->CellSize;
+    const FVector TargetWorld(Target->X * GridCellSize, Target->Y * GridCellSize, 0.0f);
+    const bool bClearLOF = HasClearLineOfFireTo(Target->X, Target->Y);
+    const bool bIsUnique = (Target->VariantId & (1 << 8)) != 0;
+    Dungeon->SetLockedTargetVisual(true, TargetWorld, bClearLOF, bIsUnique);
+}
+
+void AABFPFirstPersonPawn::PinSelectedToHotbar(int32 SlotIdx)
+{
+    if (!HotbarSlots.IsValidIndex(SlotIdx)) return;
+
+    FABFPHotbarSlot& Slot = HotbarSlots[SlotIdx];
+    if (ActiveMenu == EABFPMenuMode::Spellbook)
+    {
+        if (!CurrentSnapshot.Spells.IsValidIndex(SelectedMenuIndex)) return;
+        const FABFPSpellEntry& Spell = CurrentSnapshot.Spells[SelectedMenuIndex];
+        Slot.bBound = true;
+        Slot.bIsSpell = true;
+        Slot.SpellIndex = Spell.Index;
+        Slot.ItemCategoryId = 0;
+        Slot.MatchName = Spell.Name;
+        Slot.ShortLabel = (Spell.Name.Len() > 11) ? (Spell.Name.Left(10) + TEXT(".")) : Spell.Name;
+        Slot.Accent = FLinearColor(0.46f, 0.80f, 1.0f);
+        AddStatusMessage(FString::Printf(TEXT("Pinned spell [%d] %s to hotbar."), SlotIdx + 1, *Spell.Name));
+        return;
+    }
+
+    if (ActiveMenu == EABFPMenuMode::Inventory)
+    {
+        const TArray<int32> Pack = GetMenuInventoryIndices(false);
+        if (!Pack.IsValidIndex(SelectedMenuIndex)) return;
+        const FABFPInventoryItem& Item = CurrentSnapshot.Inventory[Pack[SelectedMenuIndex]];
+        Slot.bBound = true;
+        Slot.bIsSpell = false;
+        Slot.SpellIndex = INDEX_NONE;
+        Slot.ItemCategoryId = Item.CategoryId;
+        Slot.MatchName = NormalizeHotbarItemKey(Item.Name);
+        Slot.ShortLabel = MakeShortHotbarLabel(Item.Name);
+        if ((Item.Flags & ABFPItemFlags::Potion) != 0)      Slot.Accent = FLinearColor(0.95f, 0.44f, 0.44f);
+        else if ((Item.Flags & ABFPItemFlags::Scroll) != 0) Slot.Accent = FLinearColor(0.46f, 0.86f, 1.0f);
+        else if ((Item.Flags & ABFPItemFlags::Food) != 0)   Slot.Accent = FLinearColor(0.95f, 0.78f, 0.36f);
+        else if ((Item.Flags & ABFPItemFlags::Usable) != 0) Slot.Accent = FLinearColor(0.84f, 0.56f, 1.0f);
+        else if ((Item.Flags & ABFPItemFlags::Fuel) != 0)   Slot.Accent = FLinearColor(1.0f, 0.66f, 0.24f);
+        else                                                Slot.Accent = FLinearColor(0.76f, 0.84f, 0.68f);
+
+        AddStatusMessage(FString::Printf(TEXT("Pinned [%d] %s to hotbar."), SlotIdx + 1, *Slot.ShortLabel));
+    }
+}
+
+int32 AABFPFirstPersonPawn::ResolveHotbarItemQuantity(const FABFPHotbarSlot& Slot, bool* OutCanUse) const
+{
+    if (OutCanUse) *OutCanUse = false;
+    if (!Slot.bBound) return 0;
+
+    if (Slot.bIsSpell)
+    {
+        for (const FABFPSpellEntry& Sp : CurrentSnapshot.Spells)
+        {
+            if (Sp.Index == Slot.SpellIndex)
+            {
+                const bool bReady = (Sp.Flags & ABFPSpellFlags::CanCast) != 0 &&
+                    CurrentSnapshot.PlayerMana >= Sp.Mana;
+                if (OutCanUse) *OutCanUse = bReady;
+                return Sp.Mana;
+            }
+        }
+        return 0;
+    }
+
+    int32 TotalQty = 0;
+    for (const FABFPInventoryItem& Item : CurrentSnapshot.Inventory)
+    {
+        if (Item.bEquipped) continue;
+        if (NormalizeHotbarItemKey(Item.Name).Equals(Slot.MatchName, ESearchCase::IgnoreCase))
+        {
+            TotalQty += FMath::Max(1, Item.Quantity);
+        }
+    }
+    if (OutCanUse) *OutCanUse = (TotalQty > 0);
+    return TotalQty;
+}
+
+void AABFPFirstPersonPawn::ExecuteHotbarSlot(int32 SlotIdx)
+{
+    if (!HotbarSlots.IsValidIndex(SlotIdx)) return;
+    if (ActiveMenu != EABFPMenuMode::None || CurrentSnapshot.bPlayerDead || CurrentSnapshot.Birth.bActive) return;
+
+    const FABFPHotbarSlot& Slot = HotbarSlots[SlotIdx];
+    if (!Slot.bBound)
+    {
+        AddStatusMessage(FString::Printf(TEXT("Hotbar [%d] empty. Highlight an item in [I] or spell in [S] and press [%d] to pin."),
+            SlotIdx + 1, SlotIdx + 1));
+        return;
+    }
+
+    if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
+
+    if (Slot.bIsSpell)
+    {
+        for (const FABFPSpellEntry& Sp : CurrentSnapshot.Spells)
+        {
+            if (Sp.Index == Slot.SpellIndex)
+            {
+                if ((Sp.Flags & ABFPSpellFlags::Learned) == 0)
+                {
+                    AddStatusMessage(FString::Printf(TEXT("You haven't learned %s yet."), *Sp.Name));
+                    return;
+                }
+                LastCastSpellIndex = Sp.Index;
+                PendingEffectSpellName = Sp.Name;
+                if (bLiveMode)
+                {
+                    if ((Sp.Flags & ABFPSpellFlags::NeedsAim) != 0)
+                    {
+                        SendSimpleCommand(FString::Printf(TEXT("CAST %d %s"), Sp.Index, *BuildAimSuffix()));
+                    }
+                    else
+                    {
+                        SendSimpleCommand(FString::Printf(TEXT("CAST %d %d"), Sp.Index, GetFacingKeypadDirection()));
+                    }
+                }
+                else
+                {
+                    PlayPlayerSpellCast();
+                    CurrentSnapshot.PlayerMana = FMath::Max(0, CurrentSnapshot.PlayerMana - Sp.Mana);
+                    AddStatusMessage(FString::Printf(TEXT("You cast %s!"), *Sp.Name));
+                    ++CurrentSnapshot.Turn;
+                }
+                return;
+            }
+        }
+        AddStatusMessage(FString::Printf(TEXT("Spell '%s' is not available right now."), *Slot.ShortLabel));
+        return;
+    }
+
+    for (const FABFPInventoryItem& Item : CurrentSnapshot.Inventory)
+    {
+        if (Item.bEquipped) continue;
+        if (NormalizeHotbarItemKey(Item.Name).Equals(Slot.MatchName, ESearchCase::IgnoreCase))
+        {
+            ExecuteInventoryItem(Item);
+            return;
+        }
+    }
+    AddStatusMessage(FString::Printf(TEXT("Out of '%s' (hotbar [%d])."), *Slot.ShortLabel, SlotIdx + 1));
+}
+
+void AABFPFirstPersonPawn::StopAutoExplore(const FString& Reason)
+{
+    const bool bWasActive = bAutoExploring;
+    bAutoExploring = false;
+    AutoExploreStepsTaken = 0;
+    if (!bInterpolatingMove)
+    {
+        StepBobElapsed = 0.0f;
+    }
+    if (bWasActive && !Reason.IsEmpty())
+    {
+        AddStatusMessage(Reason);
+    }
+}
+
+void AABFPFirstPersonPawn::StopSmartRest(const FString& Reason)
+{
+    const bool bWasActive = bSmartResting;
+    bSmartResting = false;
+    SmartRestStepsTaken = 0;
+    if (bWasActive && !Reason.IsEmpty())
+    {
+        AddStatusMessage(Reason);
+    }
+}
+
+bool AABFPFirstPersonPawn::ComputeNextAutoExploreStep(int32& OutDX, int32& OutDY) const
+{
+    OutDX = 0;
+    OutDY = 0;
+
+    const FIntPoint Start(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY);
+    auto IsWalkableForExplore = [this, &Start](int32 X, int32 Y) -> bool
+    {
+        if (X == Start.X && Y == Start.Y) return true;
+        const EABFPTerrain T = GetKnownTerrainAt(X, Y);
+        if (T != EABFPTerrain::Floor && T != EABFPTerrain::DoorOpen &&
+            T != EABFPTerrain::DoorBroken && T != EABFPTerrain::Door &&
+            T != EABFPTerrain::StairsUp && T != EABFPTerrain::StairsDown)
+        {
+            return false;
+        }
+        if (FindEntityAt(X, Y, EABFPEntityType::Monster) != nullptr) return false;
+        if (const FABFPCell* Cell = FindCellAt(X, Y))
+        {
+            if (Cell->bOccupiedByMonster) return false;
+        }
+        return true;
+    };
+
+    auto TouchesUnknown = [this](int32 X, int32 Y) -> bool
+    {
+        static const FIntPoint Dirs8[8] = {
+            FIntPoint(0, -1), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(-1, 0),
+            FIntPoint(1, -1), FIntPoint(1, 1), FIntPoint(-1, 1), FIntPoint(-1, -1)
+        };
+        for (const FIntPoint& D : Dirs8)
+        {
+            if (GetKnownTerrainAt(X + D.X, Y + D.Y) == EABFPTerrain::Unknown)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    static const FIntPoint StepDirs[8] = {
+        FIntPoint(0, -1), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(-1, 0),
+        FIntPoint(1, -1), FIntPoint(1, 1), FIntPoint(-1, 1), FIntPoint(-1, -1)
+    };
+
+    TArray<FIntPoint> Queue;
+    Queue.Reserve(1024);
+    TMap<FIntPoint, FIntPoint> FirstStep;
+    FirstStep.Reserve(1024);
+
+    Queue.Add(Start);
+    FirstStep.Add(Start, FIntPoint::ZeroValue);
+
+    int32 Head = 0;
+    while (Head < Queue.Num() && FirstStep.Num() < 4096)
+    {
+        const FIntPoint Cur = Queue[Head++];
+        const FIntPoint CurFirst = FirstStep[Cur];
+
+        if (Cur != Start)
+        {
+            const EABFPTerrain CurT = GetKnownTerrainAt(Cur.X, Cur.Y);
+            if ((CurT == EABFPTerrain::Door && TouchesUnknown(Cur.X, Cur.Y)) ||
+                (CurT != EABFPTerrain::Door && TouchesUnknown(Cur.X, Cur.Y)))
+            {
+                OutDX = CurFirst.X;
+                OutDY = CurFirst.Y;
+                return (OutDX != 0 || OutDY != 0);
+            }
+            /* Don't path THROUGH closed doors before opening them. */
+            if (CurT == EABFPTerrain::Door) continue;
+        }
+
+        for (const FIntPoint& D : StepDirs)
+        {
+            const FIntPoint Next(Cur.X + D.X, Cur.Y + D.Y);
+            if (FirstStep.Contains(Next)) continue;
+            if (!IsWalkableForExplore(Next.X, Next.Y)) continue;
+
+            FirstStep.Add(Next, (Cur == Start) ? D : CurFirst);
+            Queue.Add(Next);
+        }
+    }
+
+    return false;
+}
+
+void AABFPFirstPersonPawn::ToggleAutoExplore()
+{
+    if (IsTypingCharacterName() || ActiveMenu != EABFPMenuMode::None) return;
+    if (CurrentSnapshot.bPlayerDead || CurrentSnapshot.Birth.bActive) return;
+
+    if (bAutoExploring)
+    {
+        StopAutoExplore(TEXT("Auto-explore paused."));
+        return;
+    }
+
+    if (bIsRunning) StopRunning();
+    if (bSmartResting) StopSmartRest();
+
+    if (CurrentSnapshot.DungeonDepth == 0)
+    {
+        AddStatusMessage(TEXT("Auto-explore is for dungeon levels. Descend the stairs [Num+ / >] first."));
+        return;
+    }
+
+    for (const FABFPEntity& Ent : CurrentSnapshot.Entities)
+    {
+        if (Ent.Type == EABFPEntityType::Monster && Ent.HitPoints > 0)
+        {
+            AddStatusMessage(FString::Printf(TEXT("Cannot auto-explore: %s is in sight!"),
+                Ent.Name.IsEmpty() ? TEXT("creature") : *Ent.Name));
+            return;
+        }
+    }
+
+    int32 TestDX = 0, TestDY = 0;
+    if (!ComputeNextAutoExploreStep(TestDX, TestDY))
+    {
+        AddStatusMessage(TEXT("Auto-explore: no reachable unexplored tiles on this level."));
+        return;
+    }
+
+    bAutoExploring = true;
+    AutoExploreStepsTaken = 0;
+    AutoExploreLastGrid = FIntPoint(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY);
+    AutoExploreLastHP = CurrentSnapshot.PlayerHitPoints;
+    AddStatusMessage(TEXT("Auto-exploring... (press any movement key or [Esc] to stop)"));
+    ExecuteAutoExploreStep();
+}
+
+void AABFPFirstPersonPawn::ExecuteAutoExploreStep()
+{
+    if (!bAutoExploring) return;
+    if (bLiveMode && (!bHaveAuthoritativeState || bAwaitingServerTurn)) return;
+
+    int32 DX = 0, DY = 0;
+    if (!ComputeNextAutoExploreStep(DX, DY))
+    {
+        StopAutoExplore(TEXT("Auto-explore complete: level fully mapped."));
+        return;
+    }
+
+    AutoExploreLastGrid = FIntPoint(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY);
+    AutoExploreLastHP = CurrentSnapshot.PlayerHitPoints;
+    ++AutoExploreStepsTaken;
+    TargetControlYaw = YawForGridDelta(DX, DY);
+
+    const EABFPTerrain NextT = GetKnownTerrainAt(CurrentSnapshot.PlayerX + DX, CurrentSnapshot.PlayerY + DY);
+    if (bLiveMode)
+    {
+        const TCHAR* Verb = (NextT == EABFPTerrain::Door) ? TEXT("ALTER") : TEXT("MOVE");
+        const FString Cmd = DirectionCommandName(Verb, DX, DY);
+        if (Cmd.IsEmpty() || !NetworkClient.SendCommand(Cmd))
+        {
+            StopAutoExplore();
+            return;
+        }
+        bAwaitingServerTurn = true;
+        AwaitingTurnSeconds = 0.0f;
+    }
+    else
+    {
+        TryDemoStep(DX, DY);
+        EvaluatePostStepAutomation(TArray<FABFPEvent>(), false);
+    }
+}
+
+void AABFPFirstPersonPawn::StartSmartRest()
+{
+    if (IsTypingCharacterName() || ActiveMenu != EABFPMenuMode::None) return;
+    if (CurrentSnapshot.bPlayerDead || CurrentSnapshot.Birth.bActive) return;
+
+    if (bSmartResting)
+    {
+        StopSmartRest(TEXT("Resting stopped."));
+        return;
+    }
+    if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+
+    if (CurrentSnapshot.DungeonDepth > 0)
+    {
+        for (const FABFPEntity& Ent : CurrentSnapshot.Entities)
+        {
+            if (Ent.Type == EABFPEntityType::Monster && Ent.HitPoints > 0)
+            {
+                AddStatusMessage(FString::Printf(TEXT("Unsafe to rest: %s is nearby!"),
+                    Ent.Name.IsEmpty() ? TEXT("creature") : *Ent.Name));
+                return;
+            }
+        }
+    }
+
+    if (CurrentSnapshot.PlayerFoodPct > 0 && CurrentSnapshot.PlayerFoodPct < 25)
+    {
+        AddStatusMessage(TEXT("Too hungry to rest! Press [X] to eat food first."));
+        return;
+    }
+
+    const uint32 RecoverableDebuffs = ABFPPlayerStatusFlags::Blind | ABFPPlayerStatusFlags::Confused |
+        ABFPPlayerStatusFlags::Poisoned | ABFPPlayerStatusFlags::Afraid |
+        ABFPPlayerStatusFlags::Paralyzed | ABFPPlayerStatusFlags::Image |
+        ABFPPlayerStatusFlags::Stunned | ABFPPlayerStatusFlags::Cut | ABFPPlayerStatusFlags::Slow;
+    const bool bNeedsHP = CurrentSnapshot.PlayerHitPoints < CurrentSnapshot.PlayerMaxHitPoints;
+    const bool bNeedsMP = CurrentSnapshot.PlayerMaxMana > 0 && CurrentSnapshot.PlayerMana < CurrentSnapshot.PlayerMaxMana;
+    const bool bHasDebuff = (CurrentSnapshot.PlayerStatusFlags & RecoverableDebuffs) != 0;
+
+    if (!bNeedsHP && !bNeedsMP && !bHasDebuff)
+    {
+        AddStatusMessage(TEXT("Already at full HP and MP."));
+        return;
+    }
+
+    bSmartResting = true;
+    SmartRestStepsTaken = 0;
+    SmartRestLastHP = CurrentSnapshot.PlayerHitPoints;
+    SmartRestLastMP = CurrentSnapshot.PlayerMana;
+    AddStatusMessage(TEXT("Resting until fully recovered... (press any key to stop)"));
+    ExecuteSmartRestStep();
+}
+
+void AABFPFirstPersonPawn::ExecuteSmartRestStep()
+{
+    if (!bSmartResting) return;
+    if (bLiveMode && (!bHaveAuthoritativeState || bAwaitingServerTurn)) return;
+
+    SmartRestLastHP = CurrentSnapshot.PlayerHitPoints;
+    SmartRestLastMP = CurrentSnapshot.PlayerMana;
+    ++SmartRestStepsTaken;
+
+    if (bLiveMode)
+    {
+        if (!NetworkClient.SendCommand(TEXT("REST")))
+        {
+            StopSmartRest();
+            return;
+        }
+        bAwaitingServerTurn = true;
+        AwaitingTurnSeconds = 0.0f;
+    }
+    else
+    {
+        CurrentSnapshot.PlayerHitPoints = CurrentSnapshot.PlayerMaxHitPoints;
+        CurrentSnapshot.PlayerMana = CurrentSnapshot.PlayerMaxMana;
+        CurrentSnapshot.Turn += 10;
+        StopSmartRest(TEXT("You wake up fully rested."));
+    }
+}
+
+void AABFPFirstPersonPawn::EvaluatePostStepAutomation(const TArray<FABFPEvent>& StepEvents, bool bLevelChanged)
+{
+    if (CurrentSnapshot.bPlayerDead || CurrentSnapshot.Birth.bActive ||
+        CurrentSnapshot.Shop.bActive || ActiveMenu != EABFPMenuMode::None || bLevelChanged)
+    {
+        if (bAutoExploring) StopAutoExplore();
+        if (bSmartResting) StopSmartRest();
+        return;
+    }
+
+    auto FindVisibleMonster = [this]() -> const FABFPEntity*
+    {
+        if (CurrentSnapshot.DungeonDepth <= 0) return nullptr;
+        for (const FABFPEntity& Ent : CurrentSnapshot.Entities)
+        {
+            if (Ent.Type == EABFPEntityType::Monster && Ent.HitPoints > 0)
+            {
+                return &Ent;
+            }
+        }
+        return nullptr;
+    };
+
+    if (bAutoExploring)
+    {
+        if (CurrentSnapshot.PlayerHitPoints < AutoExploreLastHP)
+        {
+            StopAutoExplore(TEXT("Auto-explore stopped: you took damage!"));
+            return;
+        }
+        for (const FABFPEvent& Ev : StepEvents)
+        {
+            if ((Ev.Type == EABFPEventType::Damage && Ev.TargetId == 1) ||
+                (Ev.Type == EABFPEventType::Attack && Ev.TargetId == 1))
+            {
+                StopAutoExplore(TEXT("Auto-explore stopped: under attack!"));
+                return;
+            }
+        }
+        if (const FABFPEntity* Mon = FindVisibleMonster())
+        {
+            StopAutoExplore(FString::Printf(TEXT("Auto-explore stopped: spotted %s!"),
+                Mon->Name.IsEmpty() ? TEXT("creature") : *Mon->Name));
+            return;
+        }
+        if (const FABFPEntity* Item = FindEntityAt(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY, EABFPEntityType::Object))
+        {
+            StopAutoExplore(FString::Printf(TEXT("Auto-explore stopped: %s underfoot."),
+                Item->Name.IsEmpty() ? TEXT("item") : *Item->Name));
+            return;
+        }
+        if (const FABFPCell* Under = FindCellAt(CurrentSnapshot.PlayerX, CurrentSnapshot.PlayerY))
+        {
+            if (Under->Terrain == EABFPTerrain::StairsDown || Under->Terrain == EABFPTerrain::StairsUp)
+            {
+                StopAutoExplore(TEXT("Auto-explore stopped: found stairs."));
+                return;
+            }
+        }
+        if (AutoExploreStepsTaken >= 140)
+        {
+            StopAutoExplore(TEXT("Auto-explore paused."));
+            return;
+        }
+        /* If player didn't move AND wasn't opening a door, stop to avoid infinite stuck loop. */
+        if (CurrentSnapshot.PlayerX == AutoExploreLastGrid.X && CurrentSnapshot.PlayerY == AutoExploreLastGrid.Y &&
+            AutoExploreStepsTaken > 2)
+        {
+            int32 NextDX = 0, NextDY = 0;
+            if (!ComputeNextAutoExploreStep(NextDX, NextDY) ||
+                GetKnownTerrainAt(CurrentSnapshot.PlayerX + NextDX, CurrentSnapshot.PlayerY + NextDY) != EABFPTerrain::Door)
+            {
+                StopAutoExplore(TEXT("Auto-explore stopped: path blocked."));
+                return;
+            }
+        }
+    }
+
+    if (bSmartResting)
+    {
+        if (CurrentSnapshot.PlayerHitPoints < SmartRestLastHP)
+        {
+            StopSmartRest(TEXT("Rest interrupted: you took damage!"));
+            return;
+        }
+        for (const FABFPEvent& Ev : StepEvents)
+        {
+            if ((Ev.Type == EABFPEventType::Damage && Ev.TargetId == 1) ||
+                (Ev.Type == EABFPEventType::Attack && Ev.TargetId == 1))
+            {
+                StopSmartRest(TEXT("Rest interrupted: under attack!"));
+                return;
+            }
+        }
+        if (const FABFPEntity* Mon = FindVisibleMonster())
+        {
+            StopSmartRest(FString::Printf(TEXT("Rest interrupted: %s appeared!"),
+                Mon->Name.IsEmpty() ? TEXT("creature") : *Mon->Name));
+            return;
+        }
+        if (CurrentSnapshot.PlayerFoodPct > 0 && CurrentSnapshot.PlayerFoodPct < 25)
+        {
+            StopSmartRest(TEXT("Rest stopped: growing hungry! Press [X] to eat."));
+            return;
+        }
+        const uint32 RecoverableDebuffs = ABFPPlayerStatusFlags::Blind | ABFPPlayerStatusFlags::Confused |
+            ABFPPlayerStatusFlags::Poisoned | ABFPPlayerStatusFlags::Afraid |
+            ABFPPlayerStatusFlags::Paralyzed | ABFPPlayerStatusFlags::Image |
+            ABFPPlayerStatusFlags::Stunned | ABFPPlayerStatusFlags::Cut | ABFPPlayerStatusFlags::Slow;
+        const bool bFullHP = CurrentSnapshot.PlayerHitPoints >= CurrentSnapshot.PlayerMaxHitPoints;
+        const bool bFullMP = CurrentSnapshot.PlayerMaxMana <= 0 || CurrentSnapshot.PlayerMana >= CurrentSnapshot.PlayerMaxMana;
+        const bool bNoDebuffs = (CurrentSnapshot.PlayerStatusFlags & RecoverableDebuffs) == 0;
+        if (bFullHP && bFullMP && bNoDebuffs)
+        {
+            StopSmartRest(TEXT("Rest complete: fully recovered."));
+            return;
+        }
+        if (SmartRestStepsTaken >= 200)
+        {
+            StopSmartRest(TEXT("Rest paused."));
+            return;
+        }
     }
 }
 
@@ -4058,6 +5025,16 @@ void AABFPFirstPersonPawn::WaitTurn()
     if (bIsRunning)
     {
         StopRunning();
+        return;
+    }
+    if (bAutoExploring)
+    {
+        StopAutoExplore(TEXT("Auto-explore stopped."));
+        return;
+    }
+    if (bSmartResting)
+    {
+        StopSmartRest(TEXT("Resting stopped."));
         return;
     }
 
@@ -4074,6 +5051,9 @@ void AABFPFirstPersonPawn::GoUp()
 {
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
+    bRunModeEnabled = false;
 
     if (bLiveMode)
     {
@@ -4094,6 +5074,9 @@ void AABFPFirstPersonPawn::GoDown()
 {
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
+    bRunModeEnabled = false;
 
     if (bLiveMode)
     {
@@ -4126,6 +5109,8 @@ void AABFPFirstPersonPawn::AutoPickup()
     }
     if (ActiveMenu != EABFPMenuMode::None) return;
     if (bIsRunning) StopRunning();
+    if (bAutoExploring) StopAutoExplore();
+    if (bSmartResting) StopSmartRest();
 
     if (bLiveMode)
     {
@@ -4716,6 +5701,16 @@ void AABFPFirstPersonPawn::MoveRelative(FVector2D LocalDirection)
         StopRunning();
         return;
     }
+    if (bAutoExploring)
+    {
+        StopAutoExplore(TEXT("Auto-explore stopped."));
+        return;
+    }
+    if (bSmartResting)
+    {
+        StopSmartRest(TEXT("Resting stopped."));
+        return;
+    }
 
     if (bInterpolatingMove) return;
 
@@ -4729,13 +5724,13 @@ void AABFPFirstPersonPawn::MoveRelative(FVector2D LocalDirection)
 
     if (DX == 0 && DY == 0) return;
 
-    if (!bFreeLooking)
+    bool bShiftRun = false;
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
-        FreeLookYawOffset = 0.0f;
-        FreeLookPitchOffset = 0.0f;
+        bShiftRun = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
     }
 
-    if (bRunModeEnabled)
+    if (bRunModeEnabled || bShiftRun)
     {
         StartRun(DX, DY);
         return;
@@ -4743,7 +5738,14 @@ void AABFPFirstPersonPawn::MoveRelative(FVector2D LocalDirection)
 
     if (bLiveMode)
     {
-        SendSimpleCommand(DirectionCommandName(TEXT("MOVE"), DX, DY));
+        /* Auto-open closed doors when stepping directly into them (no monster blocking). */
+        const int32 NextX = CurrentSnapshot.PlayerX + DX;
+        const int32 NextY = CurrentSnapshot.PlayerY + DY;
+        const FABFPCell* NextCell = FindCellAt(NextX, NextY);
+        const bool bClosedDoorAhead = NextCell && NextCell->Terrain == EABFPTerrain::Door &&
+            FindEntityAt(NextX, NextY, EABFPEntityType::Monster) == nullptr;
+        const TCHAR* Verb = bClosedDoorAhead ? TEXT("ALTER") : TEXT("MOVE");
+        SendSimpleCommand(DirectionCommandName(Verb, DX, DY));
         return;
     }
 
@@ -4905,7 +5907,7 @@ void AABFPFirstPersonPawn::BuildDemoSnapshot()
     CurrentSnapshot.Messages.Add(MoveTemp(Welcome));
 
     FABFPMessage Hint;
-    Hint.Text = TEXT("Press [I] Pack, [C] Gear, [Q] Quaff, [R] Rest, [M] Map, or [F] Interact.");
+    Hint.Text = TEXT("Numpad/Arrows move · [Num*] Explore · [K] Sheet · [I] Pack · [H/F1] Keys.");
     CurrentSnapshot.Messages.Add(MoveTemp(Hint));
 }
 

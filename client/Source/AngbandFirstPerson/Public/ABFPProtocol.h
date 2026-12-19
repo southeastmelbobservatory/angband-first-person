@@ -85,7 +85,8 @@ enum class EABFPMenuMode : uint8
     CharacterCreation = 6,
     SaveLoad = 7,
     MonsterLore = 8,
-    PauseMenu = 9
+    PauseMenu = 9,
+    CharacterSheet = 10
 };
 
 UENUM(BlueprintType)
